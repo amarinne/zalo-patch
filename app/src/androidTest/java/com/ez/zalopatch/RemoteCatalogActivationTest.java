@@ -30,11 +30,11 @@ public final class RemoteCatalogActivationTest extends AndroidTestCase {
         }
         bundle.put("profiles", remaining);
 
-        SymbolSchema.Active bundled = SymbolSchema.select(
+        SymbolProfile bundled = SymbolSchema.select(
                 bundle.toString(), "Bundled test", identity.versionCode);
         assertFalse(bundled.valid);
 
-        SymbolSchema.Active remote = SymbolSchema.selectRemoteEntry(entry, identity.versionCode);
+        SymbolProfile remote = SymbolSchema.selectRemoteEntry(entry, identity.versionCode);
         assertNotNull(remote);
         assertTrue(remote.valid);
         assertEquals("Remote catalog " + entry.sequence, remote.source);

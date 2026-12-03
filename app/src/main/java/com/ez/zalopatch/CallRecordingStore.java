@@ -43,11 +43,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class CallRecordingStore {
-    public static final Uri URI = Uri.parse("content://" + ConfigProvider.AUTHORITY
-            + "/call_recordings");
+    public static final Uri URI = ModuleIpcContract.callRecordingsUri();
     private static final String DIRECTORY = "call_recordings";
     private static final String CORRUPT_DIRECTORY = "corrupt";
-    static final String REPORT_FINALIZATION = "report_call_recording_finalization";
+    static final String REPORT_FINALIZATION = ModuleIpcContract.METHOD_REPORT_CALL_FINALIZATION;
     private static final int MAX_METADATA_BYTES = 16 * 1024;
     private static final String SHARED_DIRECTORY = "Recordings/Zalo Call Recordings";
     private static final Pattern PENDING_NAME = Pattern.compile(
@@ -115,7 +114,7 @@ public final class CallRecordingStore {
                 processing, recoveryMetadata, CallRecordingTranscoder::isPcmWave, accepted -> {
                     // Register the wakeup before acknowledging the copy, so process death
                     // after acknowledgment cannot leave it without a scheduled conversion.
-                    boolean scheduled = accepted && CallRecordingFinalizationJob.enqueue(application);
+                    boolean scheduled = accepted && CallRecordingFinalizationScheduler.enqueue(application);
                     try {
                         completion.onComplete(accepted);
                     } finally {
@@ -130,11 +129,11 @@ public final class CallRecordingStore {
     }
 
     public static void recover(Context context) {
-        if (CallRecordingFinalizationJob.isScheduled(context)) return;
+        if (CallRecordingFinalizationScheduler.isScheduled(context)) return;
         for (File wav : recoveryFiles(context)) {
             try {
                 if (eligible(context, wav, CallRecordingFinalization.read(wav))) {
-                    CallRecordingFinalizationJob.enqueue(context);
+                    CallRecordingFinalizationScheduler.enqueue(context);
                     return;
                 }
             } catch (IOException failure) {
@@ -240,7 +239,7 @@ public final class CallRecordingStore {
         } finally {
             QUEUED.remove(key);
         }
-        return CallRecordingFinalizationJob.enqueue(context) ? RetryResult.QUEUED : RetryResult.UNAVAILABLE;
+        return CallRecordingFinalizationScheduler.enqueue(context) ? RetryResult.QUEUED : RetryResult.UNAVAILABLE;
     }
 
     static boolean isPendingName(String name) {
@@ -399,7 +398,8 @@ public final class CallRecordingStore {
         result.putLong("size", size);
         result.putString("error", error);
         if (context.getContentResolver().call(
-                ConfigProvider.URI, REPORT_FINALIZATION, pendingName, result) == null) {
+                ModuleIpcContract.prefsUri(), ModuleIpcContract.METHOD_REPORT_CALL_FINALIZATION,
+                pendingName, result) == null) {
             throw new IllegalStateException("Recording result was not accepted");
         }
     }

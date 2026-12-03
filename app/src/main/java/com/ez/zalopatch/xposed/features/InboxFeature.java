@@ -1,6 +1,7 @@
 package com.ez.zalopatch.xposed.features;
 
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -127,7 +128,7 @@ public final class InboxFeature extends Feature {
         hideMediaEnabled = configuredHideMedia && mediaCompatible;
         categoriesEnabled = configuredCategories && categoriesCompatible;
         categoriesConfigured = configuredCategories;
-        SymbolSchema.Active selected = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
+        SymbolProfile selected = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
         preferConversationUid = selected.source.startsWith("DexKit") || selected.source.startsWith("Fallback");
         if (configuredCategories) {
             prepareStrangerRoute();
@@ -210,7 +211,7 @@ public final class InboxFeature extends Feature {
             runGuarded("Inbox E2E observation", "inbox.e2e", InboxE2eProbe.ACTION,
                     () -> InboxE2eProbe.register(() -> lastInboxListUpdate, () -> e2eRecycler.get(), () -> e2eStrangers.get(),
                             () -> sessionSelectedCategory,
-                            () -> schemaString("symbols.inbox.adapter_item_method", ""),
+                            () -> trackedSchemaString("symbols.inbox.adapter_item_method", ""),
                             () -> rowAnchors().rowUidMethod));
         }
     }
@@ -538,16 +539,17 @@ public final class InboxFeature extends Feature {
             });
             hooked++;
         }
-        log("Adapter list hooks installed -> " + hooked + " methods on " + messageAdapterClass());
+        String adapterName = adapterClass.getName();
+        log("Adapter list hooks installed -> " + hooked + " methods on " + adapterName);
         if (hooked > 0) {
-            SelfCheckRegistry.markInstalled(FEATURE_FILTER, messageAdapterClass(), hooked);
+            SelfCheckRegistry.markInstalled(FEATURE_FILTER, adapterName, hooked);
         } else {
-            SelfCheckRegistry.markStale(FEATURE_FILTER, messageAdapterClass(), "no List setter methods");
+            SelfCheckRegistry.markStale(FEATURE_FILTER, adapterName, "no List setter methods");
             if (hideMediaEnabled) {
-                SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, messageAdapterClass(),
+                SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, adapterName,
                         "no List setter methods");
             }
-            throw new NoSuchMethodException(adapterClass.getName() + " has no List setter methods");
+            throw new NoSuchMethodException(adapterName + " has no List setter methods");
         }
     }
 
@@ -773,9 +775,7 @@ public final class InboxFeature extends Feature {
         android.content.Context ctx = recyclerView.getContext();
         android.view.View bar = buildFilterBar(ctx);
         bar.setTag(FILTER_BAR_TAG);
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            bar.setElevation(dp(ctx, FILTER_BAR_ELEVATION_DP));
-        }
+        bar.setElevation(dp(ctx, FILTER_BAR_ELEVATION_DP));
         android.view.ViewGroup.LayoutParams params = overlayParams(parent, recyclerView);
         parent.addView(bar, params);
         SelfCheckRegistry.markSuppressed(FEATURE_FILTER_BAR, "module chip bar overlay",
@@ -1549,47 +1549,47 @@ public final class InboxFeature extends Feature {
         if (!discovered.isEmpty()) {
             return discovered;
         }
-        String schema = schemaString("symbols.inbox.message_adapter_class", "");
+        String schema = trackedSchemaString("symbols.inbox.message_adapter_class", "");
         return schema != null ? schema : "";
     }
 
     private static String conversationField() {
-        return schemaString("symbols.inbox.conversation_field", "");
+        return trackedSchemaString("symbols.inbox.conversation_field", "");
     }
 
     private static String categoryIntField() {
-        return schemaString("symbols.inbox.category_int_field", "");
+        return trackedSchemaString("symbols.inbox.category_int_field", "");
     }
 
     private static String rowUidMethod() {
-        return schemaString("symbols.inbox.row_uid_method", "");
+        return trackedSchemaString("symbols.inbox.row_uid_method", "");
     }
 
     private static String deletedGroupRepositoryClass() {
-        return schemaString("symbols.inbox.deleted_group_repository_class", "");
+        return trackedSchemaString("symbols.inbox.deleted_group_repository_class", "");
     }
 
     private static String deletedGroupRepositoryField() {
-        return schemaString("symbols.inbox.deleted_group_repository_field", "");
+        return trackedSchemaString("symbols.inbox.deleted_group_repository_field", "");
     }
 
     private static String deletedGroupCheckMethod() {
-        return schemaString("symbols.inbox.deleted_group_check_method", "");
+        return trackedSchemaString("symbols.inbox.deleted_group_check_method", "");
     }
 
     private static String conversationUidField() {
-        return schemaString("symbols.inbox.conversation_uid_field", "");
+        return trackedSchemaString("symbols.inbox.conversation_uid_field", "");
     }
 
     private static String topOutField() {
-        return schemaString("symbols.inbox.top_out_field", "");
+        return trackedSchemaString("symbols.inbox.top_out_field", "");
     }
 
     private static String topOutValueField() {
-        return schemaString("symbols.inbox.top_out_value_field", "");
+        return trackedSchemaString("symbols.inbox.top_out_value_field", "");
     }
 
-    private static String schemaString(String path, String fallback) {
+    private static String trackedSchemaString(String path, String fallback) {
         SymbolSchema.ResolvedString resolved = SymbolSchema.stringForHooks(
                 HookConfig.resolveModuleContextForHooks(), path, fallback);
         recordSchemaSource(path, resolved);

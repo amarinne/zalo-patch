@@ -39,8 +39,9 @@ final class HostPackagesDialog {
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(button -> {
-                    Bundle result = context.getContentResolver().call(ConfigProvider.URI,
-                            "set_host_packages", input.getText().toString(), null);
+                    Bundle result = context.getContentResolver().call(ModuleIpcContract.prefsUri(),
+                            ModuleIpcContract.METHOD_SET_HOST_PACKAGES,
+                            input.getText().toString(), null);
                     if (result == null || !result.getBoolean("saved", false)) {
                         input.setError(context.getString(R.string.zp_host_packages_invalid));
                         return;

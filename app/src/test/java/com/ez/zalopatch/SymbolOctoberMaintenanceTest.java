@@ -45,7 +45,7 @@ public final class SymbolOctoberMaintenanceTest {
     @Test
     public void maintenanceProfileKeepsReviewedRoutesWithoutAnotherVersionFallback() throws Exception {
         String bundle = BundledSymbolSchemaJson.json();
-        SymbolSchema.Active active = SymbolSchema.select(bundle, "Test", 261001905L);
+        SymbolProfile active = SymbolSchema.select(bundle, "Test", 261001905L);
         assertTrue(active.validation, active.valid);
         assertEquals(32, active.schemaRevision);
         assertEquals(261001905L, active.minCode);
@@ -91,7 +91,7 @@ public final class SymbolOctoberMaintenanceTest {
     @Test
     public void exactTwentySixTenZeroTwoProfileKeepsReviewedAnchors() throws Exception {
         String bundle = BundledSymbolSchemaJson.json();
-        SymbolSchema.Active active = SymbolSchema.select(bundle, "Test", 261002903L);
+        SymbolProfile active = SymbolSchema.select(bundle, "Test", 261002903L);
         assertTrue(active.validation, active.valid);
         assertEquals(35, active.schemaRevision);
         assertEquals(261002903L, active.minCode);
@@ -147,7 +147,7 @@ public final class SymbolOctoberMaintenanceTest {
 
         assertFalse(SymbolSchema.select(bundle, "Test", 261002902L).valid);
         assertFalse(SymbolSchema.select(bundle, "Test", 261002904L).valid);
-        SymbolSchema.Active previous = SymbolSchema.select(bundle, "Test", 261001905L);
+        SymbolProfile previous = SymbolSchema.select(bundle, "Test", 261001905L);
         assertTrue(previous.valid);
         assertEquals(32, previous.schemaRevision);
     }
@@ -158,7 +158,7 @@ public final class SymbolOctoberMaintenanceTest {
      */
     @Test
     public void exactTwentySixElevenOneProfileMapsZinstantAdBindings() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(
+        SymbolProfile active = SymbolSchema.select(
                 BundledSymbolSchemaJson.json(), "Test", 261101901L);
         assertTrue(active.validation, active.valid);
         assertEquals(42, active.schemaRevision);

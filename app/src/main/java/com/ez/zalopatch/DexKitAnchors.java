@@ -200,6 +200,9 @@ public final class DexKitAnchors {
                         : anchor.endsWith("view_class") ? Kind.CLASS : Kind.METHOD));
             }
         }
+        // Split typing use-case owner (26.12+) and TabMe full-Zinstant predicate.
+        ANCHORS.add(new Anchor("symbols.chat.send_typing_class", Kind.CLASS));
+        ANCHORS.add(new Anchor("symbols.me.full_zinstant_predicate_method", Kind.METHOD));
     }
 
     private DexKitAnchors() {
@@ -234,32 +237,17 @@ public final class DexKitAnchors {
 
     /** True when the descriptor matches the anchor kind's name shape. */
     public static boolean validDescriptor(Anchor anchor, String symbol) {
-        if (anchor == null || symbol == null || symbol.isEmpty()
-                || symbol.length() > (anchor.kind == Kind.CLASS_LIST ? 2048 : 256)) {
-            return false;
-        }
-        if (symbol.contains(";") || symbol.contains("=")) {
+        if (anchor == null) {
             return false;
         }
         switch (anchor.kind) {
             case CLASS_LIST:
-                String previous = "";
-                String[] classes = symbol.split(",", -1);
-                if (classes.length > 8) return false;
-                for (String name : classes) {
-                    if (!validDescriptor(new Anchor(anchor.path, Kind.CLASS), name)
-                            || name.compareTo(previous) <= 0) return false;
-                    previous = name;
-                }
-                return true;
+                return DexKitDescriptorValidator.isValidClassList(symbol);
             case CLASS:
-                // Zalo keeps obfuscated classes in the default package, so a single
-                // identifier is a real class name here; a dot is not a reference test.
-                return symbol.matches(
-                        "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+                return DexKitDescriptorValidator.isValidClass(symbol);
             case METHOD:
             case FIELD:
-                return symbol.matches("[A-Za-z_$][A-Za-z0-9_$]*");
+                return DexKitDescriptorValidator.isValidMember(symbol);
             default:
                 return false;
         }

@@ -227,7 +227,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
         String previousRemote = remote == null ? null : remote.getString(ConfigSnapshot.KEY, null);
         try {
             assertTrue(ui.edit().clear().commit());
-            assertTrue(prefs.edit().remove(ConfigSnapshot.KEY).remove(SettingsStore.PENDING)
+            assertTrue(prefs.edit().remove(ConfigSnapshot.KEY).remove(ModulePreferences.KEY_SETTINGS_PENDING)
                     .putBoolean(Tweaks.KEY_HIDE_DISCOVERY_TAB, true).commit());
             assertTrue(FrameworkConfig.refreshState(context));
             assertEquals("true", ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
@@ -285,7 +285,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
             Bundle extras = new Bundle();
             extras.putLong("version_code", versionCode);
             extras.putLong("last_update_time", host.lastUpdateTime);
-            for (int failures = 1; failures <= DexKitStore.MAX_FAILURES; failures++) {
+            for (int failures = 1; failures <= DexKitPilotPolicy.MAX_FAILURES; failures++) {
                 Bundle response = context.getContentResolver().call(ConfigProvider.URI,
                         "record_dexkit_scan_failure", null, extras);
                 assertNotNull(response);
@@ -298,7 +298,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
                 assertNotNull(budget);
                 assertEquals(failures, budget.failures);
                 assertEquals(scope, budget.scope);
-                assertEquals(failures < DexKitStore.MAX_FAILURES, DexKitMirror.claimFromMirror(
+                assertEquals(failures < DexKitPilotPolicy.MAX_FAILURES, DexKitMirror.claimFromMirror(
                         budget, scope, System.currentTimeMillis()).allowed);
                 assertEquals(applied.id, refreshed.id);
                 assertEquals(applied.generation, refreshed.generation);
@@ -446,12 +446,14 @@ public final class FrameworkConfigTest extends AndroidTestCase {
     }
 
     private static final String[] HOOK_FIELDS = {"snapshot", "authoritative", "remoteInitialized",
-            "providerSnapshotChecked", "snapshotSource", "appContext", "moduleContext",
+            "providerSnapshotChecked", "snapshotSource", "moduleContext",
             "moduleContextUnavailable", "notificationRules", "legacySnapshot", "legacySnapshotChecked",
             "legacySnapshotInvalid", "legacySettings", "legacyRules", "hostPackage"};
 
     private static Map<String, Object> resetHookState() throws Exception {
         Map<String, Object> before = new HashMap<>();
+        before.put("appContext", HookProcessContext.get());
+        HookProcessContext.clear();
         for (String name : HOOK_FIELDS) {
             Field field = HookConfig.class.getDeclaredField(name);
             field.setAccessible(true);
@@ -463,6 +465,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
     }
 
     private static void restoreHookState(Map<String, Object> before) throws Exception {
+        HookProcessContext.set((Context) before.get("appContext"));
         for (String name : HOOK_FIELDS) {
             Field field = HookConfig.class.getDeclaredField(name);
             field.setAccessible(true);

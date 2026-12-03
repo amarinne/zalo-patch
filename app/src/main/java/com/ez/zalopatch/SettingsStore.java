@@ -4,16 +4,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 public final class SettingsStore {
-    static final Object LOCK = new Object();
-    static final String GENERATION = "internal.settings_generation";
-    static final String PENDING = "internal.settings_pending_keys";
     private static final java.util.Map<SharedPreferences, java.util.Map<String, Object>> repairs =
             new java.util.WeakHashMap<>();
     private SettingsStore() {
     }
 
     public static void initialize(Context context) {
-        SharedPreferences preferences = TweakStore.preferences(context);
+        SharedPreferences preferences = ModulePreferences.open(context);
         SharedPreferences.Editor editor = preferences.edit();
         boolean changed = false;
         for (Settings.Setting<?> setting : Settings.all()) {
@@ -37,7 +34,7 @@ public final class SettingsStore {
     }
 
     public static boolean getBoolean(Context context, String key) {
-        return TweakStore.preferences(context).getBoolean(key, Settings.defaultBoolean(key));
+        return ModulePreferences.open(context).getBoolean(key, Settings.defaultBoolean(key));
     }
 
     public static boolean putBoolean(Context context, String key, boolean value) {
@@ -45,7 +42,7 @@ public final class SettingsStore {
     }
 
     public static int getInt(Context context, String key) {
-        int value = TweakStore.preferences(context).getInt(key, Settings.defaultInt(key));
+        int value = ModulePreferences.open(context).getInt(key, Settings.defaultInt(key));
         return Settings.coerceInt(key, value);
     }
 
@@ -55,8 +52,8 @@ public final class SettingsStore {
 
     /** One durable transaction for an accepted edit, master switch, or typed import. */
     static boolean save(Context context, java.util.Map<String, ?> changes) {
-        synchronized (LOCK) {
-            SharedPreferences prefs = TweakStore.preferences(context);
+        synchronized (ModulePreferences.SETTINGS_LOCK) {
+            SharedPreferences prefs = ModulePreferences.open(context);
             java.util.Map<String, Object> repair = repairs.get(prefs);
             if (repair != null) {
                 if (!restore(prefs, repair)) return false;
@@ -65,11 +62,11 @@ public final class SettingsStore {
             java.util.Map<String, ?> before = prefs.getAll();
             java.util.Map<String, Object> updates = new java.util.HashMap<>();
             java.util.Set<String> keys = new java.util.HashSet<>(prefs.getStringSet(
-                    PENDING, java.util.Collections.emptySet()));
+                    ModulePreferences.KEY_SETTINGS_PENDING, java.util.Collections.emptySet()));
             for (java.util.Map.Entry<String, ?> entry : changes.entrySet()) {
                 String key = entry.getKey();
                 Settings.Setting<?> setting = Settings.find(key);
-                if (setting == null && !NotificationRuleStore.PREF_KEY.equals(key)) return false;
+                if (setting == null && !ModulePreferences.KEY_NOTIFICATION_RULES_PREF.equals(key)) return false;
                 if (setting != null && (setting.type == Settings.Type.BOOLEAN
                         ? !(entry.getValue() instanceof Boolean) : !(entry.getValue() instanceof Integer))) return false;
                 if (setting == null && !(entry.getValue() instanceof String)) return false;
@@ -78,12 +75,15 @@ public final class SettingsStore {
                 if (!java.util.Objects.equals(previous, entry.getValue())) {
                     updates.put(key, entry.getValue());
                     if (setting != null && setting.requiresRestart()) keys.add(key);
-                    if (NotificationRuleStore.PREF_KEY.equals(key)) keys.add(NotificationRuleStore.MIRROR_KEY);
+                    if (ModulePreferences.KEY_NOTIFICATION_RULES_PREF.equals(key)) {
+                        keys.add(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR);
+                    }
                 }
             }
             if (updates.isEmpty()) return true;
-            updates.put(GENERATION, SettingsChanges.generation(context) + 1L);
-            updates.put(PENDING, keys);
+            updates.put(ModulePreferences.KEY_SETTINGS_GENERATION,
+                    ModulePreferences.settingsGeneration(context) + 1L);
+            updates.put(ModulePreferences.KEY_SETTINGS_PENDING, keys);
             SharedPreferences.Editor editor = prefs.edit();
             updates.forEach((key, value) -> put(editor, key, value));
             if (editor.commit()) return true;
@@ -103,7 +103,7 @@ public final class SettingsStore {
     }
 
     static boolean canPublish(Context context) {
-        return !repairs.containsKey(TweakStore.preferences(context));
+        return !repairs.containsKey(ModulePreferences.open(context));
     }
 
     private static boolean restore(SharedPreferences prefs, java.util.Map<String, Object> values) {

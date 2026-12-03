@@ -114,4 +114,89 @@ public final class DexKitChatFingerprintTest {
                 Arrays.asList(Ack.class.getName() + "#shared")));
     }
 
+    static class TypingParams {
+        TypingParams(String uid, int type, boolean e2ee, boolean vip) { }
+    }
+    static class WrongParams {
+        WrongParams(String uid) { }
+    }
+    static class SplitTypingUseCase {
+        Repository repo;
+        void a(TypingParams params, boolean stop) { }
+    }
+    static class UnrelatedUseCase {
+        Object other;
+        void a(TypingParams params, boolean stop) { }
+    }
+    static class WrongParamUseCase {
+        Repository repo;
+        void a(WrongParams params, boolean stop) { }
+    }
+    static class LegacyRepository {
+        void T(String uid, int type, boolean e2ee, boolean vip) { }
+    }
+    static class AmbiguousTypingOwner {
+        void a(String uid, int type, boolean e2ee, boolean vip) { }
+        void a(TypingParams params, boolean stop) { }
+    }
+    static class MixedOverloadUseCase {
+        Repository repo;
+        void a(WrongParams params, boolean stop) { }
+        void a(String uid, int type, boolean e2ee, boolean vip) { }
+    }
+
+    @Test public void evaluateAckResolvesUniqueRepository() {
+        DexKitChatFingerprint.Resolution ok = DexKitChatFingerprint.evaluateAck(Arrays.asList(
+                hit("xng", "E", ACK),
+                hit("other", "x", Arrays.asList("java.lang.String", "boolean", "boolean", "boolean"))));
+        assertTrue(ok.resolved());
+        assertEquals("xng", ok.repositoryClass);
+        assertEquals("E", ok.ackMethod);
+
+        assertEquals("ambiguous_repository", DexKitChatFingerprint.evaluateAck(Arrays.asList(
+                hit("xng", "E", ACK), hit("yng", "E", ACK))).status);
+        assertEquals("ambiguous_ack_method", DexKitChatFingerprint.evaluateAck(Arrays.asList(
+                hit("xng", "E", ACK), hit("xng", "F", ACK))).status);
+        assertEquals("no_repository", DexKitChatFingerprint.evaluateAck(Arrays.asList()).status);
+    }
+
+    @Test public void evaluateTypingUseCaseRequiresRepositoryFieldAndParamsShape() {
+        ClassLoader loader = DexKitChatFingerprintTest.class.getClassLoader();
+        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+                hit(SplitTypingUseCase.class.getName(), "a",
+                        Arrays.asList(TypingParams.class.getName(), "boolean")),
+                hit(UnrelatedUseCase.class.getName(), "a",
+                        Arrays.asList(TypingParams.class.getName(), "boolean")),
+                hit(WrongParamUseCase.class.getName(), "a",
+                        Arrays.asList(WrongParams.class.getName(), "boolean")));
+        DexKitChatFingerprint.Resolution ok =
+                DexKitChatFingerprint.evaluateTypingUseCase(hits, loader, Repository.class);
+        assertTrue(ok.resolved());
+        assertEquals(SplitTypingUseCase.class.getName(), ok.typingClass);
+        assertEquals("a", ok.typingMethod);
+    }
+
+    @Test public void typingMethodSupportsLegacyAndUseCaseAndRejectsAmbiguity() {
+        assertEquals("T", DexKitChatFingerprint.typingMethod(LegacyRepository.class, "T").getName());
+        assertEquals("a", DexKitChatFingerprint.typingMethod(SplitTypingUseCase.class, "a").getName());
+        assertEquals(null, DexKitChatFingerprint.typingMethod(WrongParamUseCase.class, "a"));
+        assertEquals(null, DexKitChatFingerprint.typingMethod(AmbiguousTypingOwner.class, "a"));
+    }
+
+    @Test public void splitTypingRejectsWrongTwoArgOverloadEvenWhenLegacyFourArgSharesName() {
+        ClassLoader loader = DexKitChatFingerprintTest.class.getClassLoader();
+        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+                hit(MixedOverloadUseCase.class.getName(), "a",
+                        Arrays.asList(WrongParams.class.getName(), "boolean")));
+        DexKitChatFingerprint.Resolution result =
+                DexKitChatFingerprint.evaluateTypingUseCase(hits, loader, Repository.class);
+        assertFalse(result.resolved());
+        assertEquals("no_typing_use_case", result.status);
+        assertEquals(null, DexKitChatFingerprint.typingMethod(MixedOverloadUseCase.class, "a", true));
+        assertEquals(null, DexKitChatFingerprint.typingMethod(LegacyRepository.class, "T", true));
+        assertEquals(null, DexKitChatFingerprint.typingMethod(SplitTypingUseCase.class, "a", false));
+        assertEquals("a", DexKitChatFingerprint.typingMethod(SplitTypingUseCase.class, "a", true).getName());
+        assertEquals("T", DexKitChatFingerprint.typingMethod(LegacyRepository.class, "T", false).getName());
+    }
+
 }

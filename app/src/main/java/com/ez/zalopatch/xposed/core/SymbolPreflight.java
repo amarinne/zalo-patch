@@ -1,6 +1,8 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.BottomTabsArrays;
 import com.ez.zalopatch.DexKitCallFingerprint;
+import com.ez.zalopatch.DexKitChatFingerprint;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.DexKitInboxFingerprint;
@@ -9,8 +11,8 @@ import com.ez.zalopatch.DexKitOriginalPhotoFingerprint;
 import com.ez.zalopatch.DexKitReactionSendFingerprint;
 import com.ez.zalopatch.DexKitRecallFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
-import com.ez.zalopatch.SymbolSchema;
-import com.ez.zalopatch.xposed.features.CallRecordingLifecycle;
+import com.ez.zalopatch.SymbolProfile;
+import com.ez.zalopatch.CallRecordingLifecycle;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,165 +34,94 @@ final class SymbolPreflight {
     private SymbolPreflight() {
     }
 
-    static Result inspect(SymbolSchema.Active schema, ClassLoader classLoader) {
+    @FunctionalInterface
+    private interface PreflightCheck {
+        boolean run() throws Throwable;
+    }
+
+    private static boolean guarded(String family, List<String> errors, PreflightCheck check) {
+        try {
+            return check.run();
+        } catch (Throwable throwable) {
+            errors.add(familyError(family, throwable));
+            return false;
+        }
+    }
+
+    static Result inspect(SymbolProfile schema, ClassLoader classLoader) {
         Result result = new Result();
-        // Every family is guarded separately. A linkage error while resolving one family's
-        // obfuscated members must not discard the others: callers (overlay adoption, feature
-        // gating) treat a thrown inspection as "nothing resolved".
-        try {
-            result.inboxMedia = checkInboxMedia(schema, classLoader, result.inboxMediaErrors);
-        } catch (Throwable throwable) {
-            result.inboxMediaErrors.add(familyError("inbox_media", throwable));
-        }
-        try {
-            result.inboxCategories = checkInboxCategories(
-                    schema, classLoader, result.inboxCategoryErrors);
-        } catch (Throwable throwable) {
-            result.inboxCategoryErrors.add(familyError("inbox_categories", throwable));
-        }
-        try {
-            result.me = checkMe(schema, classLoader, result.meErrors);
-        } catch (Throwable throwable) {
-            result.meErrors.add(familyError("me", throwable));
-        }
-        try {
-            result.bottomTabs = checkBottomTabs(schema, classLoader, result.bottomErrors);
-        } catch (Throwable throwable) {
-            result.bottomErrors.add(familyError("bottom_tabs", throwable));
-        }
-        try {
-            result.zinstantMessage = checkZinstantMessage(
-                    schema, classLoader, result.zinstantMessageErrors);
-        } catch (Throwable throwable) {
-            result.zinstantMessageErrors.add(familyError("zinstant_message", throwable));
-        }
-        try {
-            result.zinstantFeed = checkZinstantFeed(
-                    schema, classLoader, result.zinstantFeedErrors);
-        } catch (Throwable throwable) {
-            result.zinstantFeedErrors.add(familyError("zinstant_feed", throwable));
-        }
-        try {
-            result.statusPrivacy = checkStatusPrivacy(
-                    schema, classLoader, result.statusPrivacyErrors);
-        } catch (Throwable throwable) {
-            result.statusPrivacyErrors.add(familyError("status_privacy", throwable));
-        }
-        try {
-            result.storySeen = checkStoryRequest(schema, classLoader, false, result.storySeenErrors);
-        } catch (Throwable throwable) {
-            result.storySeenErrors.add(familyError("story_seen", throwable));
-        }
-        try {
-            result.storySuggested = checkStoryRequest(
-                    schema, classLoader, true, result.storySuggestedErrors);
-        } catch (Throwable throwable) {
-            result.storySuggestedErrors.add(familyError("story_suggested", throwable));
-        }
-        try {
-            result.passcodeGrace = checkPasscodeGrace(
-                    schema, classLoader, result.passcodeGraceErrors);
-        } catch (Throwable throwable) {
-            result.passcodeGraceErrors.add(familyError("passcode_grace", throwable));
-        }
-        try {
-            result.backupScheduled = checkBackupScheduled(
-                    schema, classLoader, result.backupScheduledErrors);
-        } catch (Throwable throwable) {
-            result.backupScheduledErrors.add(familyError("backup_scheduled", throwable));
-        }
-        try {
-            result.webviewExternalize = checkWebviewExternalize(
-                    schema, classLoader, result.webviewErrors);
-        } catch (Throwable throwable) {
-            result.webviewErrors.add(familyError("webview_externalize", throwable));
-        }
-        try {
-            result.telemetryDao = checkTelemetry(
-                    schema, classLoader, result.telemetryDaoErrors);
-        } catch (Throwable throwable) {
-            result.telemetryDaoErrors.add(familyError("telemetry_dao", throwable));
-        }
-        try {
-            result.remoteConfig = checkRemoteConfig(
-                    schema, classLoader, result.remoteConfigErrors);
-        } catch (Throwable throwable) {
-            result.remoteConfigErrors.add(familyError("remote_config", throwable));
-        }
-        try {
-            result.callRecording = checkCallRecording(
-                    schema, classLoader, result.callRecordingErrors);
-        } catch (Throwable throwable) {
-            result.callRecordingErrors.add(familyError("call_recording", throwable));
-        }
-        try {
-            result.inboxRows = checkInboxRows(schema, classLoader, result.inboxRowsErrors);
-        } catch (Throwable throwable) {
-            result.inboxRowsErrors.add(familyError("inbox_rows", throwable));
-        }
-        try {
-            result.bottomTabsSymbols = checkBottomTabsSymbols(
-                    schema, classLoader, result.bottomTabsSymbolsErrors);
-        } catch (Throwable throwable) {
-            result.bottomTabsSymbolsErrors.add(familyError("bottom_tabs_symbols", throwable));
-        }
-        try {
-            result.chatReaction = checkChatReaction(
-                    schema, classLoader, result.chatReactionErrors);
-        } catch (Throwable throwable) {
-            result.chatReactionErrors.add(familyError("chat_reaction", throwable));
-        }
-        try {
-            result.zinstantSymbols = checkZinstantSymbols(
-                    schema, classLoader, result.zinstantSymbolsErrors);
-        } catch (Throwable throwable) {
-            result.zinstantSymbolsErrors.add(familyError("zinstant_symbols", throwable));
-        }
-        try {
+        result.inboxMedia = guarded("inbox_media", result.inboxMediaErrors,
+                () -> checkInboxMedia(schema, classLoader, result.inboxMediaErrors));
+        result.inboxCategories = guarded("inbox_categories", result.inboxCategoryErrors,
+                () -> checkInboxCategories(schema, classLoader, result.inboxCategoryErrors));
+        result.me = guarded("me", result.meErrors,
+                () -> checkMe(schema, classLoader, result.meErrors));
+        result.bottomTabs = guarded("bottom_tabs", result.bottomErrors,
+                () -> checkBottomTabs(schema, classLoader, result.bottomErrors));
+        result.zinstantMessage = guarded("zinstant_message", result.zinstantMessageErrors,
+                () -> checkZinstantMessage(schema, classLoader, result.zinstantMessageErrors));
+        result.zinstantFeed = guarded("zinstant_feed", result.zinstantFeedErrors,
+                () -> checkZinstantFeed(schema, classLoader, result.zinstantFeedErrors));
+        result.statusPrivacySeen = guarded("status_privacy_seen", result.statusPrivacySeenErrors,
+                () -> checkStatusPrivacySeen(schema, classLoader, result.statusPrivacySeenErrors));
+        result.statusPrivacyTyping = guarded("status_privacy_typing", result.statusPrivacyTypingErrors,
+                () -> checkStatusPrivacyTyping(schema, classLoader, result.statusPrivacyTypingErrors));
+        result.storySeen = guarded("story_seen", result.storySeenErrors,
+                () -> checkStoryRequest(schema, classLoader, false, result.storySeenErrors));
+        result.storySuggested = guarded("story_suggested", result.storySuggestedErrors,
+                () -> checkStoryRequest(schema, classLoader, true, result.storySuggestedErrors));
+        result.passcodeGrace = guarded("passcode_grace", result.passcodeGraceErrors,
+                () -> checkPasscodeGrace(schema, classLoader, result.passcodeGraceErrors));
+        result.backupScheduled = guarded("backup_scheduled", result.backupScheduledErrors,
+                () -> checkBackupScheduled(schema, classLoader, result.backupScheduledErrors));
+        result.webviewExternalize = guarded("webview_externalize", result.webviewErrors,
+                () -> checkWebviewExternalize(schema, classLoader, result.webviewErrors));
+        result.telemetryDao = guarded("telemetry_dao", result.telemetryDaoErrors,
+                () -> checkTelemetry(schema, classLoader, result.telemetryDaoErrors));
+        result.remoteConfig = guarded("remote_config", result.remoteConfigErrors,
+                () -> checkRemoteConfig(schema, classLoader, result.remoteConfigErrors));
+        result.callRecording = guarded("call_recording", result.callRecordingErrors,
+                () -> checkCallRecording(schema, classLoader, result.callRecordingErrors));
+        result.inboxRows = guarded("inbox_rows", result.inboxRowsErrors,
+                () -> checkInboxRows(schema, classLoader, result.inboxRowsErrors));
+        result.bottomTabsSymbols = guarded("bottom_tabs_symbols", result.bottomTabsSymbolsErrors,
+                () -> checkBottomTabsSymbols(schema, classLoader, result.bottomTabsSymbolsErrors));
+        result.chatReaction = guarded("chat_reaction", result.chatReactionErrors,
+                () -> checkChatReaction(schema, classLoader, result.chatReactionErrors));
+        result.zinstantSymbols = guarded("zinstant_symbols", result.zinstantSymbolsErrors,
+                () -> checkZinstantSymbols(schema, classLoader, result.zinstantSymbolsErrors));
+        result.originalPhoto = guarded("original_photo", result.originalPhotoErrors, () -> {
             java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String anchor : DexKitOriginalPhotoFingerprint.ANCHORS) descriptors.put(anchor, schema.string(anchor, ""));
+            for (String anchor : DexKitOriginalPhotoFingerprint.ANCHORS) {
+                descriptors.put(anchor, schema.string(anchor, ""));
+            }
             DexKitOriginalPhotoFingerprint.bind(descriptors, classLoader);
-            result.originalPhoto = true;
-        } catch (Throwable error) {
-            result.originalPhotoErrors.add(familyError("original_photo", error));
-        }
-        try {
-            result.adtima = checkAdtimaGates(schema, classLoader, result.adtimaErrors);
-        } catch (Throwable throwable) {
-            result.adtimaErrors.add(familyError("adtima", throwable));
-        }
-        try {
-            result.storyAds = checkDexkitStoryAds(classLoader,
-                    schema.string(DexKitStoryAdFingerprint.ANCHOR_CLASS, ""),
-                    schema.string(DexKitStoryAdFingerprint.ANCHOR_BIND, ""), result.storyAdsErrors);
-        } catch (Throwable throwable) {
-            result.storyAdsErrors.add(familyError("story_ads", throwable));
-        }
-        try {
-            result.reactionSend = DexKitReactionSendFingerprint.check(classLoader,
-                    schema.string(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, ""),
-                    schema.string(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, ""),
-                    schema.string(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, ""),
-                    schema.string(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, ""),
-                    result.reactionSendErrors);
-        } catch (Throwable throwable) {
-            result.reactionSendErrors.add(familyError("reaction_send", throwable));
-        }
-        try {
-            result.recall = checkRecall(schema, classLoader, result.recallErrors);
-        } catch (Throwable throwable) {
-            result.recallErrors.add(familyError("recall", throwable));
-        }
-        try {
+            return true;
+        });
+        result.adtima = guarded("adtima", result.adtimaErrors,
+                () -> checkAdtimaGates(schema, classLoader, result.adtimaErrors));
+        result.storyAds = guarded("story_ads", result.storyAdsErrors,
+                () -> checkDexkitStoryAds(classLoader,
+                        schema.string(DexKitStoryAdFingerprint.ANCHOR_CLASS, ""),
+                        schema.string(DexKitStoryAdFingerprint.ANCHOR_BIND, ""),
+                        result.storyAdsErrors));
+        result.reactionSend = guarded("reaction_send", result.reactionSendErrors,
+                () -> DexKitReactionSendFingerprint.check(classLoader,
+                        schema.string(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, ""),
+                        schema.string(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, ""),
+                        schema.string(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, ""),
+                        schema.string(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, ""),
+                        result.reactionSendErrors));
+        result.recall = guarded("recall", result.recallErrors,
+                () -> checkRecall(schema, classLoader, result.recallErrors));
+        result.miniChat = guarded("mini_chat", result.miniChatErrors, () -> {
             java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
             for (String path : DexKitMiniChatFingerprint.paths()) {
                 descriptors.put(path, schema.string(path, ""));
             }
             DexKitMiniChatFingerprint.bind(descriptors, classLoader);
-            result.miniChat = true;
-        } catch (Throwable error) {
-            result.miniChatErrors.add(familyError("mini_chat", error));
-        }
+            return true;
+        });
         for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
                 : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
             List<String> errors = result.videoAdsErrors.get(route);
@@ -227,7 +158,7 @@ final class SymbolPreflight {
      * arm a hook that cannot distinguish a supported recall from an unrelated update or a
      * delete control that reaches the same coordinator.
      */
-    static boolean checkRecall(SymbolSchema.Active schema, ClassLoader loader,
+    static boolean checkRecall(SymbolProfile schema, ClassLoader loader,
                                List<String> errors) {
         String prefix = DexKitRecallFingerprint.PREFIX;
         Class<?> writer = loadClass(schema.string(prefix + "writer_class", ""), loader, errors);
@@ -324,7 +255,7 @@ final class SymbolPreflight {
      * a stale bundled name must not disable the family. When the pinned name does resolve,
      * its list-setter shape is still validated.
      */
-    private static Class<?> checkInboxAdapter(SymbolSchema.Active schema, ClassLoader loader,
+    private static Class<?> checkInboxAdapter(SymbolProfile schema, ClassLoader loader,
                                               List<String> errors) {
         String name = schema.string("symbols.inbox.message_adapter_class", "");
         Class<?> adapter = null;
@@ -355,7 +286,7 @@ final class SymbolPreflight {
      * {@code item_channel_media_box} root by resource name and needs no symbols, so the
      * pinned row class is optional; only the adapter discovery tier matters.
      */
-    private static boolean checkInboxMedia(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkInboxMedia(SymbolProfile schema, ClassLoader loader,
                                            List<String> errors) {
         checkInboxAdapter(schema, loader, errors);
         return errors.isEmpty();
@@ -367,7 +298,7 @@ final class SymbolPreflight {
      * the Conversation anchors the classification actually reads: the conversation class,
      * its uid field, and the native category discriminator the overlay resolves.
      */
-    private static boolean checkInboxCategories(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkInboxCategories(SymbolProfile schema, ClassLoader loader,
                                                 List<String> errors) {
         checkInboxAdapter(schema, loader, errors);
         Class<?> conversation = load(schema.string("symbols.inbox.conversation_class", ""),
@@ -399,7 +330,7 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
-    private static boolean checkMe(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkMe(SymbolProfile schema, ClassLoader loader,
                                    List<String> errors) {
         Class<?> tabMe = load(schema.string("symbols.me.tab_me_class", ""), loader, errors);
         if (tabMe != null) {
@@ -440,7 +371,7 @@ final class SymbolPreflight {
         }
     }
 
-    private static boolean checkBottomTabs(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkBottomTabs(SymbolProfile schema, ClassLoader loader,
                                            List<String> errors) {
         JSONObject bottom = schema.root.optJSONObject("symbols") == null ? null
                 : schema.root.optJSONObject("symbols").optJSONObject("bottom_tabs");
@@ -502,7 +433,7 @@ final class SymbolPreflight {
         return matched;
     }
 
-    private static boolean checkZinstantMessage(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkZinstantMessage(SymbolProfile schema, ClassLoader loader,
                                                 List<String> errors) {
         Class<?> message = load(schema.string("symbols.zinstant.ad_item_view_class", ""),
                 loader, errors);
@@ -513,7 +444,7 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
-    private static boolean checkZinstantFeed(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkZinstantFeed(SymbolProfile schema, ClassLoader loader,
                                              List<String> errors) {
         Class<?> feed = load(schema.string("symbols.zinstant.feed_ads_class", ""), loader, errors);
         if (feed != null) {
@@ -564,19 +495,17 @@ final class SymbolPreflight {
         method(view, name, Void.TYPE, parameterCount, errors);
     }
 
-    private static boolean checkStatusPrivacy(SymbolSchema.Active schema, ClassLoader loader,
-                                              List<String> errors) {
-        // Repository route (typing + direct seen ack) is required.
+    private static boolean checkStatusPrivacySeen(SymbolProfile schema, ClassLoader loader,
+                                                  List<String> errors) {
+        // Seen protection validates direct ACK on the message repository independently of typing.
         Class<?> repository = load(schema.string(
                 "symbols.chat.message_repository_class", ""), loader, errors);
         if (repository != null) {
-            checkChatRepository(repository,
-                    schema.string("symbols.chat.send_ack_method", ""),
-                    schema.string("symbols.chat.send_typing_method", ""), errors);
+            checkChatAck(repository, schema.string("symbols.chat.send_ack_method", ""), errors);
         }
         // Seen-queue route is optional: validate only when its classes resolve and never
-        // fail the family on it, so typing and direct ack stay available when the ack
-        // type field is unresolved (its semantics need separate evidence).
+        // fail the family on it, so direct ack stays available when the ack type field
+        // is unresolved (its semantics need separate evidence).
         Class<?> ack = tryLoad(schema.string("symbols.chat.seen_ack_class", ""), loader);
         Class<?> manager = tryLoad(schema.string(
                 "symbols.chat.send_seen_manager_class", ""), loader);
@@ -591,7 +520,23 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
-    private static boolean checkStoryRequest(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkStatusPrivacyTyping(SymbolProfile schema, ClassLoader loader,
+                                                    List<String> errors) {
+        String repositoryName = schema.string("symbols.chat.message_repository_class", "");
+        String typingClassName = schema.string("symbols.chat.send_typing_class", "");
+        boolean splitOwner = !typingClassName.isEmpty() && !typingClassName.equals(repositoryName);
+        if (typingClassName.isEmpty()) {
+            typingClassName = repositoryName;
+        }
+        Class<?> typingOwner = load(typingClassName, loader, errors);
+        if (typingOwner != null) {
+            checkChatTyping(typingOwner,
+                    schema.string("symbols.chat.send_typing_method", ""), splitOwner, errors);
+        }
+        return errors.isEmpty();
+    }
+
+    private static boolean checkStoryRequest(SymbolProfile schema, ClassLoader loader,
                                               boolean suggested, List<String> errors) {
         String owner = schema.string(suggested ? DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS
                 : DexKitStoryFingerprint.ANCHOR_SEEN_CLASS, "");
@@ -604,16 +549,38 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
-    /** Live check: the resolved chat repository declares both send shapes. */
-    static void checkChatRepository(Class<?> repository, String ackMethod, String typingMethod,
-                                    List<String> errors) {
+    /** Live check: resolved chat repository declares the direct seen-ack shape. */
+    static void checkChatAck(Class<?> repository, String ackMethod, List<String> errors) {
         if (repository == null) {
             return;
         }
         methodExact(repository, ackMethod, Void.TYPE, errors,
                 List.class, Boolean.TYPE, Boolean.TYPE, Boolean.TYPE);
-        methodExact(repository, typingMethod, Void.TYPE, errors,
-                String.class, Integer.TYPE, Boolean.TYPE, Boolean.TYPE);
+    }
+
+    /** Live check: typing owner declares the legacy or split-use-case typing shape. */
+    static void checkChatTyping(Class<?> typingOwner, String typingMethod, boolean splitOwner,
+                                List<String> errors) {
+        if (typingOwner == null) {
+            return;
+        }
+        if (DexKitChatFingerprint.typingMethod(typingOwner, typingMethod, splitOwner) == null) {
+            errors.add(typingOwner.getName() + "#" + typingMethod + " typing signature changed");
+        }
+    }
+
+    /** Live check: the resolved chat repository declares both send shapes. */
+    static void checkChatRepository(Class<?> repository, String ackMethod, String typingMethod,
+                                    List<String> errors) {
+        checkChatRepository(repository, ackMethod, repository, typingMethod, errors);
+    }
+
+    /** Live check: direct seen-ack on repository plus legacy or use-case typing sender. */
+    static void checkChatRepository(Class<?> repository, String ackMethod, Class<?> typingOwner,
+                                    String typingMethod, List<String> errors) {
+        checkChatAck(repository, ackMethod, errors);
+        boolean splitOwner = typingOwner != null && repository != null && typingOwner != repository;
+        checkChatTyping(typingOwner, typingMethod, splitOwner, errors);
     }
 
     /** Loads a class, returning null without recording an error when it is absent. */
@@ -635,7 +602,7 @@ final class SymbolPreflight {
      * and the feature only discovered it when a real call fired a callback. Validate the
      * full chain up front so a stale family reports stale and never arms.
      */
-    private static boolean checkCallRecording(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkCallRecording(SymbolProfile schema, ClassLoader loader,
                                               List<String> errors) {
         // T1a: only the stable ZRTC core gates this result. The obfuscated
         // activity/peer-manager/callback letters below are shape-checked into the
@@ -752,7 +719,7 @@ final class SymbolPreflight {
      * filtering, and native navigation; each is checked against the live host so a
      * drifted letter fails closed per sub-behavior instead of misclassifying rows.
      */
-    private static boolean checkInboxRows(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkInboxRows(SymbolProfile schema, ClassLoader loader,
                                           List<String> errors) {
         Class<?> view = load(schema.string("symbols.inbox.message_view_class", ""),
                 loader, errors);
@@ -826,7 +793,7 @@ final class SymbolPreflight {
      * discovery; a missing stable shape surfaces as a stale row, never disabling
      * working tabs.
      */
-    private static boolean checkBottomTabsSymbols(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkBottomTabsSymbols(SymbolProfile schema, ClassLoader loader,
                                                   List<String> errors) {
         Class<?> view = load(schema.string("symbols.bottom_tabs.main_tab_view_class", ""),
                 loader, errors);
@@ -843,7 +810,10 @@ final class SymbolPreflight {
             errors.add("consumer_adapter_classes empty");
         }
         for (String adapter : consumers) {
-            load(adapter, loader, errors);
+            Class<?> consumer = load(adapter, loader, errors);
+            if (consumer != null && !BottomTabsArrays.hasTabArrayFields(consumer)) {
+                errors.add("consumer adapter shape changed: " + adapter);
+            }
         }
         List<String> states = schema.strings("symbols.bottom_tabs.current_state_classes");
         if (states.isEmpty()) {
@@ -862,7 +832,7 @@ final class SymbolPreflight {
      * hook silently matches nothing. Empty names mean the profile leaves this to the
      * stable surfaces and pass vacuously.
      */
-    private static boolean checkChatReaction(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkChatReaction(SymbolProfile schema, ClassLoader loader,
                                              List<String> errors) {
         String methodName = schema.string("symbols.chat.reaction_long_press_method", "");
         String armedField = schema.string("symbols.chat.reaction_long_press_armed_field", "");
@@ -895,7 +865,7 @@ final class SymbolPreflight {
      * Validated here so drift surfaces with its reason; the feature keeps its own
      * per-list installed/stale reporting for the actual arming decision.
      */
-    private static boolean checkZinstantSymbols(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkZinstantSymbols(SymbolProfile schema, ClassLoader loader,
                                                 List<String> errors) {
         Class<?> communicator = load(
                 schema.string("symbols.zinstant.communicator_class",
@@ -1054,7 +1024,7 @@ final class SymbolPreflight {
         }
     }
 
-    private static boolean checkAdtimaGates(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkAdtimaGates(SymbolProfile schema, ClassLoader loader,
                                             List<String> errors) {
         return checkDexkitAdtimaGates(loader,
                 schema.string(DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS, ""),
@@ -1162,7 +1132,7 @@ final class SymbolPreflight {
         return false;
     }
 
-    private static boolean checkPasscodeGrace(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkPasscodeGrace(SymbolProfile schema, ClassLoader loader,
                                               List<String> errors) {
         // Version drift rule: resolve the reader per profile as the static (I,String,Z)I invoked
         // immediately after const-string "SaveActiveTimePasscodeSetting", not by remembered name.
@@ -1184,7 +1154,7 @@ final class SymbolPreflight {
     }
 
     /** Shared keyed config reader: exact static {@code (String, int) -> int} shape. */
-    private static boolean checkRemoteConfig(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkRemoteConfig(SymbolProfile schema, ClassLoader loader,
                                              List<String> errors) {
         String className = schema.string(
                 "symbols.remote_config.int_reader_class", "");
@@ -1278,7 +1248,7 @@ final class SymbolPreflight {
      * returns. The event/screen/session/view mapping itself is DexKit-resolved via
      * table linkage; this gate proves the accessors exist with hookable shapes.
      */
-    static boolean checkTelemetry(SymbolSchema.Active schema, ClassLoader loader,
+    static boolean checkTelemetry(SymbolProfile schema, ClassLoader loader,
                                   List<String> errors) {
         Class<?> database = load(schema.string("symbols.telemetry.analytics_db_class", ""),
                 loader, errors);
@@ -1311,7 +1281,7 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
-    private static boolean checkBackupScheduled(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkBackupScheduled(SymbolProfile schema, ClassLoader loader,
                                                 List<String> errors) {
         Class<?> owner = load(schema.string("symbols.backup.interval_reader_class", ""),
                 loader, errors);
@@ -1336,7 +1306,7 @@ final class SymbolPreflight {
      * re-obfuscate per release; the first and last dispatch parameters are interfaces whose names
      * rotate, so only their positions are pinned and the middle four types carry the shape.
      */
-    private static boolean checkWebviewExternalize(SymbolSchema.Active schema, ClassLoader loader,
+    private static boolean checkWebviewExternalize(SymbolProfile schema, ClassLoader loader,
                                                    List<String> errors) {
         Class<?> webView = load(schema.string("symbols.webview.zalo_web_view_class", ""),
                 loader, errors);
@@ -1494,7 +1464,8 @@ final class SymbolPreflight {
         boolean bottomTabs;
         boolean zinstantMessage;
         boolean zinstantFeed;
-        boolean statusPrivacy;
+        boolean statusPrivacySeen;
+        boolean statusPrivacyTyping;
         boolean storySeen;
         boolean storySuggested;
         boolean passcodeGrace;
@@ -1519,7 +1490,8 @@ final class SymbolPreflight {
         final List<String> bottomErrors = new ArrayList<>();
         final List<String> zinstantMessageErrors = new ArrayList<>();
         final List<String> zinstantFeedErrors = new ArrayList<>();
-        final List<String> statusPrivacyErrors = new ArrayList<>();
+        final List<String> statusPrivacySeenErrors = new ArrayList<>();
+        final List<String> statusPrivacyTypingErrors = new ArrayList<>();
         final List<String> storySeenErrors = new ArrayList<>();
         final List<String> storySuggestedErrors = new ArrayList<>();
         final List<String> passcodeGraceErrors = new ArrayList<>();
@@ -1552,7 +1524,8 @@ final class SymbolPreflight {
             if (bottomTabs) count++;
             if (zinstantMessage) count++;
             if (zinstantFeed) count++;
-            if (statusPrivacy) count++;
+            if (statusPrivacySeen) count++;
+            if (statusPrivacyTyping) count++;
             if (storySeen) count++;
             if (storySuggested) count++;
             if (passcodeGrace) count++;
@@ -1576,7 +1549,7 @@ final class SymbolPreflight {
         }
 
         int total() {
-            return 25 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
+            return 26 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
         }
 
         /** Per-family outcome, for a probe row that has to be read without the source at hand. */
@@ -1588,7 +1561,8 @@ final class SymbolPreflight {
             append(value, "bottom_tabs", bottomTabs);
             append(value, "zinstant_message", zinstantMessage);
             append(value, "zinstant_feed", zinstantFeed);
-            append(value, "status_privacy", statusPrivacy);
+            append(value, "status_privacy_seen", statusPrivacySeen);
+            append(value, "status_privacy_typing", statusPrivacyTyping);
             append(value, "story_seen", storySeen);
             append(value, "story_suggested", storySuggested);
             append(value, "passcode_grace", passcodeGrace);

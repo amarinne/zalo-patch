@@ -25,7 +25,7 @@ public final class SettingsBackupActivity {
                     getString(R.string.zp_backup_export));
             export.setIcon(R.drawable.ic_zp_upload);
             export.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).exportSettings();
+                settingsHost().exportSettings();
                 return true;
             });
             section.add(export);
@@ -50,7 +50,7 @@ public final class SettingsBackupActivity {
                     .setMessage(R.string.zp_backup_import_dialog_message)
                     .setNegativeButton(R.string.zp_cancel, null)
                     .setPositiveButton(R.string.zp_choose_file, (dialog, which) ->
-                            ((StatusActivity) requireActivity()).importSettings())
+                            settingsHost().importSettings())
                     .show();
         }
     }

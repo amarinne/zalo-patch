@@ -168,14 +168,7 @@ public final class InteractionTraceFeature extends Feature {
     }
 
     private static boolean enabled() {
-        try {
-            Class<?> systemProperties = Class.forName("android.os.SystemProperties");
-            String value = (String) systemProperties.getMethod("get", String.class, String.class)
-                    .invoke(null, PROPERTY, "0");
-            return "1".equals(value) || "true".equalsIgnoreCase(value);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return com.ez.zalopatch.SystemProps.getBooleanFlag(PROPERTY);
     }
 
     private static String compact(String value) {

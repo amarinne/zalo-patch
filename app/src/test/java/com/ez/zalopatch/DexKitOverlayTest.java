@@ -182,6 +182,7 @@ public final class DexKitOverlayTest {
         assertEquals("b", definition.getJSONObject("index_fields").getString("message"));
         assertEquals("j", definition.getJSONObject("enabled_fields").getString("group"));
         assertEquals("p", definition.getString("icons_field"));
+        assertTrue(definition.getBoolean("preserve_icon_arrays"));
         assertFalse(merged.has("symbols"));
     }
 
@@ -368,6 +369,43 @@ public final class DexKitOverlayTest {
         leaves.put("symbols.bottom_tabs.icons_field", "p");
         leaves.put("symbols.bottom_tabs.preloaded_field", "o");
         return leaves;
+    }
+
+    @Test
+    public void legacyExactTypingClearsNeighborSplitTypingClass() throws Exception {
+        JSONObject exact = new JSONObject(
+                "{\"chat\":{\"message_repository_class\":\"cfg\",\"send_typing_method\":\"T\"}}");
+        JSONObject neighbor = new JSONObject(
+                "{\"chat\":{\"message_repository_class\":\"xng\",\"send_typing_class\":\"bnn\","
+                        + "\"send_typing_method\":\"a\"}}");
+        JSONObject composed = DexKitOverlay.compose(exact, neighbor, new HashMap<>(), "", "");
+        JSONObject chat = composed.getJSONObject("chat");
+        assertEquals("cfg", chat.getString("message_repository_class"));
+        assertEquals("T", chat.getString("send_typing_method"));
+        assertFalse(chat.has("send_typing_class"));
+    }
+
+    @Test
+    public void neighborMePredicateAndExclusiveViewDoNotLeakIntoOverlay() throws Exception {
+        JSONObject neighbor = new JSONObject(
+                "{\"me\":{\"full_zinstant_predicate_method\":\"k7\","
+                        + "\"zstyle_view_class\":\"com.zing.zalo.uicontrol.zinstant.ZinstantTabMeItem\","
+                        + "\"zstyle_view_exclusive\":true}}");
+        JSONObject overlay = DexKitOverlay.compose(null, neighbor, new HashMap<>(), "", "");
+        JSONObject me = overlay.getJSONObject("me");
+        assertFalse(me.has("full_zinstant_predicate_method"));
+        assertFalse(me.has("zstyle_view_class"));
+        assertFalse(me.has("zstyle_view_exclusive"));
+
+        Map<String, String> discovered = new HashMap<>();
+        discovered.put(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE, "m7");
+        JSONObject withDiscovered = DexKitOverlay.compose(null, neighbor, discovered, "", "");
+        assertEquals("m7", withDiscovered.getJSONObject("me")
+                .getString("full_zinstant_predicate_method"));
+        assertFalse(withDiscovered.getJSONObject("me").has("zstyle_view_class"));
+
+        JSONObject pure = DexKitOverlay.merge(null, new HashMap<>(), null, null);
+        assertTrue(!pure.has("me") || !pure.optJSONObject("me").has("zstyle_view_class"));
     }
 
     @Test

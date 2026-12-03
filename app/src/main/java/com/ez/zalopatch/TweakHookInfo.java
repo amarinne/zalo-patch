@@ -21,7 +21,7 @@ final class TweakHookInfo {
     private TweakHookInfo() {
     }
 
-    static Info forKey(String key, SymbolSchema.Active schema) {
+    static Info forKey(String key, SymbolProfile schema) {
         String path;
         switch (key) {
             case Tweaks.KEY_HIDE_DISCOVERY_TAB:
@@ -114,6 +114,7 @@ final class TweakHookInfo {
                         "<factory>") + "(int,String)";
                 break;
             case Tweaks.KEY_OPEN_LINKS_EXTERNALLY:
+            case Tweaks.KEY_ASK_LINK_HANDLER:
                 path = schema.string("symbols.webview.companion_class", "<webview dispatcher>")
                         + "#" + schema.string("symbols.webview.open_dispatch_method", "<open dispatch>")
                         + "() + "
@@ -139,7 +140,7 @@ final class TweakHookInfo {
                 }
                 break;
             case Tweaks.KEY_BLOCK_TYPING_STATUS:
-                path = schema.string("symbols.chat.message_repository_class", "<message repository>")
+                path = chatTypingClass(schema)
                         + "#" + schema.string("symbols.chat.send_typing_method", "<send typing>")
                         + "()";
                 break;
@@ -260,7 +261,7 @@ final class TweakHookInfo {
         return new Info(path, driftSymbols(key, schema));
     }
 
-    private static String analyticsMethod(SymbolSchema.Active schema, String accessor) {
+    private static String analyticsMethod(SymbolProfile schema, String accessor) {
         return method(schema, "symbols.telemetry.analytics_db_class",
                 "com.zing.zalo.analytics.db.AnalyticsRoomDatabase_Impl",
                 "symbols.telemetry." + accessor, "<DAO accessor>");
@@ -270,7 +271,7 @@ final class TweakHookInfo {
      * Bundled profiles that map the video-ad roots display them; a profile without them keeps the
      * generic description so the dialog never invents class names.
      */
-    private static String videoAdRoots(SymbolSchema.Active schema) {
+    private static String videoAdRoots(SymbolProfile schema) {
         if (schema.string(DexKitVideoAdsFingerprint.Route.OUTSTREAM.anchor("view_class"), "")
                 .isEmpty()) {
             return "Qualified Zalo Video ad roots: constructor and native bind after-hooks";
@@ -286,23 +287,23 @@ final class TweakHookInfo {
         return roots.toString();
     }
 
-    private static String inboxListSetter(SymbolSchema.Active schema) {
+    private static String inboxListSetter(SymbolProfile schema) {
         return schema.string("symbols.inbox.message_adapter_class", "<message adapter>")
                 + "#<List setter>(List)";
     }
 
-    private static String bottomState(SymbolSchema.Active schema) {
+    private static String bottomState(SymbolProfile schema) {
         List<String> classes = schema.strings("symbols.bottom_tabs.current_state_classes");
         return classes.isEmpty() ? "<bottom-tab state>" : classes.get(0);
     }
 
-    private static String method(SymbolSchema.Active schema, String classPath, String fallbackClass,
+    private static String method(SymbolProfile schema, String classPath, String fallbackClass,
                                  String methodPath, String fallbackMethod) {
         return schema.string(classPath, fallbackClass) + "#"
                 + schema.string(methodPath, fallbackMethod) + "()";
     }
 
-    private static List<String> driftSymbols(String key, SymbolSchema.Active schema) {
+    private static List<String> driftSymbols(String key, SymbolProfile schema) {
         switch (key) {
             case Tweaks.KEY_HIDE_DISCOVERY_TAB:
                 return Arrays.asList(bottomState(schema), "#p()", "q()", "h()", "a()", "e()", "m()");
@@ -397,6 +398,7 @@ final class TweakHookInfo {
                         "#" + schema.string(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD,
                                 "<factory>") + "(int,String)");
             case Tweaks.KEY_OPEN_LINKS_EXTERNALLY:
+            case Tweaks.KEY_ASK_LINK_HANDLER:
                 return Arrays.asList(
                         schema.string("symbols.webview.companion_class", "<webview dispatcher>"),
                         "#" + schema.string("symbols.webview.open_dispatch_method",
@@ -421,7 +423,7 @@ final class TweakHookInfo {
                         "#" + schema.string("symbols.chat.send_ack_method", "<send ack>") + "()");
             case Tweaks.KEY_BLOCK_TYPING_STATUS:
                 return Arrays.asList(
-                        schema.string("symbols.chat.message_repository_class", "<message repository>"),
+                        chatTypingClass(schema),
                         "#" + schema.string("symbols.chat.send_typing_method", "<send typing>") + "()");
             case Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY:
                 return Arrays.asList(
@@ -480,8 +482,15 @@ final class TweakHookInfo {
         }
     }
 
+    private static String chatTypingClass(SymbolProfile schema) {
+        String typingClass = schema.string("symbols.chat.send_typing_class", "");
+        return typingClass.isEmpty()
+                ? schema.string("symbols.chat.message_repository_class", "<message repository>")
+                : typingClass;
+    }
+
     private static List<String> analyticsAccessorSymbol(
-            SymbolSchema.Active schema, String accessor) {
+            SymbolProfile schema, String accessor) {
         return Collections.singletonList("#" + schema.string(
                 "symbols.telemetry." + accessor, "<DAO accessor>") + "()");
     }

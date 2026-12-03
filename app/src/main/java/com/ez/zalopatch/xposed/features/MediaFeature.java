@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.ez.zalopatch.DexKitMediaFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -41,7 +42,7 @@ public final class MediaFeature extends Feature {
             return;
         }
         Context context = HookConfig.resolveModuleContextForHooks();
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(context);
+        SymbolProfile schema = SymbolSchema.activeForHooks(context);
         String stateClass = schema.string(
                 DexKitMediaFingerprint.ANCHOR_STATE_CLASS, "");
         String classifierClass = schema.string(

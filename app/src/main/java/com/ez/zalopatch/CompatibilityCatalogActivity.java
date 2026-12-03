@@ -38,7 +38,7 @@ public final class CompatibilityCatalogActivity {
             Context target = targetContext();
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
             long installed = SymbolSchema.installedZaloVersionCode(target);
-            SymbolSchema.Active active = SymbolSchema.active(target);
+            SymbolProfile active = SymbolSchema.active(target);
             screen.addPreference(PreferenceUi.notice(context, active.valid
                     ? getString(R.string.zp_compatibility_catalog_mapped,
                             installed, active.source)
@@ -133,10 +133,6 @@ public final class CompatibilityCatalogActivity {
                     .setView(scroll)
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
-        }
-
-        private Context targetContext() {
-            return ((StatusActivity) requireActivity()).settingsContext();
         }
     }
 }

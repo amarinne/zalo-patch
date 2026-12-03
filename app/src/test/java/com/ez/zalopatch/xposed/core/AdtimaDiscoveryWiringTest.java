@@ -3,6 +3,7 @@ package com.ez.zalopatch.xposed.core;
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.DexKitFamilyRetry;
 import com.ez.zalopatch.DexKitOverlay;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -53,7 +54,7 @@ public final class AdtimaDiscoveryWiringTest {
         Method select = SymbolSchema.class.getDeclaredMethod(
                 "select", String.class, String.class, long.class);
         select.setAccessible(true);
-        SymbolSchema.Active exact = (SymbolSchema.Active) select.invoke(null,
+        SymbolProfile exact = (SymbolProfile) select.invoke(null,
                 DexKitOverlay.buildProfile(1L, "a".repeat(64), "b".repeat(64),
                         new JSONObject(), "static-verified").toString(), "fixture", 1L);
         assertTrue(exact.valid);

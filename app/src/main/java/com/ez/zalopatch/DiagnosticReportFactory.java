@@ -20,22 +20,22 @@ final class DiagnosticReportFactory {
     private DiagnosticReportFactory() {
     }
 
-    static Draft createMetadataOnly(
+    static DiagnosticReportDraft createMetadataOnly(
             Context context, String category, String description) throws Exception {
         return create(context, DiagnosticReportContract.newReportId(), category, description,
                 null);
     }
 
-    static Draft createCaptured(
+    static DiagnosticReportDraft createCaptured(
             Context context, DiagnosticCaptureManager.FinishedCapture capture) throws Exception {
         if (capture == null) throw new IllegalArgumentException("capture required");
         return create(context, capture.session.reportId, capture.session.category,
                 capture.session.description, capture);
     }
 
-    private static Draft create(Context context, String reportId, String category,
-                                String description,
-                                DiagnosticCaptureManager.FinishedCapture capture)
+    private static DiagnosticReportDraft create(Context context, String reportId, String category,
+                                                String description,
+                                                DiagnosticCaptureManager.FinishedCapture capture)
             throws Exception {
         if (!DiagnosticReportContract.validReportId(reportId)
                 || !DiagnosticReportContract.validCategory(category)
@@ -66,18 +66,7 @@ final class DiagnosticReportFactory {
         if (!DiagnosticReportContract.validDraftJson(json)) {
             throw new IllegalArgumentException("invalid or oversized diagnostic report");
         }
-        return new Draft(reportId, category, description, json);
-    }
-
-    static Draft fromJson(String json) {
-        if (!DiagnosticReportContract.validDraftJson(json)) return null;
-        try {
-            JSONObject root = new JSONObject(json);
-            return new Draft(root.getString("reportId"), root.getString("category"),
-                    root.getString("description"), json);
-        } catch (Exception ignored) {
-            return null;
-        }
+        return new DiagnosticReportDraft(reportId, category, description, json);
     }
 
     static String prettyJson(String json) {
@@ -123,7 +112,7 @@ final class DiagnosticReportFactory {
             Context context, PackageSnapshot packages, String rootStatus,
             DiagnosticCaptureManager.FinishedCapture capture) throws Exception {
         String selectedPackage = reportPackage(context);
-        SymbolSchema.Active schema = SymbolSchema.active(context);
+        SymbolProfile schema = SymbolSchema.active(context);
         List<SelfCheckData.Row> rows = SelfCheckData.load(context);
         SelfCheckData.Counts counts = SelfCheckData.counts(rows);
         boolean runtimeSelfCheckPresent = SelfCheckData.hasHostRuntime(rows)
@@ -230,7 +219,7 @@ final class DiagnosticReportFactory {
         boolean compatibility = capture != null
                 && "compatibility".equals(capture.session.category);
         evidence.put("requestedForReport", compatibility);
-        SymbolSchema.Active activeProfile = SymbolSchema.active(context);
+        SymbolProfile activeProfile = SymbolSchema.active(context);
         evidence.put("exactBundledProfileMapped", SymbolSchema.bundled(context).valid);
         evidence.put("exactProfileMapped", activeProfile.valid);
         evidence.put("profileSource", bounded(activeProfile.source, 64));
@@ -443,14 +432,7 @@ final class DiagnosticReportFactory {
     }
 
     private static boolean systemPropertyEnabled(String key) {
-        try {
-            Class<?> properties = Class.forName("android.os.SystemProperties");
-            String value = (String) properties.getMethod(
-                    "get", String.class, String.class).invoke(null, key, "0");
-            return "1".equals(value) || "true".equalsIgnoreCase(value);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return SystemProps.getBooleanFlag(key);
     }
 
     private static String bounded(String value, int maxBytes) {
@@ -462,20 +444,6 @@ final class DiagnosticReportFactory {
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
         return format.format(new Date(timeMs));
-    }
-
-    static final class Draft {
-        final String reportId;
-        final String category;
-        final String description;
-        final String json;
-
-        Draft(String reportId, String category, String description, String json) {
-            this.reportId = reportId;
-            this.category = category;
-            this.description = description;
-            this.json = json;
-        }
     }
 
     private static final class PackageSnapshot {

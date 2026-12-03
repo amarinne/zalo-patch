@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
@@ -107,15 +106,7 @@ final class NotificationE2eFixture {
     }
 
     static boolean isDebugCurrentlyEnabled() {
-        // HookConfig caches debug at process start; receive-time authorization is live.
-        try {
-            Class<?> properties = Class.forName("android.os.SystemProperties");
-            String value = (String) properties.getMethod("get", String.class, String.class)
-                    .invoke(null, "debug.zalopatch", "0");
-            return "1".equals(value) || "true".equalsIgnoreCase(value);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return com.ez.zalopatch.SystemProps.getBooleanFlag("debug.zalopatch");
     }
 
     static void receive(Context context, Intent intent, boolean historyEnabledAtHookInstall,
@@ -231,11 +222,6 @@ final class NotificationE2eFixture {
                     finish();
                     return;
                 }
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    error = "notification_channels_unavailable";
-                    finish();
-                    return;
-                }
                 manager = context.getSystemService(NotificationManager.class);
                 if (manager == null || !(notificationsEnabled = manager.areNotificationsEnabled())) {
                     error = manager == null ? "notification_manager_unavailable" : "notifications_blocked";
@@ -346,8 +332,6 @@ final class NotificationE2eFixture {
                     error = "fixture_busy";
                 } else if (!journalRaw.equals(journalPrefs(context).getString(JOURNAL_KEY, null))) {
                     error = "journal_changed";
-                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    error = "notification_channels_unavailable";
                 } else {
                     manager = context.getSystemService(NotificationManager.class);
                     if (manager == null) error = "notification_manager_unavailable";

@@ -23,9 +23,9 @@ public final class ZaloArtifactIdentityTest {
 
     @Test
     public void canonicalHashIsDeterministicAndSensitiveToInput() {
-        assertEquals(ZaloArtifactIdentity.sha256("artifact"),
-                ZaloArtifactIdentity.sha256("artifact"));
-        assertNotEquals(ZaloArtifactIdentity.sha256("artifact"),
-                ZaloArtifactIdentity.sha256("artifact-changed"));
+        assertEquals(HashUtils.sha256("artifact"),
+                HashUtils.sha256("artifact"));
+        assertNotEquals(HashUtils.sha256("artifact"),
+                HashUtils.sha256("artifact-changed"));
     }
 }

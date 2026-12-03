@@ -13,26 +13,26 @@ public final class DexKitFamilyRetryTest {
     private static final String INBOX = "symbols.inbox.category_int_field";
 
     private DexKitCache.Entry entry(Map<String, String> descriptors,
-                                    Map<String, DexKitFamilyRetry.State> states) {
+                                    Map<String, DexKitFamilyState.State> states) {
         return new DexKitCache.Entry(260901903L, "a".repeat(64), 1, 100,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 254,
                 "", "", true, "no_match", 0, 0, 10, 2, 0, descriptors, states);
     }
 
-    private Map<String, DexKitFamilyRetry.State> settled() {
-        Map<String, DexKitFamilyRetry.State> states = new LinkedHashMap<>();
+    private Map<String, DexKitFamilyState.State> settled() {
+        Map<String, DexKitFamilyState.State> states = new LinkedHashMap<>();
         for (String family : DexKitFamilyRetry.FAMILIES) {
-            states.put(family, new DexKitFamilyRetry.State("no_match", 1));
+            states.put(family, new DexKitFamilyState.State("no_match", 1));
         }
         return states;
     }
 
     @Test public void serializedOutcomesKeepOnlyTransientFamiliesPending() throws Exception {
-        Map<String, DexKitFamilyRetry.State> states = settled();
-        states.put("me", new DexKitFamilyRetry.State("resolved", 1));
-        states.put("inbox", new DexKitFamilyRetry.State("ambiguous", 1));
-        states.put("webview", new DexKitFamilyRetry.State("query_error", 1));
-        states.put("chat", new DexKitFamilyRetry.State("preflight_rejected", 1));
+        Map<String, DexKitFamilyState.State> states = settled();
+        states.put("me", new DexKitFamilyState.State("resolved", 1));
+        states.put("inbox", new DexKitFamilyState.State("ambiguous", 1));
+        states.put("webview", new DexKitFamilyState.State("query_error", 1));
+        states.put("chat", new DexKitFamilyState.State("preflight_rejected", 1));
         String json = DexKitCache.serialize(entry(Collections.singletonMap(ME, "a"), states));
         DexKitCache.Entry read = DexKitCache.parse(json);
         assertEquals(json, DexKitCache.serialize(read));
@@ -44,15 +44,15 @@ public final class DexKitFamilyRetryTest {
     }
 
     @Test public void newlyAddedRemoteConfigFamilyIsPendingInOlderCacheEntries() {
-        Map<String, DexKitFamilyRetry.State> states = settled();
+        Map<String, DexKitFamilyState.State> states = settled();
         states.remove("remote_config");
         DexKitCache.Entry older = entry(null, states);
         assertTrue(DexKitFamilyRetry.pending(older).contains("remote_config"));
     }
 
     @Test public void transientBudgetSurvivesRestartsAndStopsAfterThreeScans() throws Exception {
-        Map<String, DexKitFamilyRetry.State> states = settled();
-        DexKitFamilyRetry.State state = null;
+        Map<String, DexKitFamilyState.State> states = settled();
+        DexKitFamilyState.State state = null;
         for (int attempt = 1; attempt <= DexKitFamilyRetry.MAX_ATTEMPTS; attempt++) {
             state = DexKitFamilyRetry.scanned(state, "query_error");
             states.put("me", state);
@@ -68,9 +68,9 @@ public final class DexKitFamilyRetryTest {
         Map<String, String> descriptors = new LinkedHashMap<>();
         descriptors.put(ME, "a");
         descriptors.put(INBOX, "f");
-        Map<String, DexKitFamilyRetry.State> states = settled();
-        states.put("me", new DexKitFamilyRetry.State("resolved", 1));
-        states.put("inbox", new DexKitFamilyRetry.State("resolved", 2));
+        Map<String, DexKitFamilyState.State> states = settled();
+        states.put("me", new DexKitFamilyState.State("resolved", 1));
+        states.put("inbox", new DexKitFamilyState.State("resolved", 2));
         DexKitCache.Entry checked = DexKitFamilyRetry.preflight(entry(descriptors, states),
                 Collections.singletonMap(ME, "a"));
         DexKitCache.Entry reloaded = DexKitCache.parse(DexKitCache.serialize(checked));
@@ -110,6 +110,17 @@ public final class DexKitFamilyRetryTest {
                 Collections.singletonMap("symbols.me.query", "query_error")));
         assertEquals("no_match", DexKitFamilyRetry.status("bottom_tabs", Collections.emptyMap(),
                 Collections.singletonMap("symbols.bottom_tabs.state", "index_mapping_failed")));
+        Map<String, String> bottomTabsDiagnostics = new LinkedHashMap<>();
+        bottomTabsDiagnostics.put("symbols.bottom_tabs.widget", "hits=15 refs=11");
+        bottomTabsDiagnostics.put("symbols.bottom_tabs.state", "resolved (ykf)");
+        assertEquals("resolved", DexKitFamilyRetry.status("bottom_tabs",
+                Collections.singletonMap("symbols.bottom_tabs.state_class", "ykf"),
+                bottomTabsDiagnostics));
+        Map<String, String> widgetFailure = new LinkedHashMap<>();
+        widgetFailure.put("symbols.bottom_tabs.widget", "query_error");
+        widgetFailure.put("symbols.bottom_tabs.state", "ambiguous_state_class");
+        assertEquals("query_error", DexKitFamilyRetry.status("bottom_tabs",
+                Collections.emptyMap(), widgetFailure));
         Map<String, String> remoteConfig = new LinkedHashMap<>();
         remoteConfig.put(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, "cfg.Reader");
         remoteConfig.put(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD, "read");
@@ -174,8 +185,8 @@ public final class DexKitFamilyRetryTest {
     }
 
     @Test public void descriptorReplacementPreservesRecoveryState() {
-        Map<String, DexKitFamilyRetry.State> states = settled();
-        states.put("me", new DexKitFamilyRetry.State("query_error", 2));
+        Map<String, DexKitFamilyState.State> states = settled();
+        states.put("me", new DexKitFamilyState.State("query_error", 2));
         DexKitCache.Entry replaced = DexKitCache.replaceExtended(entry(null, states),
                 Collections.singletonMap(ME, "a"));
         assertEquals("query_error", replaced.families.get("me").status);

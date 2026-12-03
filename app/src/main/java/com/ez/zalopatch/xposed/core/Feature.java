@@ -3,6 +3,7 @@ package com.ez.zalopatch.xposed.core;
 import android.util.Log;
 
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolSchema;
 
 public abstract class Feature {
     protected final ClassLoader classLoader;
@@ -31,6 +32,14 @@ public abstract class Feature {
 
     protected interface ThrowingRunnable {
         void run() throws Throwable;
+    }
+
+    protected static String schemaString(String path) {
+        return schemaString(path, "");
+    }
+
+    protected static String schemaString(String path, String fallback) {
+        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(), path, fallback);
     }
 
     protected final void log(String message) {

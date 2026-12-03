@@ -1,14 +1,13 @@
 package com.ez.zalopatch.xposed.core;
 
 import android.content.ContentValues;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.ModuleIpcContract;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,9 +18,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.UUID;
 
 public final class SelfCheckRegistry {
-    private static final Uri SELF_CHECK_URI = Uri.parse(
-            "content://com.ez.zalopatch.config/self_check");
-    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
     private static final String RUN_ID = UUID.randomUUID().toString();
     private static final Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
     private static final AtomicBoolean UPDATE_REJECTION_LOGGED = new AtomicBoolean(false);
@@ -263,8 +259,8 @@ public final class SelfCheckRegistry {
             request.putString("feature", feature);
             request.putParcelable("values", values);
             android.os.Bundle response = context.getContentResolver().call(
-                    Uri.parse("content://com.ez.zalopatch.config"),
-                    "record_self_check", null, request);
+                    ModuleIpcContract.providerUri(),
+                    ModuleIpcContract.METHOD_RECORD_SELF_CHECK, null, request);
             if (response == null) {
                 // No answer means the caller was refused or the transport failed; the broadcast
                 // is the only remaining route.
@@ -292,10 +288,8 @@ public final class SelfCheckRegistry {
     private static void sendFallback(Context context, String feature, ContentValues values) {
         if (Build.VERSION.SDK_INT < 34) return;
         try {
-            Intent intent = new Intent("com.ez.zalopatch.SELF_CHECK_UPDATE");
-            intent.setComponent(new ComponentName(MODULE_PACKAGE,
-                    MODULE_PACKAGE + ".SelfCheckReceiver"));
-            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+            Intent intent = ModuleIpcContract.moduleBroadcastIntent(
+                    ModuleIpcContract.ACTION_SELF_CHECK_UPDATE);
             intent.putExtra("feature", feature);
             intent.putExtra("status", values.getAsString("status"));
             intent.putExtra("target", values.getAsString("target"));
@@ -310,17 +304,7 @@ public final class SelfCheckRegistry {
             intent.putExtra("profile_sha256", values.getAsString("profile_sha256"));
             intent.putExtra("run_id", values.getAsString("run_id"));
             intent.putExtra("config_snapshot_id", values.getAsString("config_snapshot_id"));
-            android.os.Bundle optionsBundle = null;
-            if (Build.VERSION.SDK_INT >= 34) {
-                android.app.BroadcastOptions options = android.app.BroadcastOptions.makeBasic();
-                options.setShareIdentityEnabled(true);
-                optionsBundle = options.toBundle();
-            }
-            if (Build.VERSION.SDK_INT >= 34) {
-                context.sendBroadcast(intent, null, optionsBundle);
-            } else {
-                context.sendBroadcast(intent);
-            }
+            ModuleIpcContract.sendModuleBroadcast(context, intent);
         } catch (Throwable ignored) {
         }
     }

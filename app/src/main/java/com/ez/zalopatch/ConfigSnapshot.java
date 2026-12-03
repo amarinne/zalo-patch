@@ -88,12 +88,11 @@ final class ConfigSnapshot {
         }
     }
 
-    /** Bind the separate rule blob without reducing its existing transport size limit. */
     ConfigSnapshot propertySnapshot() throws Exception {
         Map<String, String> compact = new TreeMap<>(settingsOnly().values);
-        String rules = compact.remove(NotificationRuleStore.MIRROR_KEY);
+        String rules = compact.remove(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR);
         if (rules == null) throw new IllegalArgumentException("Missing notification rules");
-        compact.put(RULES_DIGEST, sha256(rules));
+        compact.put(RULES_DIGEST, HashUtils.sha256(rules));
         return new ConfigSnapshot(compact, id, generation, moduleVersion);
     }
 
@@ -101,28 +100,20 @@ final class ConfigSnapshot {
         try {
             if (encoded == null || rules == null || !new JSONObject(encoded).has("sha256")) return null;
             ConfigSnapshot compact = decode(encoded, moduleVersion);
-            if (compact == null || !sha256(rules).equals(compact.values.get(RULES_DIGEST))) return null;
+            if (compact == null || !HashUtils.sha256(rules).equals(compact.values.get(RULES_DIGEST))) return null;
             Map<String, String> values = new TreeMap<>(compact.values);
             values.remove(RULES_DIGEST);
-            values.put(NotificationRuleStore.MIRROR_KEY, rules);
+            values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR, rules);
             return new ConfigSnapshot(values, compact.id, compact.generation, moduleVersion);
         } catch (Exception invalid) { return null; }
     }
 
-    private String digest() throws Exception {
+    private String digest() {
         StringBuilder material = new StringBuilder(id).append(':').append(moduleVersion)
                 .append(':').append(generation);
         values.forEach((key, value) -> material.append(':').append(key.length()).append(':')
                 .append(key).append(':').append(value.length()).append(':').append(value));
-        return sha256(material.toString());
-    }
-
-    private static String sha256(String material) throws Exception {
-        byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(
-                material.getBytes(StandardCharsets.UTF_8));
-        StringBuilder hex = new StringBuilder();
-        for (byte value : hash) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
-        return hex.toString();
+        return HashUtils.sha256(material.toString());
     }
 
     ConfigSnapshot settingsOnly() {
@@ -130,8 +121,8 @@ final class ConfigSnapshot {
         for (Settings.Setting<?> setting : Settings.all()) {
             selected.put(setting.key, values.getOrDefault(setting.key, String.valueOf(setting.defaultValue)));
         }
-        if (values.containsKey(NotificationRuleStore.MIRROR_KEY)) {
-            selected.put(NotificationRuleStore.MIRROR_KEY, values.get(NotificationRuleStore.MIRROR_KEY));
+        if (values.containsKey(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR)) {
+            selected.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR, values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
         }
         return new ConfigSnapshot(selected, id, generation, moduleVersion);
     }

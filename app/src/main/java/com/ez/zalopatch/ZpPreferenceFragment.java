@@ -1,5 +1,6 @@
 package com.ez.zalopatch;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,6 +22,14 @@ public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
 
     private View restartBanner;
     private View.OnLayoutChangeListener restartBannerLayout;
+
+    final SettingsHost settingsHost() {
+        return (SettingsHost) requireActivity();
+    }
+
+    final Context targetContext() {
+        return settingsHost().settingsContext();
+    }
 
     @Override
     public void onDisplayPreferenceDialog(@NonNull Preference preference) {

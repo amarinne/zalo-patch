@@ -85,9 +85,9 @@ public final class DexKitCacheTest {
                     ? "com.zing.zalo.fixture.RenamedOwner" : "renamedMember";
             anchors.put(anchor.path, descriptor);
         }
-        java.util.Map<String, DexKitFamilyRetry.State> families = new java.util.LinkedHashMap<>();
+        java.util.Map<String, DexKitFamilyState.State> families = new java.util.LinkedHashMap<>();
         for (String family : DexKitFamilyRetry.FAMILIES) {
-            families.put(family, new DexKitFamilyRetry.State("resolved", 1));
+            families.put(family, new DexKitFamilyState.State("resolved", 1));
         }
         DexKitCache.Entry original = DexKitFamilyRetry.withStates(
                 DexKitCache.replaceExtended(positive(), anchors), families);

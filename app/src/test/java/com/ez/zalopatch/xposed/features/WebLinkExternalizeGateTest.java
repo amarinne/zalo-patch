@@ -111,4 +111,77 @@ public final class WebLinkExternalizeGateTest {
         assertEquals("abcdefghijklmnop",
                 WebLinkExternalizeGate.scheme("abcdefghijklmnopqrstuvwxyz://x"));
     }
+
+    @Test
+    public void jumpLinkModeOverridesBrowserModeOutsideSettingsScreens() {
+        assertTrue(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "JUMP_LINK_MODE_SETTING_12345", 0,
+                new String[]{"defpackage.olj", "defpackage.w6e", "com.zing.zalo.ui.chat.ChatView"}));
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "JUMP_LINK_MODE_SETTING_12345", 1,
+                new String[]{"defpackage.w6e"}));
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "SaveActiveTimePasscodeSetting", 0,
+                new String[]{"defpackage.w6e"}));
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                null, 0, new String[]{"defpackage.w6e"}));
+    }
+
+    @Test
+    public void jumpLinkModePreservesRealPreferenceInSettingsScreens() {
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "JUMP_LINK_MODE_SETTING_12345", 0,
+                new String[]{"com.zing.zalo.ui.settings.subsettings.SettingUtilitiesView"}));
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "JUMP_LINK_MODE_SETTING_12345", 0,
+                new String[]{"com.zing.zalo.ui.settings.SettingPrivateView"}));
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "JUMP_LINK_MODE_SETTING_12345", 0,
+                new String[]{"com.zing.zalo.ui.zviews.JumpLinkListSettingView$1"}));
+        assertFalse(WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                "JUMP_LINK_MODE_SETTING_12345", 0,
+                new String[]{"com.zing.zalo.ui.zviews.JumpLinkSettingBottomView"}));
+    }
+
+    @Test
+    public void externalMenuUrlNormalizesWebUrlsAndRejectsInternalOrNonWeb() {
+        assertEquals("https://example.com/a",
+                WebLinkExternalizeGate.normalizeExternalMenuUrl(" https://example.com/a "));
+        assertEquals("http://example.com/page",
+                WebLinkExternalizeGate.normalizeExternalMenuUrl("example.com/page"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("https://zalo.me/x"));
+        assertEquals(null,
+                WebLinkExternalizeGate.normalizeExternalMenuUrl("https://bankcard-action.zalo.me/?a=1"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("mailto:test@example.com"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("tel:+84123456789"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("javascript:alert(1)"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("   "));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl(null));
+    }
+
+    @Test
+    public void linkContextMenuAugmentationRequiresExternalLink() {
+        assertTrue(WebLinkExternalizeGate.shouldAugmentLinkContextMenu(
+                true, false, false, "https://example.com/"));
+        assertTrue(WebLinkExternalizeGate.shouldAugmentLinkContextMenu(
+                true, false, false, "example.com"));
+        assertFalse(WebLinkExternalizeGate.shouldAugmentLinkContextMenu(
+                false, false, false, "https://example.com/"));
+        assertFalse(WebLinkExternalizeGate.shouldAugmentLinkContextMenu(
+                true, true, false, "https://example.com/"));
+        assertFalse(WebLinkExternalizeGate.shouldAugmentLinkContextMenu(
+                true, false, true, "https://example.com/"));
+        assertFalse(WebLinkExternalizeGate.shouldAugmentLinkContextMenu(
+                true, false, false, "https://zalo.me/settings"));
+    }
+
+    @Test
+    public void openWithOtherAppLabelFollowsLocaleOrHostLabel() {
+        assertEquals("Open with other app",
+                WebLinkExternalizeGate.openWithOtherAppLabel("en", "Open link with browser"));
+        assertEquals("M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c",
+                WebLinkExternalizeGate.openWithOtherAppLabel("vi", "Open link with browser"));
+        assertEquals("M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c",
+                WebLinkExternalizeGate.openWithOtherAppLabel("en", "M\u1edf link b\u1eb1ng tr\u00ecnh duy\u1ec7t"));
+    }
 }

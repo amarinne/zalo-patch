@@ -2,6 +2,8 @@ package com.ez.zalopatch.xposed.features;
 
 import static org.junit.Assert.*;
 
+import com.ez.zalopatch.CallRecordingLifecycle;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;

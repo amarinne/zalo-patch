@@ -5,6 +5,7 @@ import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.RecallEventScope;
 import com.ez.zalopatch.RecallGuardDecision;
 import com.ez.zalopatch.RecallIdentity;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -104,7 +105,7 @@ public final class RecallGuardFeature extends Feature {
         String target;
         String route;
         try {
-            SymbolSchema.Active schema = SymbolSchema.activeForHooks(
+            SymbolProfile schema = SymbolSchema.activeForHooks(
                     HookConfig.resolveModuleContextForHooks());
             String prefix = DexKitRecallFingerprint.PREFIX;
             String coordinatorClass = schema.string(prefix + "coordinator_class", "");
@@ -183,7 +184,7 @@ public final class RecallGuardFeature extends Feature {
         }
     }
 
-    private Bindings bind(SymbolSchema.Active schema, String coordinatorClass,
+    private Bindings bind(SymbolProfile schema, String coordinatorClass,
                           String coordinatorMethod) throws Exception {
         String prefix = DexKitRecallFingerprint.PREFIX;
         Class<?> coordinator = Class.forName(coordinatorClass, false, classLoader);

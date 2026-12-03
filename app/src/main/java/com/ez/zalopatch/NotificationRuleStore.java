@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Locale;
 
 public final class NotificationRuleStore {
-    public static final String MIRROR_KEY = "notifications.custom_rules";
-    static final String PREF_KEY = "notifications.custom_rules_json";
+    public static final String MIRROR_KEY = ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR;
+    static final String PREF_KEY = ModulePreferences.KEY_NOTIFICATION_RULES_PREF;
     private static final int FORMAT_VERSION = 1;
 
     public enum Type {
@@ -103,7 +103,7 @@ public final class NotificationRuleStore {
     }
 
     public static RuleSet load(Context context) {
-        String json = TweakStore.preferences(context).getString(PREF_KEY, "");
+        String json = ModulePreferences.open(context).getString(PREF_KEY, "");
         try {
             return decode(json);
         } catch (Exception ignored) {

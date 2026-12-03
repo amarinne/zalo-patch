@@ -46,8 +46,6 @@ public final class DexKitOverlay {
                 "com.zing.zalo.ui.maintab.me.TabMeView");
         strings.put("symbols.me.zinstant_view_class",
                 "com.zing.zalo.ui.maintab.me.TabMeZinstantView");
-        strings.put("symbols.me.zstyle_view_class",
-                "com.zing.zalo.uicontrol.zinstant.ZinstantTabMeItem");
         strings.put("symbols.inbox.message_view_class",
                 "com.zing.zalo.ui.maintab.msg.MessagesView");
         strings.put("symbols.inbox.conversation_class",
@@ -107,6 +105,28 @@ public final class DexKitOverlay {
         // the coordinator gate may suppress a destructive transition. Never inherit it;
         // descriptors discovered against this host are re-applied right below.
         merged.remove("recall");
+        // Never inherit a neighbour's Me full-Zinstant boolean predicate; its hook only
+        // checks `()Z` and could force an unrelated TabMeView boolean to false on drift.
+        // Likewise never inherit constructor-wide zStyle view collapse from a neighbour;
+        // only an exact profile may authorize collapsing every instance of a view class.
+        JSONObject mergedMe = merged.optJSONObject("me");
+        if (mergedMe != null) {
+            if (dexkit == null
+                    || !hasNonEmpty(dexkit, DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE)) {
+                mergedMe.remove("full_zinstant_predicate_method");
+            }
+            mergedMe.remove("zstyle_view_class");
+            mergedMe.remove("zstyle_view_exclusive");
+        }
+        // An exact legacy chat profile omits send_typing_class because typing lives on
+        // message_repository_class; clear any split typing class inherited from a newer neighbour.
+        JSONObject exactChat = exactSymbols == null ? null : exactSymbols.optJSONObject("chat");
+        JSONObject mergedChat = merged.optJSONObject("chat");
+        if (mergedChat != null && exactChat != null
+                && !exactChat.optString("send_typing_method", "").isEmpty()
+                && exactChat.optString("send_typing_class", "").isEmpty()) {
+            mergedChat.remove("send_typing_class");
+        }
         injectZinstantBinds(merged, adBind, feedBind);
         try {
             putStrings(merged, discoveredRecall(dexkit), true);
@@ -115,6 +135,11 @@ public final class DexKitOverlay {
         } catch (org.json.JSONException exception) {
             throw new IllegalStateException("exact symbol overlay merge failed", exception);
         }
+    }
+
+    private static boolean hasNonEmpty(Map<String, String> map, String key) {
+        String value = map.get(key);
+        return value != null && !value.isEmpty();
     }
 
     /** Only this host's discovered recall leaves, so a removed neighbour can never return. */
@@ -291,9 +316,9 @@ public final class DexKitOverlay {
         JSONObject definition = new JSONObject();
         if (compact) {
             definition.put("tabs_field", dexkit.get(DexKitBottomTabsFingerprint.ANCHOR_LIST));
-            definition.put("preserve_icon_arrays", true);
             bottom.remove("tabs_field");
         }
+        definition.put("preserve_icon_arrays", true);
         definition.put("state_class", leaves.get("symbols.bottom_tabs.state_class"));
         definition.put("enum_class", leaves.get("symbols.bottom_tabs.enum_class"));
         definition.put("group_tab_field", "GROUP");

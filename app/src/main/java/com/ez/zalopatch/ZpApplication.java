@@ -21,7 +21,7 @@ public final class ZpApplication extends Application {
 
     private static boolean isRecordingWorker(Context context) {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                && (context.getPackageName() + CallRecordingFinalizationJob.PROCESS_SUFFIX)
+                && (context.getPackageName() + CallRecordingFinalizationScheduler.PROCESS_SUFFIX)
                         .equals(Application.getProcessName());
     }
 }

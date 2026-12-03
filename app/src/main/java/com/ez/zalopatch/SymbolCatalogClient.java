@@ -3,8 +3,6 @@ package com.ez.zalopatch;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -49,7 +47,8 @@ final class SymbolCatalogClient {
             }
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_OK) {
-                return Result.available(readBounded(connection.getInputStream()));
+                return Result.available(ByteStreams.readBounded(connection.getInputStream(),
+                    SymbolCatalogContract.MAX_ENTRY_BYTES, "catalog response too large"));
             }
             if (status == HttpURLConnection.HTTP_NO_CONTENT) return Result.status("current");
             if (status == HttpURLConnection.HTTP_ACCEPTED) return Result.status("pending");
@@ -79,7 +78,7 @@ final class SymbolCatalogClient {
                                   RuntimeEnvironment.Framework runtimeFramework) throws JSONException {
         return new JSONObject()
                 .put("protocolVersion", SymbolCatalogContract.PROTOCOL_VERSION)
-                .put("packageName", SymbolSchema.TARGET_PACKAGE)
+                .put("packageName", ModuleIpcContract.TARGET_PACKAGE)
                 .put("versionCode", versionCode)
                 .put("versionName", versionName)
                 .put("baseApkSha256", baseApkSha256)
@@ -94,23 +93,6 @@ final class SymbolCatalogClient {
     /** Only the frozen wire enum reaches the request; there is no free-form pass-through. */
     static String frameworkValue(RuntimeEnvironment.Framework framework) {
         return framework == null ? "unknown" : framework.value();
-    }
-
-    private static byte[] readBounded(InputStream stream) throws Exception {
-        try (InputStream input = stream;
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8 * 1024];
-            int total = 0;
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                total += count;
-                if (total > SymbolCatalogContract.MAX_ENTRY_BYTES) {
-                    throw new IllegalArgumentException("catalog response too large");
-                }
-                output.write(buffer, 0, count);
-            }
-            return output.toByteArray();
-        }
     }
 
     static final class Result {

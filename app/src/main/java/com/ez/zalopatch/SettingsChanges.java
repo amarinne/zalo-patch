@@ -13,10 +13,9 @@ final class SettingsChanges {
      * Deliberately not the hook-readable Tweaks file and not the UiSettings file; see
      * {@link Tweaks#PREFS_NAME}.
      */
-    private static final String PREFS = "settings_ui";
     private static final String KEY_PENDING_COUNT = "pending_change_count";
     private static final String KEY_PENDING_KEYS = "pending_change_keys";
-    private static final String KEY_GENERATION = "change_generation";
+    private static final String KEY_GENERATION = ModulePreferences.KEY_UI_GENERATION;
 
     private SettingsChanges() {
     }
@@ -36,13 +35,13 @@ final class SettingsChanges {
 
     /** Compare saved intent with the snapshot acknowledged by Zalo, never a restart command. */
     static int pendingCount(Context context) {
-        synchronized (SettingsStore.LOCK) {
+        synchronized (ModulePreferences.SETTINGS_LOCK) {
             ConfigSnapshot active = active(context);
             if (active == null) {
                 Set<String> keys = new HashSet<>(preferences(context).getStringSet(
                         KEY_PENDING_KEYS, java.util.Collections.emptySet()));
-                keys.addAll(TweakStore.preferences(context).getStringSet(
-                        SettingsStore.PENDING, java.util.Collections.emptySet()));
+                keys.addAll(ModulePreferences.open(context).getStringSet(
+                        ModulePreferences.KEY_SETTINGS_PENDING, java.util.Collections.emptySet()));
                 keys.remove(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION);
                 return keys.size();
             }
@@ -58,7 +57,7 @@ final class SettingsChanges {
             try {
                 String saved = NotificationRuleStore.encode(NotificationRuleStore.load(context));
                 String loaded = NotificationRuleStore.encode(NotificationRuleStore.decode(
-                        active.values.get(NotificationRuleStore.MIRROR_KEY)));
+                        active.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR)));
                 if (!saved.equals(loaded)) count++;
             } catch (Exception invalid) { count++; }
             return count;
@@ -72,7 +71,7 @@ final class SettingsChanges {
     }
 
     static boolean acknowledge(Context context, ConfigSnapshot snapshot) {
-        synchronized (SettingsStore.LOCK) {
+        synchronized (ModulePreferences.SETTINGS_LOCK) {
             try {
                 SharedPreferences preferences = preferences(context);
                 String before = preferences.getString(ACTIVE, null);
@@ -101,8 +100,7 @@ final class SettingsChanges {
     }
 
     static long generation(Context context) {
-        return Math.max(preferences(context).getLong(KEY_GENERATION, 0L),
-                TweakStore.preferences(context).getLong(SettingsStore.GENERATION, 0L));
+        return ModulePreferences.settingsGeneration(context);
     }
 
     static synchronized void clearIfGeneration(Context context, long generation) {
@@ -117,6 +115,6 @@ final class SettingsChanges {
     }
 
     static SharedPreferences preferences(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return ModulePreferences.uiPreferences(context);
     }
 }

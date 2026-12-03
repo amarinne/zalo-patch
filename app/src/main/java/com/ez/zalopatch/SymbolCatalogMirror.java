@@ -17,10 +17,6 @@ final class SymbolCatalogMirror {
     private SymbolCatalogMirror() {
     }
 
-    static void sync(Context context, long versionCode) {
-        FrameworkConfig.refreshState(context);
-    }
-
     static String snapshot(Context context, long versionCode) throws Exception {
         // Verified immutable catalog content is shared; only the property key stays scoped.
         SymbolCatalogContract.Entry entry = SymbolCatalogCache.load(
@@ -48,15 +44,15 @@ final class SymbolCatalogMirror {
         }
     }
 
-    static SymbolSchema.Active read(long versionCode) {
+    static SymbolProfile read(long versionCode) {
         return select(HookConfig.readBlob(MIRROR_KEY),
-                HookConfig.getRawString(ZaloArtifactState.KEY_STATUS, ""),
-                HookConfig.getRawString(ZaloArtifactState.KEY_PROFILE_SHA256, ""),
+                HookConfig.getRawString(ZaloArtifactKeys.KEY_STATUS, ""),
+                HookConfig.getRawString(ZaloArtifactKeys.KEY_PROFILE_SHA256, ""),
                 versionCode);
     }
 
-    static SymbolSchema.Active select(String value, String status, String profileHash,
-                                       long versionCode) {
+    static SymbolProfile select(String value, String status, String profileHash,
+                                long versionCode) {
         if (!"ready".equals(status) || profileHash == null || profileHash.isEmpty()) {
             return null;
         }
@@ -71,10 +67,10 @@ final class SymbolCatalogMirror {
                 return null;
             }
             String profileJson = decoded.substring(separator + 1);
-            if (!profileHash.equals(ZaloArtifactIdentity.sha256(profileJson))) {
+            if (!profileHash.equals(HashUtils.sha256(profileJson))) {
                 return null;
             }
-            SymbolSchema.Active active = SymbolSchema.select(profileJson,
+            SymbolProfile active = SymbolProfile.select(profileJson,
                     "Remote catalog " + sequence + " mirror", versionCode);
             return active.valid ? active : null;
         } catch (Exception ignored) {

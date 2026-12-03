@@ -11,6 +11,7 @@ import android.os.Looper;
 
 import com.ez.zalopatch.CallRecordingImportProtocol;
 import com.ez.zalopatch.CallRecordingImportReceiver;
+import com.ez.zalopatch.CallRecordingLifecycle;
 import com.ez.zalopatch.CallRecordingNotificationReceiver;
 import com.ez.zalopatch.CallRecordingStore;
 import com.ez.zalopatch.CallRecordingMetadata;
@@ -267,9 +268,7 @@ public final class CallRecordingFeature extends Feature {
 
     private int hookPeerTermination(Class<?> peerClass) {
         int count = 0;
-        for (String methodName : new String[]{
-                "zrtc_peer_end_call", "zrtc_peer_force_stop", "zrtc_peer_delete"
-        }) {
+        for (String methodName : CallRecordingLifecycle.PEER_TERMINATION_METHODS) {
             count += XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass, methodName,
                     new XpHooks.Before() {
                 @Override

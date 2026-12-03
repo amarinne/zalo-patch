@@ -33,7 +33,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     }
 
     public void testSelectsOldExactProfile() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 260602901L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 260602901L);
 
         assertTrue(active.valid);
         assertEquals(21, active.schemaRevision);
@@ -50,7 +50,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     }
 
     public void testSelectsCurrentExactProfile() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 260701901L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 260701901L);
 
         assertTrue(active.valid);
         assertEquals(22, active.schemaRevision);
@@ -78,7 +78,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     }
 
     public void testSelectsAugustExactProfile() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 260801903L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 260801903L);
 
         assertTrue(active.valid);
         assertEquals(23, active.schemaRevision);
@@ -100,7 +100,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     }
 
     public void testSelectsAugustBetaExactProfile() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 260802903L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 260802903L);
 
         assertTrue(active.valid);
         assertEquals(25, active.schemaRevision);
@@ -125,7 +125,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     }
 
     public void testSelectsNovemberFeatureExactProfile() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 261102901L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 261102901L);
 
         assertTrue(active.valid);
         assertEquals(46, active.schemaRevision);
@@ -149,14 +149,40 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertHookIdentities(active);
     }
 
+    public void testSelectsDecemberExactProfile() throws Exception {
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 261201901L);
+
+        assertTrue(active.valid);
+        assertEquals(47, active.schemaRevision);
+        assertEquals(261201901, active.minCode);
+        assertEquals("ykf", active.string("symbols.bottom_tabs.state_class", ""));
+        assertEquals("wkf", active.string("symbols.bottom_tabs.enum_class", ""));
+        assertEquals("efq", active.strings("symbols.bottom_tabs.consumer_adapter_classes").get(0));
+        assertEquals("xng", active.string("symbols.chat.message_repository_class", ""));
+        assertEquals("E", active.string("symbols.chat.send_ack_method", ""));
+        assertEquals("bnn", active.string("symbols.chat.send_typing_class", ""));
+        assertEquals("a", active.string("symbols.chat.send_typing_method", ""));
+        assertEquals("Q6", active.string("symbols.me.current_builder_method", ""));
+        assertEquals("k7", active.string("symbols.me.full_zinstant_predicate_method", ""));
+        assertEquals("s9h", active.string("symbols.inbox.message_adapter_class", ""));
+        assertEquals("c", active.string("symbols.zinstant.ad_bind_method", ""));
+        assertEquals("c", active.string("symbols.zinstant.feed_bind_method", ""));
+        assertEquals("d97dfad8327be5a811bc0890fb3577108b0d7acd762ffb53a35ec26baa7bb454",
+                active.string("artifact.base_apk_sha256", ""));
+        assertEquals("static-verified", active.string("artifact.verification", ""));
+        assertTrue(TweakHookInfo.forKey(Tweaks.KEY_BLOCK_TYPING_STATUS, active)
+                .path.contains("bnn#a()"));
+        assertHookIdentities(active);
+    }
+
     public void testUnknownVersionDoesNotUseNearestProfile() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 260800000L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 260800000L);
 
         assertFalse(active.valid);
         assertTrue(active.bundleValid);
         assertTrue(active.validation.contains("No exact bundled symbol profile"));
         assertEquals("260602901, 260701901, 260801903, 260802903, 261001903, 261001905, "
-                        + "261002901, 261002903, 261101901, 261102901",
+                        + "261002901, 261002903, 261101901, 261102901, 261201901",
                 active.supportedVersionCodes);
     }
 
@@ -177,20 +203,20 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertNotNull(remoteProfile);
         bundle.put("profiles", remaining);
 
-        SymbolSchema.Active bundled = SymbolSchema.select(
+        SymbolProfile bundled = SymbolSchema.select(
                 bundle.toString(), "Bundled test", 260801903L);
         assertFalse(bundled.valid);
 
         SymbolCatalogContract.Entry entry = new SymbolCatalogContract.Entry(
                 14, "test-digest", remoteProfile.toString(), new byte[0]);
-        SymbolSchema.Active remote = SymbolSchema.selectRemoteEntry(entry, 260801903L);
+        SymbolProfile remote = SymbolSchema.selectRemoteEntry(entry, 260801903L);
         assertNotNull(remote);
         assertTrue(remote.valid);
         assertEquals("Remote catalog 14", remote.source);
         assertEquals(23, remote.schemaRevision);
         assertEquals("of1.h1", remote.string("symbols.inbox.message_adapter_class", ""));
 
-        SymbolSchema.Active selected = SymbolProfileSelection.select(bundled, remote);
+        SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
         assertEquals("Remote catalog 14", selected.source);
     }
 
@@ -211,14 +237,14 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         }
         assertNotNull(bundledProfile);
 
-        SymbolSchema.Active bundled = SymbolSchema.select(bundleJson, "Bundled", 261001905L);
+        SymbolProfile bundled = SymbolSchema.select(bundleJson, "Bundled", 261001905L);
         assertTrue(bundled.valid);
         int bundledRevision = bundled.schemaRevision;
 
         JSONObject correction = new JSONObject(bundledProfile.toString())
                 .put("schema_revision", bundledRevision + 1)
                 .put(SymbolProfileSelection.SUPERSEDES_KEY, bundledRevision);
-        SymbolSchema.Active remote = SymbolSchema.select(correction.toString(),
+        SymbolProfile remote = SymbolSchema.select(correction.toString(),
                 "Remote catalog 33", 261001905L);
         assertTrue(remote.valid);
         assertEquals("Remote catalog 33",
@@ -226,14 +252,14 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
 
         JSONObject unnamed = new JSONObject(bundledProfile.toString())
                 .put("schema_revision", bundledRevision + 1);
-        SymbolSchema.Active unnamedRemote = SymbolSchema.select(unnamed.toString(),
+        SymbolProfile unnamedRemote = SymbolSchema.select(unnamed.toString(),
                 "Remote catalog 33", 261001905L);
         assertEquals("Bundled profile 261001905",
                 SymbolProfileSelection.select(bundled, unnamedRemote).source);
     }
 
     public void testProbeProfileSelectsTheNewestRevisionForAnUnmappedVersion() throws Exception {
-        SymbolSchema.Active probe = SymbolSchema.probeProfileForHooks(getContext());
+        SymbolProfile probe = SymbolSchema.probeProfileForHooks(getContext());
 
         assertNotNull(probe);
         assertTrue(probe.valid);
@@ -258,7 +284,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         JSONObject bundle = new JSONObject(bundleJson);
         bundle.getJSONArray("profiles").getJSONObject(1).remove("artifact");
 
-        SymbolSchema.Active active = SymbolSchema.select(
+        SymbolProfile active = SymbolSchema.select(
                 bundle.toString(), "Test", 260701901L);
 
         assertFalse(active.valid);
@@ -270,7 +296,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         bundle.getJSONArray("profiles").getJSONObject(1)
                 .getJSONObject("artifact").put("base_apk_sha256", "wrong");
 
-        SymbolSchema.Active active = SymbolSchema.select(
+        SymbolProfile active = SymbolSchema.select(
                 bundle.toString(), "Test", 260701901L);
 
         assertFalse(active.valid);
@@ -282,7 +308,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         for (int index = 0; index < profiles.length(); index++) {
             JSONObject version = profiles.getJSONObject(index).getJSONObject("zalo_version");
             int versionCode = version.getInt("min_code");
-            SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", versionCode);
+            SymbolProfile active = SymbolSchema.select(bundleJson, "Test", versionCode);
             assertTrue("Invalid bundled profile for " + versionCode, active.valid);
             assertHookIdentities(active);
         }
@@ -320,7 +346,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                         .put("reaction_class", "m00.i")
                         .put("factory_method", "a")));
 
-        SymbolSchema.Active active = SymbolSchema.select(
+        SymbolProfile active = SymbolSchema.select(
                 profile.toString(), "Synthetic overlay", 261002901L);
         assertTrue(active.validation, active.valid);
         TweakHookInfo.Info info = TweakHookInfo.forKey(Tweaks.KEY_CUSTOM_REACTION, active);
@@ -341,7 +367,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     }
 
     public void testOctoberMaintenanceHasExactArtifactAndReviewedRoutes() throws Exception {
-        SymbolSchema.Active active = SymbolSchema.select(bundleJson, "Test", 261001905L);
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 261001905L);
         assertEquals(32, active.schemaRevision);
         assertEquals("2fe8d3f2bbd3fc923bcf62e4b519e50661176ed79a51aac01be8b39c8ef3994c",
                 active.string("artifact.base_apk_sha256", ""));
@@ -353,7 +379,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertOctoberReviewedRoutes(SymbolSchema.select(bundleJson, "Test", 261001903L));
     }
 
-    private void assertOctoberReviewedRoutes(SymbolSchema.Active active) throws Exception {
+    private void assertOctoberReviewedRoutes(SymbolProfile active) throws Exception {
         assertTrue(active.validation, active.valid);
         assertEquals("fi1.w1", active.string("symbols.inbox.message_adapter_class", ""));
         assertEquals("f", active.string("symbols.inbox.conversation_field", ""));
@@ -403,7 +429,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         JSONObject version = profile.getJSONObject("zalo_version");
         version.put("min_code", 260902905);
         version.put("max_code", 260902905);
-        SymbolSchema.Active remote = SymbolSchema.select(profile.toString(),
+        SymbolProfile remote = SymbolSchema.select(profile.toString(),
                 "Remote catalog 25", 260902905L);
 
         int originalSize = catalog.size();
@@ -418,7 +444,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
 
     public void testInstalledZaloArtifactMatchesExactProfile() {
         ZaloArtifactState.Result result = ZaloArtifactState.reconcile(getContext());
-        SymbolSchema.Active active = SymbolSchema.active(getContext());
+        SymbolProfile active = SymbolSchema.active(getContext());
 
         assertEquals(result.error, active.valid ? "ready" : "unsupported", result.status);
         assertFalse(result.lightweightKey.isEmpty());
@@ -428,7 +454,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
     public void testSelfCheckRejectsMissingOrWrongArtifactEvidence() {
         Context context = getContext();
         ZaloArtifactState.Result artifact = ZaloArtifactState.reconcile(context);
-        SymbolSchema.Active active = SymbolSchema.active(context);
+        SymbolProfile active = SymbolSchema.active(context);
         assertEquals(artifact.error, active.valid ? "ready" : "unsupported", artifact.status);
         String feature = "test.artifact_epoch";
         String prefix = "selfcheck." + feature + ".";
@@ -518,7 +544,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         }
     }
 
-    private void assertWebviewSymbols(SymbolSchema.Active active, String companion,
+    private void assertWebviewSymbols(SymbolProfile active, String companion,
                                       String dispatch, String redirect) {
         assertEquals("com.zing.zalo.ui.zviews.ZaloWebView",
                 active.string("symbols.webview.zalo_web_view_class", ""));
@@ -527,7 +553,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertEquals(redirect, active.string("symbols.webview.redirect_transform_method", ""));
     }
 
-    private void assertHookIdentities(SymbolSchema.Active active) {
+    private void assertHookIdentities(SymbolProfile active) {
         boolean backupMapped = active.minCode >= 260801903L;
         assertEquals(backupMapped,
                 !active.string("symbols.backup.interval_reader_class", "").isEmpty());
@@ -684,14 +710,14 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         }
     }
 
-    private void assertMissingAnchors(SymbolSchema.Active active, Iterable<String> anchors) {
+    private void assertMissingAnchors(SymbolProfile active, Iterable<String> anchors) {
         for (String anchor : anchors) {
             assertEquals("Partial dynamic binding in bundled profile: " + anchor,
                     "", active.string(anchor, ""));
         }
     }
 
-    private void assertPasscodeSymbols(SymbolSchema.Active active, String readerClass,
+    private void assertPasscodeSymbols(SymbolProfile active, String readerClass,
                                        String readerMethod, String setterClass,
                                        String setterMethod) {
         assertEquals(readerClass,

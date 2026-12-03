@@ -32,7 +32,7 @@ public final class DexKitCache {
      * Revision 6 adds the native emoji reaction send family.
      * Revision 7 replaces the photo-conversion constructor anchor with its runnable method.
      */
-    public static final int RESOLVER_FORMAT = 7;
+    public static final int RESOLVER_FORMAT = 8;
     // Full-family descriptors and retry states exceed the former 8 KiB pilot limit.
     // Keep reads bounded within the 256 KiB framework snapshot transport.
     public static final int MAX_ENTRY_BYTES = 32 * 1024;
@@ -59,7 +59,7 @@ public final class DexKitCache {
         public final long scannedAt;
         public final int partialAttempts;
         public final java.util.Map<String, String> extended;
-        public final java.util.Map<String, DexKitFamilyRetry.State> families;
+        public final java.util.Map<String, DexKitFamilyState.State> families;
 
         public Entry(long versionCode, String codeDigest, long lastUpdateTime, long apkSize,
                int queryRevision, int resolverFormat, int moduleVersion, String adBind,
@@ -76,8 +76,8 @@ public final class DexKitCache {
                String feedBind, boolean negative, String reason, int matchAd, int matchFeed,
                long scanDurationMs, long scannedAt, int partialAttempts,
                java.util.Map<String, String> extended,
-               java.util.Map<String, DexKitFamilyRetry.State> families) {
-            this.families = DexKitFamilyRetry.copyStates(families);
+               java.util.Map<String, DexKitFamilyState.State> families) {
+            this.families = DexKitFamilyState.copyStates(families);
             this.versionCode = versionCode;
             this.codeDigest = codeDigest == null ? "" : codeDigest;
             this.lastUpdateTime = lastUpdateTime;
@@ -209,7 +209,7 @@ public final class DexKitCache {
         field(json, "scanned_at", Long.toString(entry.scannedAt), false);
         field(json, "partial_attempts", Integer.toString(entry.partialAttempts), false);
         field(json, "extended", quote(DexKitAnchors.serialize(entry.extended)), false);
-        field(json, "families", DexKitFamilyRetry.serialize(entry.families), true);
+        field(json, "families", DexKitFamilyState.serialize(entry.families), true);
         json.append('}');
         return json.toString();
     }
@@ -239,7 +239,7 @@ public final class DexKitCache {
                 root.optLong("scanned_at", 0L),
                 root.optInt("partial_attempts", 0),
                 DexKitAnchors.parse(root.optString("extended", "")),
-                DexKitFamilyRetry.parse(root.optJSONObject("families")));
+                DexKitFamilyState.parse(root.optJSONObject("families")));
         if (entry.versionCode <= 0L || !isSha256(entry.codeDigest)) {
             throw new JSONException("dexkit cache entry has invalid artifact binding");
         }

@@ -204,7 +204,7 @@ public final class FrameworkConfigPublicationTest {
                         NotificationRuleStore.load(context).list(NotificationRuleStore.Type.KEYWORD_BLOCKLIST));
                 assertTrue(SettingsChanges.generation(context) > prior.generation);
                 assertEquals(java.util.Set.of(NotificationRuleStore.MIRROR_KEY),
-                        TweakStore.preferences(context).getStringSet(SettingsStore.PENDING, null));
+                        TweakStore.preferences(context).getStringSet(ModulePreferences.KEY_SETTINGS_PENDING, null));
                 FrameworkConfig.acknowledge(context, prior.id);
                 SettingsChanges.clearIfGeneration(context, prior.generation);
                 assertEquals(1, SettingsChanges.pendingCount(context));

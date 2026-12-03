@@ -2,7 +2,6 @@ package com.ez.zalopatch.xposed.features;
 
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.HookConfig;
-import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
@@ -138,10 +137,6 @@ public final class AdtimaOfflineTrackingFeature extends Feature {
                 display(windowClass, windowName), failure);
         SelfCheckRegistry.markFailed(FEATURE_TRACKING_GATE,
                 display(trackingClass, trackingName), failure);
-    }
-
-    private String schemaString(String path) {
-        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(), path, "");
     }
 
     private static String display(Method method) {

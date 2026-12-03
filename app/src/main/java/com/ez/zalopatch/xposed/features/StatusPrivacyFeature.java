@@ -2,7 +2,9 @@ package com.ez.zalopatch.xposed.features;
 
 import android.content.Context;
 
+import com.ez.zalopatch.DexKitChatFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -41,8 +43,22 @@ public final class StatusPrivacyFeature extends Feature {
     /** Last single-route ack, for the debug probe to re-read through the cached handle. */
     private static volatile WeakReference<Object> LAST_ACK = new WeakReference<>(null);
 
+    private final boolean seenReady;
+    private final String seenError;
+    private final boolean typingReady;
+    private final String typingError;
+
     public StatusPrivacyFeature(ClassLoader classLoader) {
+        this(classLoader, true, "", true, "");
+    }
+
+    public StatusPrivacyFeature(ClassLoader classLoader, boolean seenReady, String seenError,
+                                boolean typingReady, String typingError) {
         super(classLoader);
+        this.seenReady = seenReady;
+        this.seenError = seenError == null ? "" : seenError;
+        this.typingReady = typingReady;
+        this.typingError = typingError == null ? "" : typingError;
     }
 
     @Override
@@ -54,7 +70,8 @@ public final class StatusPrivacyFeature extends Feature {
     public void doHook() {
         installSeenBlock();
         installTypingBlock();
-        if (HookConfig.isEnabled(Tweaks.KEY_BLOCK_SEEN_STATUS) && HookConfig.isDebugEnabled()) {
+        if (seenReady && HookConfig.isEnabled(Tweaks.KEY_BLOCK_SEEN_STATUS)
+                && HookConfig.isDebugEnabled()) {
             // Debug-started processes only: headless probe for `zalo-verify behave`.
             runGuarded("seen behave probe", FEATURE_SEEN, BEHAVE_ACTION,
                     this::hookBehaveProbe);
@@ -67,8 +84,13 @@ public final class StatusPrivacyFeature extends Feature {
                     "seen acknowledgement send");
             return;
         }
+        if (!seenReady) {
+            SelfCheckRegistry.markStale(FEATURE_SEEN, "structural preflight",
+                    seenError.isEmpty() ? "seen symbols unavailable" : seenError);
+            return;
+        }
         Context context = HookConfig.resolveModuleContextForHooks();
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(context);
+        SymbolProfile schema = SymbolSchema.activeForHooks(context);
         String managerClass = schema.string("symbols.chat.send_seen_manager_class", "");
         String ackClass = schema.string("symbols.chat.seen_ack_class", "");
         String typeField = schema.string("symbols.chat.seen_ack_type_field", "");
@@ -83,11 +105,13 @@ public final class StatusPrivacyFeature extends Feature {
                 + managerClass + "#" + singleMethod + "/" + batchMethod
                 + " + " + repositoryClass + "#" + directMethod;
         runGuarded("seen-status block", FEATURE_SEEN, target, () -> {
+            boolean transportHooked = false;
             boolean hookedAny = false;
             // Shared ACK transport: drops only read receipts; delivery ACKs pass.
             if (!transportClass.isEmpty() && !transportSeen.isEmpty()) {
                 try {
                     hookSeenTransport(transportClass, transportSeen, transportMarker);
+                    transportHooked = true;
                     hookedAny = true;
                     SelfCheckRegistry.markInstalled(FEATURE_SEEN + ".queued",
                             transportClass + "#" + transportSeen + "/" + transportMarker, 2);
@@ -102,7 +126,7 @@ public final class StatusPrivacyFeature extends Feature {
                 }
             }
             // Routes arm independently; a missing route remains visible as stale.
-            if (!hookedAny && !managerClass.isEmpty() && !ackClass.isEmpty() && !typeField.isEmpty()) {
+            if (!transportHooked && !managerClass.isEmpty() && !ackClass.isEmpty() && !typeField.isEmpty()) {
                 try {
                     hookQueuedSeen(managerClass, ackClass, typeField, singleMethod, batchMethod);
                     hookedAny = true;
@@ -114,12 +138,12 @@ public final class StatusPrivacyFeature extends Feature {
                     log("queued seen route unavailable: "
                             + throwable.getClass().getSimpleName());
                 }
-            } else if (!hookedAny) {
+            } else if (!transportHooked) {
                 SelfCheckRegistry.markStale(FEATURE_SEEN + ".queued", target,
                         "queued seen symbols unavailable");
             }
             // Direct acknowledgement route is independent of the queue.
-            if (!hookedAny && !repositoryClass.isEmpty() && !directMethod.isEmpty()) {
+            if (!transportHooked && !repositoryClass.isEmpty() && !directMethod.isEmpty()) {
                 try {
                     hookDirectAck(repositoryClass, directMethod);
                     hookedAny = true;
@@ -131,6 +155,9 @@ public final class StatusPrivacyFeature extends Feature {
                     log("direct ack route unavailable: "
                             + throwable.getClass().getSimpleName());
                 }
+            } else if (!transportHooked) {
+                SelfCheckRegistry.markStale(FEATURE_SEEN + ".direct", target,
+                        "direct ack symbols unavailable");
             }
             if (!hookedAny) {
                 throw new IllegalStateException("no seen route resolvable");
@@ -382,7 +409,7 @@ public final class StatusPrivacyFeature extends Feature {
         if (context == null) {
             throw new IllegalStateException("application context unavailable");
         }
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(
+        SymbolProfile schema = SymbolSchema.activeForHooks(
                 HookConfig.resolveModuleContextForHooks());
         String ackClass = schema.string("symbols.chat.seen_ack_class", "");
         String typeField = schema.string("symbols.chat.seen_ack_type_field", "");
@@ -419,30 +446,45 @@ public final class StatusPrivacyFeature extends Feature {
                 androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
     }
 
-    private void installTypingBlock() {        if (!HookConfig.isEnabled(Tweaks.KEY_BLOCK_TYPING_STATUS)) {
+    private void installTypingBlock() {
+        if (!HookConfig.isEnabled(Tweaks.KEY_BLOCK_TYPING_STATUS)) {
             SelfCheckRegistry.markDisabled(FEATURE_TYPING,
                     "typing indicator send");
             return;
         }
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(
+        if (!typingReady) {
+            SelfCheckRegistry.markStale(FEATURE_TYPING, "structural preflight",
+                    typingError.isEmpty() ? "typing symbols unavailable" : typingError);
+            return;
+        }
+        SymbolProfile schema = SymbolSchema.activeForHooks(
                 HookConfig.resolveModuleContextForHooks());
         String repositoryClass = schema.string("symbols.chat.message_repository_class", "");
+        String typingClass = schema.string("symbols.chat.send_typing_class", "");
+        final boolean splitOwner = !typingClass.isEmpty() && !typingClass.equals(repositoryClass);
+        if (typingClass.isEmpty()) {
+            typingClass = repositoryClass;
+        }
         String method = schema.string("symbols.chat.send_typing_method", "");
+        final String ownerName = typingClass;
         runGuarded("typing-status block", FEATURE_TYPING,
-                "source=" + schema.source + " " + repositoryClass + "#" + method, () ->
-                        XpHooks.findAndHookMethod(FEATURE_TYPING, repositoryClass, classLoader,
-                                method,
-                                new Class<?>[]{String.class, int.class, boolean.class,
-                                        boolean.class},
-                                new XpHooks.Before() {
-                                    @Override
-                                    public void before(XpHooks.HookParam param) {
-                                        param.setResult(null);
-                                        SelfCheckRegistry.incrementHit(
-                                                FEATURE_TYPING,
-                                                repositoryClass + "#" + method,
-                                                "blocked typing indicator send");
-                                    }
-                                }, null));
+                "source=" + schema.source + " " + ownerName + "#" + method, () -> {
+                    Class<?> owner = XpReflect.findClass(ownerName, classLoader);
+                    java.lang.reflect.Method targetMethod =
+                            DexKitChatFingerprint.typingMethod(owner, method, splitOwner);
+                    if (targetMethod == null) {
+                        throw new NoSuchMethodException(ownerName + "#" + method);
+                    }
+                    XpHooks.hookMethod(FEATURE_TYPING, targetMethod, new XpHooks.Before() {
+                        @Override
+                        public void before(XpHooks.HookParam param) {
+                            param.setResult(null);
+                            SelfCheckRegistry.incrementHit(
+                                    FEATURE_TYPING,
+                                    ownerName + "#" + method,
+                                    "blocked typing indicator send");
+                        }
+                    });
+                });
     }
 }

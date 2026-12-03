@@ -2,6 +2,7 @@ package com.ez.zalopatch.xposed.core;
 
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
 import com.ez.zalopatch.DexKitOverlay;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 
 import org.json.JSONObject;
@@ -31,7 +32,7 @@ public final class DexKitVideoAdsWiringTest {
 
     @Test public void partialExactProfileLeavesNewRoutesEligibleForDiscovery() throws Exception {
         String digest = "0000000000000000000000000000000000000000000000000000000000000000";
-        SymbolSchema.Active exact = SymbolSchema.dexkitOverlayForHooks(
+        SymbolProfile exact = SymbolSchema.dexkitOverlayForHooks(
                 DexKitOverlay.buildProfile(1, digest, digest, new JSONObject(), "static-verified"), 1);
         assertNotNull(exact);
         SymbolPreflight.Result checked = new SymbolPreflight.Result();

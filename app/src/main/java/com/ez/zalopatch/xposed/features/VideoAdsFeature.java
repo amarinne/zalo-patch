@@ -5,6 +5,7 @@ import android.view.ViewGroup;
 
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -33,7 +34,7 @@ public final class VideoAdsFeature extends Feature {
 
     @Override public void doHook() {
         boolean enabled = HookConfig.isEnabled(Tweaks.KEY_HIDE_VIDEO_ADS);
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(HookConfig.resolveFallbackContextForHooks());
+        SymbolProfile schema = SymbolSchema.activeForHooks(HookConfig.resolveFallbackContextForHooks());
         for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
             String target = route.ownerSuffix;
             if (!enabled) {

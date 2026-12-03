@@ -19,14 +19,7 @@ public final class SettingsPropertyMirror {
 
     /** Original callers keep the historical name; a host package selects its own namespace. */
     static String read(String hostPackage, String key) {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            String value = (String) sp.getMethod("get", String.class, String.class)
-                    .invoke(null, propertyName(hostPackage, key), "");
-            return value == null || value.length() == 0 ? null : value;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return SystemProps.getOrNull(propertyName(hostPackage, key));
     }
 
     public static boolean writeBoolean(String key, boolean value) {
@@ -235,10 +228,8 @@ public final class SettingsPropertyMirror {
         return false;
     }
 
-    private static String readProperty(String name, String fallback) throws Exception {
-        Class<?> sp = Class.forName("android.os.SystemProperties");
-        return (String) sp.getMethod("get", String.class, String.class)
-                .invoke(null, name, fallback);
+    private static String readProperty(String name, String fallback) {
+        return SystemProps.get(name, fallback);
     }
 
     /** The original's wire name is unchanged; clones add the existing package scope. */

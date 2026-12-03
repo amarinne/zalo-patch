@@ -2,14 +2,15 @@ package com.ez.zalopatch.xposed.core;
 
 import android.content.Context;
 
-import com.ez.zalopatch.DiagnosticsState;
 import com.ez.zalopatch.DexKitOverlay;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
 import com.ez.zalopatch.DexKitRecallFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.ModulePreferences;
 import com.ez.zalopatch.RuntimeEnvironmentReporter;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.ZaloArtifactState;
@@ -57,7 +58,7 @@ public final class MainFeatures {
         if (mainProcess) {
             RuntimeEnvironmentReporter.report(context, resourceHooksObserved);
         }
-        if (DexKitFamilyResolver.maybeRunComparison(context)) {
+        if (DexKitProfileComparison.maybeRunComparison(context)) {
             return;
         }
         if (mainProcess) {
@@ -70,7 +71,7 @@ public final class MainFeatures {
         // artifact the DexKit telemetry family can supply the DAO accessors.
         features.add(new InteractionTraceFeature(classLoader));
 
-        SymbolSchema.Active hookActive = artifact.compatible
+        SymbolProfile hookActive = artifact.compatible
                 ? SymbolSchema.activeForHooks(context) : null;
         SymbolPreflight.Result preflight = artifact.compatible && hookActive != null
                 ? SymbolPreflight.inspect(hookActive, classLoader)
@@ -153,7 +154,7 @@ public final class MainFeatures {
                 preflight == null || preflight.originalPhotoErrors.isEmpty()
                         ? "no exact-profile binding or unique photo relationship match"
                         : preflight.reason(preflight.originalPhotoErrors)));
-        SymbolSchema.Active composed = SymbolSchema.activeForHooks(context);
+        SymbolProfile composed = SymbolSchema.activeForHooks(context);
         if (mainProcess) {
             features.add(new MiniChatFeature(classLoader,
                     DexKitFamilyResolver.anchorsQualified(hookActive, composed, overlay.resolved,
@@ -277,25 +278,9 @@ public final class MainFeatures {
 
     private static void addStatusPrivacy(List<Feature> features, ClassLoader classLoader,
                                          SymbolPreflight.Result preflight) {
-        boolean seenEnabled = HookConfig.isEnabled(Tweaks.KEY_BLOCK_SEEN_STATUS);
-        boolean typingEnabled = HookConfig.isEnabled(Tweaks.KEY_BLOCK_TYPING_STATUS);
-        if (preflight.statusPrivacy || (!seenEnabled && !typingEnabled)) {
-            features.add(new StatusPrivacyFeature(classLoader));
-            return;
-        }
-        String reason = preflight.reason(preflight.statusPrivacyErrors);
-        if (seenEnabled) {
-            SelfCheckRegistry.markStale(Tweaks.KEY_BLOCK_SEEN_STATUS,
-                    "structural preflight", reason);
-        } else {
-            SelfCheckRegistry.markDisabled(Tweaks.KEY_BLOCK_SEEN_STATUS, "seen acknowledgement send");
-        }
-        if (typingEnabled) {
-            SelfCheckRegistry.markStale(Tweaks.KEY_BLOCK_TYPING_STATUS,
-                    "structural preflight", reason);
-        } else {
-            SelfCheckRegistry.markDisabled(Tweaks.KEY_BLOCK_TYPING_STATUS, "typing indicator send");
-        }
+        features.add(new StatusPrivacyFeature(classLoader,
+                preflight.statusPrivacySeen, preflight.reason(preflight.statusPrivacySeenErrors),
+                preflight.statusPrivacyTyping, preflight.reason(preflight.statusPrivacyTypingErrors)));
     }
 
     private static void addPasscodeGrace(List<Feature> features, ClassLoader classLoader,
@@ -344,7 +329,7 @@ public final class MainFeatures {
      */
     private static void probeSymbols(ClassLoader classLoader) {
         try {
-            SymbolSchema.Active probe = SymbolSchema.probeProfileForHooks(
+            SymbolProfile probe = SymbolSchema.probeProfileForHooks(
                     HookConfig.resolveFallbackContextForHooks());
             if (probe == null) {
                 SelfCheckRegistry.markStatus(FEATURE_SYMBOL_PROBE, "ok",
@@ -395,11 +380,11 @@ public final class MainFeatures {
     /** Selects a candidate without changing the hook schema cache or self-check identity. */
     private static Adopted findNearestResolvingProfile(Context context,
                                                        ClassLoader classLoader,
-                                                       SymbolSchema.Active partialExact) {
+                                                       SymbolProfile partialExact) {
         try {
             long installed = SymbolSchema.installedZaloVersionCode(context);
             if (installed <= 0L) return null;
-            for (SymbolSchema.Active candidate
+            for (SymbolProfile candidate
                     : SymbolSchema.fallbackProfilesForHooks(context, installed)) {
                 // An equally sparse release cannot fill missing exact bindings. Keep
                 // looking instead of losing the existing auxiliary composition base.
@@ -422,10 +407,14 @@ public final class MainFeatures {
      * require every auxiliary symbol that the general schema preflight checks.
      */
     private static void mergeOverlayFamily(SymbolPreflight.Result preflight,
-                                           DexKitFamilyResolver.FamilyStates overlay) {
-        if (overlay.statusPrivacy && !preflight.statusPrivacy) {
-            preflight.statusPrivacy = true;
-            preflight.statusPrivacyErrors.clear();
+                                           DexKitOverlayPreflight.FamilyStates overlay) {
+        if (overlay.statusPrivacySeen && !preflight.statusPrivacySeen) {
+            preflight.statusPrivacySeen = true;
+            preflight.statusPrivacySeenErrors.clear();
+        }
+        if (overlay.statusPrivacyTyping && !preflight.statusPrivacyTyping) {
+            preflight.statusPrivacyTyping = true;
+            preflight.statusPrivacyTypingErrors.clear();
         }
         if (overlay.webview && !preflight.webviewExternalize) {
             preflight.webviewExternalize = true;
@@ -481,10 +470,10 @@ public final class MainFeatures {
     }
 
     /** A neighbouring-release candidate and the structural preflight that selected it. */
-    private static final class Adopted {        final SymbolSchema.Active profile;
+    private static final class Adopted {        final SymbolProfile profile;
         final SymbolPreflight.Result preflight;
 
-        Adopted(SymbolSchema.Active profile, SymbolPreflight.Result preflight) {
+        Adopted(SymbolProfile profile, SymbolPreflight.Result preflight) {
             this.profile = profile;
             this.preflight = preflight;
         }
@@ -562,9 +551,9 @@ public final class MainFeatures {
     }
 
     private static void maybeAddRuntimeDiscovery(List<Feature> features, ClassLoader classLoader) {
-        boolean requested = HookConfig.getRawBoolean(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED, false);
+        boolean requested = HookConfig.getRawBoolean(ModulePreferences.KEY_RUNTIME_DISCOVERY_REQUESTED, false);
         long installedVersionCode = SymbolSchema.installedZaloVersionCode(HookConfig.resolveFallbackContextForHooks());
-        long lastVersionCode = HookConfig.getRawLong(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L);
+        long lastVersionCode = HookConfig.getRawLong(ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L);
         if (requested && installedVersionCode > 0L && installedVersionCode != lastVersionCode) {
             features.add(new RuntimeDiscoveryFeature(classLoader));
             return;

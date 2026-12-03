@@ -1,15 +1,13 @@
 package com.ez.zalopatch.xposed.features;
 
 import android.content.Context;
-import android.content.ComponentName;
-import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewParent;
 
 import com.ez.zalopatch.HookConfig;
-import com.ez.zalopatch.SelfCheckReceiver;
+import com.ez.zalopatch.ModuleIpcContract;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.xposed.core.Feature;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
@@ -413,16 +411,17 @@ public final class RuntimeDiscoveryFeature extends Feature {
             long versionCode = SymbolSchema.installedZaloVersionCode(
                     HookConfig.resolveFallbackContextForHooks());
             Bundle response = context.getContentResolver().call(
-                    android.net.Uri.parse("content://com.ez.zalopatch.config"),
-                    "complete_runtime_discovery", String.valueOf(versionCode), null);
+                    ModuleIpcContract.providerUri(),
+                    ModuleIpcContract.METHOD_COMPLETE_RUNTIME_DISCOVERY,
+                    String.valueOf(versionCode), null);
             if (response == null || !response.getBoolean("completed", false)) {
-                sendFallback(context, SelfCheckReceiver.ACTION_COMPLETE_RUNTIME_DISCOVERY,
+                sendFallback(context, ModuleIpcContract.ACTION_COMPLETE_RUNTIME_DISCOVERY,
                         versionCode, "", "");
             }
         } catch (Throwable throwable) {
             long versionCode = SymbolSchema.installedZaloVersionCode(
                     HookConfig.resolveFallbackContextForHooks());
-            sendFallback(context, SelfCheckReceiver.ACTION_COMPLETE_RUNTIME_DISCOVERY,
+            sendFallback(context, ModuleIpcContract.ACTION_COMPLETE_RUNTIME_DISCOVERY,
                     versionCode, "", "");
         }
     }
@@ -542,34 +541,28 @@ public final class RuntimeDiscoveryFeature extends Feature {
             extras.putString("kind", kind);
             extras.putString("value", value);
             Bundle response = context.getContentResolver().call(
-                    android.net.Uri.parse("content://com.ez.zalopatch.config"),
-                    "record_runtime_discovery_evidence", null, extras);
+                    ModuleIpcContract.providerUri(),
+                    ModuleIpcContract.METHOD_RECORD_RUNTIME_DISCOVERY_EVIDENCE, null, extras);
             if (response == null || !response.getBoolean("recorded", false)) {
-                sendFallback(context, SelfCheckReceiver.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE,
+                sendFallback(context, ModuleIpcContract.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE,
                         versionCode, kind, value);
             }
         } catch (Throwable ignored) {
             long versionCode = SymbolSchema.installedZaloVersionCode(
                     HookConfig.resolveFallbackContextForHooks());
-            sendFallback(context, SelfCheckReceiver.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE,
+            sendFallback(context, ModuleIpcContract.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE,
                     versionCode, kind, value);
         }
     }
 
     private static void sendFallback(
             Context context, String action, long versionCode, String kind, String value) {
-        if (context == null || android.os.Build.VERSION.SDK_INT < 34) return;
         try {
-            Intent intent = new Intent(action);
-            intent.setComponent(new ComponentName("com.ez.zalopatch",
-                    "com.ez.zalopatch.SelfCheckReceiver"));
-            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-            intent.putExtra("version_code", versionCode);
-            if (!kind.isEmpty()) intent.putExtra("kind", kind);
-            if (!value.isEmpty()) intent.putExtra("value", value);
-            android.app.BroadcastOptions options = android.app.BroadcastOptions.makeBasic();
-            options.setShareIdentityEnabled(true);
-            context.sendBroadcast(intent, null, options.toBundle());
+            Bundle extras = new Bundle();
+            extras.putLong("version_code", versionCode);
+            if (!kind.isEmpty()) extras.putString("kind", kind);
+            if (!value.isEmpty()) extras.putString("value", value);
+            ModuleIpcContract.sendModuleBroadcast(context, action, extras);
         } catch (Throwable throwable) {
             Log.i("ZaloPatch", "Runtime discovery fallback failed: "
                     + throwable.getClass().getSimpleName());

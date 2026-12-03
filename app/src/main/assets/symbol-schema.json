@@ -1,6 +1,6 @@
 {
   "bundle_version": 1,
-  "bundle_revision": 20,
+  "bundle_revision": 21,
   "zalo_package": "com.zing.zalo",
   "profiles": [
     {
@@ -3610,6 +3610,449 @@
           "seen_request_method": "v",
           "suggested_seen_request_class": "dzb",
           "suggested_seen_request_method": "w"
+        }
+      }
+    },
+    {
+      "schema_version": 1,
+      "schema_revision": 47,
+      "zalo_package": "com.zing.zalo",
+      "zalo_version": {
+        "min_code": 261201901,
+        "max_code": 261201901,
+        "name": "26.12.01",
+        "notes": "Exact profile for Zalo 26.12.01: DexKit-resolved anchors on the exact artifact, statically confirmed against the retained base APK, with reviewed structural resolutions for split SendTypingUseCase (bnn#a) + MessageRepository (xng#E) + SendSeenManager (qmn/sc), TabMe full-Zinstant predicate (TabMeView#k7), bottom tabs (ykf/wkf/efq), webview (ZaloWebView#V8 + ehw#g), stories (o3c#v/#w), inbox rows (s9h/y2/g74/suf), Zinstant binds (c/c), and TabMe item fields (qvn/xc9)."
+      },
+      "artifact": {
+        "base_apk_sha256": "d97dfad8327be5a811bc0890fb3577108b0d7acd762ffb53a35ec26baa7bb454",
+        "signer_sha256": "d86efe151e09bf4ca8440cb3bfa0a81be2544f70c78587daf0266dfca2fa25df",
+        "hook_code_apk": "base",
+        "verification": "static-verified"
+      },
+      "ui": {
+        "sections": {
+          "Navigation": {
+            "title": "Navigation",
+            "summary": "Bottom tabs and startup behavior",
+            "order": 10
+          },
+          "Me / Settings": {
+            "title": "Me / Settings",
+            "summary": "Hide Me-screen services and future settings cleanup",
+            "order": 20
+          },
+          "Telemetry": {
+            "title": "Telemetry",
+            "summary": "Analytics, ad ID, Crashlytics, measurement",
+            "order": 30
+          },
+          "Inbox": {
+            "title": "Inbox",
+            "summary": "Media Box and category routing",
+            "order": 40
+          },
+          "Chat": {
+            "title": "Chat",
+            "summary": "Chat rendering and message popup controls",
+            "order": 45
+          },
+          "Ads / Promotions": {
+            "title": "Ads / Promotions",
+            "summary": "Zinstant ads, promo services, and promo notifications",
+            "order": 50
+          }
+        },
+        "settings": {
+          "ui.hide_discovery_tab": {
+            "title": "Hide Discovery tab",
+            "summary": "Remove the bottom-bar Discovery tab."
+          },
+          "ui.hide_timeline_tab": {
+            "title": "Hide Newsfeed tab",
+            "summary": "Remove the bottom-bar Timeline/Newsfeed tab."
+          },
+          "ui.keep_group_tab": {
+            "title": "Keep Group tab",
+            "summary": "Keep the native Group tab if it appears in a later build/account state."
+          },
+          "ui.force_messages_as_home": {
+            "title": "Use Messages as home",
+            "summary": "Open Messages when launching Zalo. Other bottom tabs remain usable."
+          },
+          "me.hide_qr_wallet": {
+            "title": "Hide QR Wallet",
+            "summary": "Hide the QR Wallet entry on the Me screen."
+          },
+          "me.hide_zcloud": {
+            "title": "Hide zCloud",
+            "summary": "Hide the zCloud entry on the Me screen."
+          },
+          "me.hide_zstyle": {
+            "title": "Hide zStyle",
+            "summary": "Hide the zStyle promotional card/menu on the Me screen."
+          },
+          "me.hide_zbusiness": {
+            "title": "Hide zBusiness",
+            "summary": "Hide the zBusiness entry on the Me screen when Zalo exposes it for the account."
+          },
+          "messages.hide_reaction_row": {
+            "title": "Hide reaction row",
+            "summary": "Hide only emoji reactions in the long-press message popup while keeping action items."
+          }
+        }
+      },
+      "features": {
+        "me_cleanup.qr_wallet": {
+          "display_name": "QR Wallet",
+          "setting_key": "me.hide_qr_wallet",
+          "text_markers": [
+            "qr wallet",
+            "qr code",
+            "my qr",
+            "mã qr",
+            "vi qr"
+          ],
+          "tracking_ids": [
+            "tab_me_qr_wallet"
+          ]
+        },
+        "me_cleanup.zcloud": {
+          "display_name": "zCloud",
+          "setting_key": "me.hide_zcloud",
+          "text_markers": [
+            "zcloud",
+            "z cloud",
+            "zalo cloud",
+            "cloud của tôi",
+            "my cloud"
+          ],
+          "tracking_ids": [
+            "tab_me_z_cloud"
+          ]
+        },
+        "me_cleanup.zstyle": {
+          "display_name": "zStyle",
+          "setting_key": "me.hide_zstyle",
+          "text_markers": [
+            "zstyle",
+            "z style",
+            "music library",
+            "background and music library"
+          ]
+        },
+        "me_cleanup.zbusiness": {
+          "display_name": "zBusiness",
+          "setting_key": "me.hide_zbusiness",
+          "text_markers": [
+            "zbusiness",
+            "z business",
+            "zalo business",
+            "zalo for business",
+            "tài khoản kinh doanh",
+            "tai khoan kinh doanh",
+            "doanh nghiệp",
+            "doanh nghiep"
+          ],
+          "tracking_ids": [
+            "tab_me_z_business",
+            "tab_me_zbusiness",
+            "tab_me_business"
+          ]
+        }
+      },
+      "symbols": {
+        "adtima": {
+          "offline_window_class": "qsg",
+          "offline_window_method": "U",
+          "tracking_gate_class": "qsg",
+          "tracking_gate_method": "T"
+        },
+        "backup": {
+          "interval_reader_class": "avj",
+          "interval_reader_method": "s"
+        },
+        "bottom_tabs": {
+          "custom_main_tab_class": "com.zing.zalo.ui.maintab.widget.CustomMainTab",
+          "main_tab_view_class": "com.zing.zalo.ui.maintab.MainTabView",
+          "tabs_field": "a",
+          "state_class": "ykf",
+          "enum_class": "wkf",
+          "singleton_method": "h",
+          "icon_resolver_method": "g",
+          "rebuild_method": "p",
+          "refresh_method": "q",
+          "hide_discovery_method": "a",
+          "group_flag_method": "b",
+          "message_index_method": "k",
+          "phonebook_index_method": "l",
+          "group_index_method": "f",
+          "discovery_index_method": "e",
+          "timeline_index_method": "n",
+          "more_index_method": "j",
+          "me_index_method": "i",
+          "size_method": "m",
+          "message_index_field": "b",
+          "phonebook_index_field": "c",
+          "group_index_field": "d",
+          "discovery_index_field": "e",
+          "timeline_index_field": "f",
+          "more_index_field": "g",
+          "me_index_field": "h",
+          "size_index_field": "i",
+          "group_enabled_field": "j",
+          "timeline_enabled_field": "k",
+          "discovery_enabled_field": "l",
+          "more_enabled_field": "m",
+          "me_enabled_field": "n",
+          "icons_field": "p",
+          "preloaded_field": "o",
+          "consumer_adapter_classes": [
+            "efq"
+          ],
+          "current_state_classes": [
+            "ykf"
+          ],
+          "current_methods": {
+            "singleton": "h",
+            "icon_resolver": "g",
+            "rebuild": "p",
+            "refresh": "q",
+            "hide_discovery": "a",
+            "group_flag": "b",
+            "message_index": "k",
+            "phonebook_index": "l",
+            "group_index": "f",
+            "discovery_index": "e",
+            "timeline_index": "n",
+            "more_index": "j",
+            "me_index": "i",
+            "size": "m"
+          },
+          "current_tab_symbols": [
+            {
+              "state_class": "ykf",
+              "enum_class": "wkf",
+              "group_tab_field": "GROUP",
+              "tabs_field": "a",
+              "preserve_icon_arrays": true,
+              "enabled_fields": {
+                "group": "j",
+                "timeline": "k",
+                "discovery": "l",
+                "more": "m",
+                "me": "n"
+              },
+              "index_fields": {
+                "message": "b",
+                "phonebook": "c",
+                "group": "d",
+                "discovery": "e",
+                "timeline": "f",
+                "more": "g",
+                "me": "h",
+                "size": "i"
+              },
+              "icons_field": "p",
+              "preloaded_field": "o"
+            }
+          ]
+        },
+        "call_recording": {
+          "callback_class": "sgw",
+          "peer_container_field": "a",
+          "peer_handle_field": "e",
+          "peer_manager_class": "l13",
+          "peer_manager_instance_method": "a"
+        },
+        "chat": {
+          "message_repository_class": "xng",
+          "seen_ack_class": "sc",
+          "seen_ack_type_field": "a",
+          "send_ack_method": "E",
+          "send_seen_batch_method": "e",
+          "send_seen_manager_class": "qmn",
+          "send_seen_single_method": "d",
+          "send_typing_class": "bnn",
+          "send_typing_method": "a"
+        },
+        "inbox": {
+          "adapter_item_method": "S",
+          "category_int_field": "f",
+          "conversation_class": "com.zing.zalo.data.chat.model.tabmessage.Conversation",
+          "conversation_field": "f",
+          "conversation_uid_field": "b",
+          "deleted_group_check_method": "b",
+          "deleted_group_repository_class": "gj7",
+          "deleted_group_repository_field": "a",
+          "media_box_item_class": "suf",
+          "message_adapter_class": "s9h",
+          "message_view_class": "com.zing.zalo.ui.maintab.msg.MessagesView",
+          "messages_view_adapter_field": "y2",
+          "normal_item_class": "g74",
+          "normal_item_classes": [
+            "g74"
+          ],
+          "row_uid_method": "e",
+          "stranger_messages_view_class": "com.zing.zalo.ui.zviews.StrangerMessagesView",
+          "top_out_field": "g",
+          "top_out_value_field": "a"
+        },
+        "me": {
+          "current_builder_method": "Q6",
+          "full_zinstant_predicate_method": "k7",
+          "setting_id_field": "c",
+          "setting_id_value_field": "a",
+          "setting_summary_field": "f",
+          "setting_title_field": "e",
+          "tab_me_class": "com.zing.zalo.ui.maintab.me.TabMeView",
+          "zinstant_view_class": "com.zing.zalo.ui.maintab.me.TabMeZinstantView",
+          "zstyle_view_exclusive": false
+        },
+        "media": {
+          "state_class": "d24",
+          "state_classifier_class": "a84",
+          "state_classifier_method": "m"
+        },
+        "mini_chat": {
+          "capability_class": "et5",
+          "config_class": "xu5",
+          "config_field": "u",
+          "controller_class": "pxg",
+          "eligible_method": "a",
+          "legacy_field": "a",
+          "reload_method": "b",
+          "task_class": "nxg"
+        },
+        "original_photo": {
+          "apply_quality_method": "u2",
+          "eligible_method": "e",
+          "entitlement_method": "f",
+          "gate_method": "b",
+          "outgoing_class": "gp1",
+          "outgoing_method": "run",
+          "picker_class": "v0g",
+          "picker_metadata_field": "c2",
+          "picker_property_reader_class": "yle",
+          "picker_property_reader_method": "t",
+          "picker_quality_method": "r",
+          "picker_selection_field": "Z1",
+          "policy_class": "gzf",
+          "quality_class": "a1g",
+          "quality_code_field": "a",
+          "quality_flag_one_field": "p",
+          "quality_flag_two_field": "q",
+          "share_method": "w7"
+        },
+        "passcode": {
+          "active_time_pref_key": "SaveActiveTimePasscodeSetting",
+          "prefs_int_reader_class": "avj",
+          "prefs_int_reader_method": "r"
+        },
+        "reaction_send": {
+          "callback_method": "t4",
+          "factory_method": "a",
+          "listener_class": "s9l",
+          "reaction_class": "m9l"
+        },
+        "recall": {
+          "coordinator_class": "esr",
+          "coordinator_method": "b0",
+          "identity_field": "b",
+          "identity_json_method": "l1",
+          "model_class": "h04",
+          "owner_field": "c",
+          "preview_method": "c0",
+          "record_class": "w84",
+          "sender_field": "c",
+          "text_field": "f",
+          "type_field": "p",
+          "undo_class": "lh4",
+          "undo_handler_class": "prr",
+          "undo_handler_method": "e",
+          "update_method": "Z",
+          "writer_class": "u17",
+          "writer_method": "g0",
+          "time_config_class": "sy3",
+          "time_visibility_method": "E",
+          "time_refresh_method": "s",
+          "text_draw_method": "U",
+          "text_recalled_field": "v7"
+        },
+        "remote_config": {
+          "int_reader_class": "vpl",
+          "int_reader_method": "f"
+        },
+        "stories": {
+          "seen_request_class": "o3c",
+          "seen_request_method": "v",
+          "suggested_seen_request_class": "o3c",
+          "suggested_seen_request_method": "w"
+        },
+        "story_ads": {
+          "bind_method": "d",
+          "view_class": "com.zing.zalo.social.features.story.main.ui.component.StoryAdsItemView"
+        },
+        "telemetry": {
+          "analytics_db_class": "com.zing.zalo.analytics.db.AnalyticsRoomDatabase_Impl",
+          "analytics_event_accessor": "y",
+          "analytics_screen_accessor": "z",
+          "analytics_session_accessor": "A",
+          "analytics_view_accessor": "B"
+        },
+        "video_ads_native": {
+          "bind_method": "b",
+          "implementation_classes": "com.zing.zalo.shortvideo.ui.component.rv.item.AdsNativeBannerLayout,com.zing.zalo.shortvideo.ui.component.rv.item.AdsNativeBoxLayout,com.zing.zalo.shortvideo.ui.component.rv.item.AdsNativeCommentBannerLayout,com.zing.zalo.shortvideo.ui.component.rv.item.AdsNativeCommentBoxLayout,com.zing.zalo.shortvideo.ui.component.rv.item.AdsNativeContainer",
+          "marker_method": "getStartTimeShow",
+          "view_class": "com.zing.zalo.shortvideo.ui.component.rv.item.AdsNativeLayout"
+        },
+        "video_ads_outstream": {
+          "marker_method": "a",
+          "view_class": "com.zing.zalo.shortvideo.ui.ads.outstream.OutstreamAdsLayout"
+        },
+        "video_ads_photo_item": {
+          "bind_method": "V",
+          "marker_method": "getAdvertisingContent",
+          "payload_bind_method": "X",
+          "view_class": "com.zing.zalo.shortvideo.ui.component.rv.item.AdvertisingPhotoItem"
+        },
+        "video_ads_template": {
+          "bind_method": "a",
+          "implementation_classes": "com.zing.zalo.shortvideo.ui.component.rv.item.AdsContainer,com.zing.zalo.shortvideo.ui.component.rv.item.AdsTemplate3Layout,com.zing.zalo.shortvideo.ui.component.rv.item.AdsTemplate4Layout,com.zing.zalo.shortvideo.ui.component.rv.item.AdsTemplate5Layout",
+          "marker_method": "d",
+          "payload_bind_method": "b",
+          "view_class": "com.zing.zalo.shortvideo.ui.component.rv.item.AdsTemplateLayout"
+        },
+        "video_ads_video_item": {
+          "bind_method": "V",
+          "marker_method": "getAdvertisingContent",
+          "payload_bind_method": "X",
+          "view_class": "com.zing.zalo.shortvideo.ui.component.rv.item.AdvertisingVideoItem"
+        },
+        "webview": {
+          "redirect_transform_method": "V8",
+          "zalo_web_view_class": "com.zing.zalo.ui.zviews.ZaloWebView",
+          "companion_class": "ehw",
+          "open_dispatch_method": "g"
+        },
+        "zinstant": {
+          "ad_bind_method": "c",
+          "ad_item_view_class": "com.zing.zalo.ui.widget.ZinstantAdItemView",
+          "communicator_class": "com.zing.zalo.zinstant.utils.ZinstantCommunicatorHelper",
+          "feed_ads_class": "com.zing.zalo.social.presentation.timeline.components.ads.FeedItemZInstantAds",
+          "feed_bind_method": "c",
+          "network_methods": [
+            "sendHttpRequest"
+          ],
+          "script_helper_class": "com.zing.zalo.zinstant.utils.ScriptHelperImpl",
+          "script_object_methods": [
+            "getScriptContent",
+            "getEncryptedScriptContent"
+          ],
+          "script_void_methods": [
+            "downloadScripts",
+            "get",
+            "post"
+          ]
         }
       }
     }

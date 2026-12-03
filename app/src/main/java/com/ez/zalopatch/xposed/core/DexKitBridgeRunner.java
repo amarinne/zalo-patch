@@ -301,6 +301,30 @@ final class DexKitBridgeRunner {
         return new QueryResult[]{ad, feed};
     }
 
+    private interface BridgeAction<T> {
+        T run(org.luckypray.dexkit.DexKitBridge bridge) throws Throwable;
+    }
+
+    private static <T> T withBridge(String apkPath, BridgeAction<T> action) throws Throwable {
+        org.luckypray.dexkit.DexKitBridge bridge = null;
+        try {
+            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
+            return action.run(bridge);
+        } finally {
+            if (bridge != null) {
+                try {
+                    bridge.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static String formatError(Throwable throwable) {
+        return throwable.getClass().getSimpleName()
+                + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+    }
+
     /**
      * Runs a batch of method queries against the base APK in one bridge session,
      * keyed by spec id. Failures are per-spec: one bad spec never poisons the rest.
@@ -311,66 +335,48 @@ final class DexKitBridgeRunner {
         if (specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            for (MethodSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) {
-                    continue;
+            withBridge(apkPath, bridge -> {
+                for (MethodSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) {
+                        continue;
+                    }
+                    results.put(spec.id, query(bridge, spec));
                 }
-                results.put(spec.id, query(bridge, spec));
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (MethodSpec spec : specs) {
                 if (spec != null && !spec.id.isEmpty() && !results.containsKey(spec.id)) {
                     results.put(spec.id, new QueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
         return results;
     }
 
-    /**
-     * Runs field-use queries: methods that read a named field and load a number.
-     * Result sets are narrow by construction, so no detail cap applies.
-     */
     static java.util.Map<String, QueryResult> scanFieldUses(String apkPath,
                                                             java.util.List<FieldUseSpec> specs) {
         java.util.Map<String, QueryResult> results = new java.util.LinkedHashMap<>();
         if (specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            for (FieldUseSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) {
-                    continue;
+            withBridge(apkPath, bridge -> {
+                for (FieldUseSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) {
+                        continue;
+                    }
+                    results.put(spec.id, queryFieldUse(bridge, spec));
                 }
-                results.put(spec.id, queryFieldUse(bridge, spec));
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (FieldUseSpec spec : specs) {
                 if (spec != null && !spec.id.isEmpty() && !results.containsKey(spec.id)) {
                     results.put(spec.id, new QueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
@@ -427,69 +433,57 @@ final class DexKitBridgeRunner {
         }
     }
 
-    private static QueryResult query(org.luckypray.dexkit.DexKitBridge bridge, String anchor) {
-        return query(bridge, new MethodSpec(anchor,
-                DexKitZinstantFingerprint.expectedOwner(anchor),
-                DexKitZinstantFingerprint.RETURN_VOID,
-                DexKitZinstantFingerprint.expectedParamCount(anchor)));
-    }
-
-    /**
-     * Runs a batch of string-usage queries in one bridge session, keyed by spec id.
-     * Each hit carries its invoked callees for caller-linkage fingerprints. Failures
-     * are per-spec.
-     */
     static java.util.Map<String, QueryResult> scanStrings(String apkPath,
                                                           java.util.List<StringSpec> specs) {
         java.util.Map<String, QueryResult> results = new java.util.LinkedHashMap<>();
         if (specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            org.luckypray.dexkit.query.BatchFindMethodUsingStrings batch =
-                    org.luckypray.dexkit.query.BatchFindMethodUsingStrings.create();
-            for (StringSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || spec.value.isEmpty()
-                        || results.containsKey(spec.id)) {
-                    continue;
-                }
-                batch.addSearchGroup(org.luckypray.dexkit.query.matchers.StringMatchersGroup
-                        .create().groupName(spec.id).usingStrings(
-                                java.util.Collections.singletonList(spec.value),
-                                spec.exact
-                                        ? org.luckypray.dexkit.query.enums.StringMatchType.Equals
-                                        : org.luckypray.dexkit.query.enums.StringMatchType.Contains,
-                                false));
-                results.put(spec.id, new QueryResult(0, "not run"));
-            }
-            java.util.Map<String, org.luckypray.dexkit.result.MethodDataList> found =
-                    bridge.batchFindMethodUsingStrings(batch);
-            for (java.util.Map.Entry<String, org.luckypray.dexkit.result.MethodDataList> group
-                    : found.entrySet()) {
-                QueryResult result = new QueryResult(group.getValue().size(), "");
-                for (org.luckypray.dexkit.result.MethodData method : group.getValue()) {
-                    boolean invokes = false;
-                    for (StringSpec spec : specs) {
-                        if (spec.id.equals(group.getKey())) invokes = spec.withInvokes;
+            withBridge(apkPath, bridge -> {
+                org.luckypray.dexkit.query.BatchFindMethodUsingStrings batch =
+                        org.luckypray.dexkit.query.BatchFindMethodUsingStrings.create();
+                for (StringSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || spec.value.isEmpty()
+                            || results.containsKey(spec.id)) {
+                        continue;
                     }
-                    result.hits.add(invokes ? toRawHitWithInvokes(method) : plainHit(method));
+                    batch.addSearchGroup(org.luckypray.dexkit.query.matchers.StringMatchersGroup
+                            .create().groupName(spec.id).usingStrings(
+                                    java.util.Collections.singletonList(spec.value),
+                                    spec.exact
+                                            ? org.luckypray.dexkit.query.enums.StringMatchType.Equals
+                                            : org.luckypray.dexkit.query.enums.StringMatchType.Contains,
+                                    false));
+                    results.put(spec.id, new QueryResult(0, "not run"));
                 }
-                results.put(group.getKey(), result);
-            }
-            for (StringSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty()) {
-                    continue;
+                java.util.Map<String, org.luckypray.dexkit.result.MethodDataList> found =
+                        bridge.batchFindMethodUsingStrings(batch);
+                for (java.util.Map.Entry<String, org.luckypray.dexkit.result.MethodDataList> group
+                        : found.entrySet()) {
+                    QueryResult result = new QueryResult(group.getValue().size(), "");
+                    for (org.luckypray.dexkit.result.MethodData method : group.getValue()) {
+                        boolean invokes = false;
+                        for (StringSpec spec : specs) {
+                            if (spec.id.equals(group.getKey())) invokes = spec.withInvokes;
+                        }
+                        result.hits.add(invokes ? toRawHitWithInvokes(method) : plainHit(method));
+                    }
+                    results.put(group.getKey(), result);
                 }
-                QueryResult current = results.get(spec.id);
-                if (current != null && "not run".equals(current.error)) {
-                    results.put(spec.id, new QueryResult(0, ""));
+                for (StringSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty()) {
+                        continue;
+                    }
+                    QueryResult current = results.get(spec.id);
+                    if (current != null && "not run".equals(current.error)) {
+                        results.put(spec.id, new QueryResult(0, ""));
+                    }
                 }
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (StringSpec spec : specs) {
                 if (spec == null || spec.id.isEmpty()) {
                     continue;
@@ -497,13 +491,6 @@ final class DexKitBridgeRunner {
                 QueryResult current = results.get(spec.id);
                 if (current == null || "not run".equals(current.error)) {
                     results.put(spec.id, new QueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
@@ -582,20 +569,22 @@ final class DexKitBridgeRunner {
 
     /** Narrow caller query for a previously qualified member; details stay bounded. */
     static QueryResult findCallingMethods(String apkPath, String owner, String name) {
-        try (org.luckypray.dexkit.DexKitBridge bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath)) {
-            org.luckypray.dexkit.query.matchers.MethodMatcher callee =
-                    org.luckypray.dexkit.query.matchers.MethodMatcher.create()
-                            .declaredClass(owner).name(name);
-            org.luckypray.dexkit.result.MethodDataList found = bridge.findMethod(
-                    org.luckypray.dexkit.query.FindMethod.create().matcher(
-                            org.luckypray.dexkit.query.matchers.MethodMatcher.create().invokeMethods(
-                                    org.luckypray.dexkit.query.matchers.MethodsMatcher.create().add(callee))));
-            if (found.size() > MAX_DETAIL_HITS) return new QueryResult(found.size(), "too_many_candidates");
-            QueryResult result = new QueryResult(found.size(), "");
-            for (org.luckypray.dexkit.result.MethodData method : found) {
-                result.hits.add(toRawHitWithDetails(method, true));
-            }
-            return result;
+        try {
+            return withBridge(apkPath, bridge -> {
+                org.luckypray.dexkit.query.matchers.MethodMatcher callee =
+                        org.luckypray.dexkit.query.matchers.MethodMatcher.create()
+                                .declaredClass(owner).name(name);
+                org.luckypray.dexkit.result.MethodDataList found = bridge.findMethod(
+                        org.luckypray.dexkit.query.FindMethod.create().matcher(
+                                org.luckypray.dexkit.query.matchers.MethodMatcher.create().invokeMethods(
+                                        org.luckypray.dexkit.query.matchers.MethodsMatcher.create().add(callee))));
+                if (found.size() > MAX_DETAIL_HITS) return new QueryResult(found.size(), "too_many_candidates");
+                QueryResult result = new QueryResult(found.size(), "");
+                for (org.luckypray.dexkit.result.MethodData method : found) {
+                    result.hits.add(toRawHitWithDetails(method, true));
+                }
+                return result;
+            });
         } catch (Throwable error) {
             return new QueryResult(0, error.getClass().getSimpleName());
         }
@@ -638,28 +627,21 @@ final class DexKitBridgeRunner {
         if (specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            for (ClassSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) {
-                    continue;
+            withBridge(apkPath, bridge -> {
+                for (ClassSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) {
+                        continue;
+                    }
+                    results.put(spec.id, queryClasses(bridge, spec));
                 }
-                results.put(spec.id, queryClasses(bridge, spec));
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (ClassSpec spec : specs) {
                 if (spec != null && !spec.id.isEmpty() && !results.containsKey(spec.id)) {
                     results.put(spec.id, new ClassQueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
@@ -692,29 +674,22 @@ final class DexKitBridgeRunner {
         if (apkPath == null || apkPath.isEmpty() || specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            for (SubclassSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || spec.baseClass.isEmpty()
-                        || results.containsKey(spec.id)) {
-                    continue;
+            withBridge(apkPath, bridge -> {
+                for (SubclassSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || spec.baseClass.isEmpty()
+                            || results.containsKey(spec.id)) {
+                        continue;
+                    }
+                    results.put(spec.id, querySubclassesWithField(bridge, spec));
                 }
-                results.put(spec.id, querySubclassesWithField(bridge, spec));
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (SubclassSpec spec : specs) {
                 if (spec != null && !spec.id.isEmpty() && !results.containsKey(spec.id)) {
                     results.put(spec.id, new ClassQueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
@@ -743,29 +718,22 @@ final class DexKitBridgeRunner {
         if (apkPath == null || apkPath.isEmpty() || specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            for (EnumSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || spec.usingStrings.length == 0
-                        || results.containsKey(spec.id)) {
-                    continue;
+            withBridge(apkPath, bridge -> {
+                for (EnumSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || spec.usingStrings.length == 0
+                            || results.containsKey(spec.id)) {
+                        continue;
+                    }
+                    results.put(spec.id, queryEnumsUsingStrings(bridge, spec));
                 }
-                results.put(spec.id, queryEnumsUsingStrings(bridge, spec));
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (EnumSpec spec : specs) {
                 if (spec != null && !spec.id.isEmpty() && !results.containsKey(spec.id)) {
                     results.put(spec.id, new ClassQueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
@@ -839,77 +807,67 @@ final class DexKitBridgeRunner {
         if (apkPath == null || apkPath.isEmpty() || specs == null || specs.isEmpty()) {
             return results;
         }
-        org.luckypray.dexkit.DexKitBridge bridge = null;
         try {
-            bridge = org.luckypray.dexkit.DexKitBridge.create(apkPath);
-            for (InvokerSpec spec : specs) {
-                if (spec == null || spec.id.isEmpty() || spec.targetOwner.isEmpty()
-                        || spec.targetMethod.isEmpty() || results.containsKey(spec.id)) {
-                    continue;
+            withBridge(apkPath, bridge -> {
+                for (InvokerSpec spec : specs) {
+                    if (spec == null || spec.id.isEmpty() || spec.targetOwner.isEmpty()
+                            || spec.targetMethod.isEmpty() || results.containsKey(spec.id)) {
+                        continue;
+                    }
+                    results.put(spec.id, queryInvokers(bridge, spec));
                 }
-                results.put(spec.id, queryInvokers(bridge, spec));
-            }
+                return null;
+            });
         } catch (Throwable throwable) {
-            String error = throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage());
+            String error = formatError(throwable);
             for (InvokerSpec spec : specs) {
                 if (spec != null && !spec.id.isEmpty() && !results.containsKey(spec.id)) {
                     results.put(spec.id, new QueryResult(0, error));
-                }
-            }
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (Throwable ignored) {
                 }
             }
         }
         return results;
     }
 
-    /**
-     * Owner/shape/literal query for the recall route. Plain hits precede bounded details.
-     * Literal presence is a candidate generator, not qualification.
-     */
     static QueryResult recallSemanticMethods(String apkPath, String owner, String resultType,
                                              java.util.List<String> params, String... literals) {
-        try (org.luckypray.dexkit.DexKitBridge bridge =
-                     org.luckypray.dexkit.DexKitBridge.create(apkPath)) {
-            org.luckypray.dexkit.query.matchers.MethodMatcher matcher =
-                    org.luckypray.dexkit.query.matchers.MethodMatcher.create()
-                            .declaredClass(owner).returnType(resultType).paramTypes(params)
-                            .usingEqStrings(literals);
-            org.luckypray.dexkit.result.MethodDataList methods = bridge.findMethod(
-                    org.luckypray.dexkit.query.FindMethod.create().matcher(matcher));
-            QueryResult result = new QueryResult(methods.size(), "");
-            if (methods.size() <= 8) {
-                for (org.luckypray.dexkit.result.MethodData method : methods) {
-                    result.hits.add(plainHit(method));
+        try {
+            return withBridge(apkPath, bridge -> {
+                org.luckypray.dexkit.query.matchers.MethodMatcher matcher =
+                        org.luckypray.dexkit.query.matchers.MethodMatcher.create()
+                                .declaredClass(owner).returnType(resultType).paramTypes(params)
+                                .usingEqStrings(literals);
+                org.luckypray.dexkit.result.MethodDataList methods = bridge.findMethod(
+                        org.luckypray.dexkit.query.FindMethod.create().matcher(matcher));
+                QueryResult result = new QueryResult(methods.size(), "");
+                if (methods.size() <= 8) {
+                    for (org.luckypray.dexkit.result.MethodData method : methods) {
+                        result.hits.add(plainHit(method));
+                    }
                 }
-            }
-            return result;
+                return result;
+            });
         } catch (Throwable error) {
             return new QueryResult(0, error.getClass().getSimpleName());
         }
     }
 
-    /** Used-field details for one already qualified method. Never extracts raw invokes. */
     static QueryResult recallDetails(String apkPath, String owner, String name) {
-        try (org.luckypray.dexkit.DexKitBridge bridge =
-                     org.luckypray.dexkit.DexKitBridge.create(apkPath)) {
-            org.luckypray.dexkit.result.MethodDataList methods = bridge.findMethod(
-                    org.luckypray.dexkit.query.FindMethod.create().matcher(
-                            org.luckypray.dexkit.query.matchers.MethodMatcher.create()
-                                    .declaredClass(owner).name(name)));
-            QueryResult result = new QueryResult(methods.size(), "");
-            if (methods.size() > 8) {
+        try {
+            return withBridge(apkPath, bridge -> {
+                org.luckypray.dexkit.result.MethodDataList methods = bridge.findMethod(
+                        org.luckypray.dexkit.query.FindMethod.create().matcher(
+                                org.luckypray.dexkit.query.matchers.MethodMatcher.create()
+                                        .declaredClass(owner).name(name)));
+                QueryResult result = new QueryResult(methods.size(), "");
+                if (methods.size() > 8) {
+                    return result;
+                }
+                for (org.luckypray.dexkit.result.MethodData method : methods) {
+                    result.hits.add(toRawHitWithDetails(method, false));
+                }
                 return result;
-            }
-            for (org.luckypray.dexkit.result.MethodData method : methods) {
-                result.hits.add(toRawHitWithDetails(method, false));
-            }
-            return result;
+            });
         } catch (Throwable error) {
             return new QueryResult(0, error.getClass().getSimpleName());
         }

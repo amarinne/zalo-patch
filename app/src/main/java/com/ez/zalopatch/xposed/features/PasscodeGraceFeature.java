@@ -3,6 +3,7 @@ package com.ez.zalopatch.xposed.features;
 import android.content.Context;
 
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -33,7 +34,7 @@ public final class PasscodeGraceFeature extends Feature {
         }
         final int chosen = HookConfig.getLevel(Tweaks.KEY_PASSCODE_GRACE_MS);
         Context context = HookConfig.resolveModuleContextForHooks();
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(context);
+        SymbolProfile schema = SymbolSchema.activeForHooks(context);
         String readerClass = schema.string("symbols.passcode.prefs_int_reader_class", "");
         String readerMethod = schema.string("symbols.passcode.prefs_int_reader_method", "");
         String target = "source=" + schema.source + " " + readerClass + "#" + readerMethod

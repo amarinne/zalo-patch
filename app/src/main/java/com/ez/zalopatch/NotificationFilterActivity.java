@@ -23,14 +23,6 @@ public final class NotificationFilterActivity {
             buildScreen();
         }
 
-        private StatusActivity host() {
-            return (StatusActivity) requireActivity();
-        }
-
-        private Context targetContext() {
-            return host().settingsContext();
-        }
-
         private void buildScreen() {
             Context context = requireContext();
             Context target = targetContext();
@@ -58,7 +50,7 @@ public final class NotificationFilterActivity {
             historyPage.setKey("notifications.history_page");
             historyPage.value(getString(R.string.zp_loading));
             historyPage.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).openPage(
+                settingsHost().openPage(
                         NotificationHistoryActivity.HistoryFragment.forBucket(null),
                         getString(R.string.zp_notification_history_title));
                 return true;
@@ -88,7 +80,7 @@ public final class NotificationFilterActivity {
             suppressed.setIcon(R.drawable.ic_zp_bell_minus);
             suppressed.value(getString(R.string.zp_loading));
             suppressed.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).openPage(
+                settingsHost().openPage(
                         NotificationHistoryActivity.HistoryFragment.forBucket(
                                 NotificationHistoryStore.Bucket.SUPPRESSED.name()),
                         getString(R.string.zp_notification_history_title));
@@ -247,7 +239,7 @@ public final class NotificationFilterActivity {
             preference.setIcon(iconForType(type));
             preference.value(getString(R.string.zp_loading));
             preference.setOnPreferenceClickListener(clicked -> {
-                ((StatusActivity) requireActivity()).openPage(
+                settingsHost().openPage(
                         NotificationRuleListActivity.RuleFragment.forType(type),
                         type.title(requireContext()));
                 return true;

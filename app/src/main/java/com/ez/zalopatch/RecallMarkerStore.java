@@ -1,9 +1,6 @@
 package com.ez.zalopatch;
 
 import android.content.SharedPreferences;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,26 +43,10 @@ public final class RecallMarkerStore {
         return true;
     }
 
-    /** Length framing keeps ambiguous concatenations and other accounts/messages separate. */
     public static String key(RecallIdentity identity) {
         if (identity == null || !identity.complete()) return "";
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (String value : new String[]{identity.account, identity.owner, identity.sender,
-                    identity.client, identity.global}) {
-                byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            StringBuilder result = new StringBuilder(64);
-            for (byte value : digest.digest()) {
-                result.append(Character.forDigit((value >>> 4) & 15, 16));
-                result.append(Character.forDigit(value & 15, 16));
-            }
-            return result.toString();
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return HashUtils.sha256Framed(
+                identity.account, identity.owner, identity.sender, identity.client, identity.global);
     }
 
     public static String timeLabel(String nativeTime, String label) {

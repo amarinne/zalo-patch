@@ -110,7 +110,7 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
 
     public void testMetadataEnvelopeUsesSharedIntakeContractWithoutPrivatePayloadFields()
             throws Exception {
-        DiagnosticReportFactory.Draft draft = DiagnosticReportFactory.createMetadataOnly(
+        DiagnosticReportDraft draft = DiagnosticReportFactory.createMetadataOnly(
                 getContext(), "compatibility", "Metadata envelope test");
         JSONObject root = new JSONObject(draft.json);
 

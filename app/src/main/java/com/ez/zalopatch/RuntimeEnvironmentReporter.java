@@ -1,9 +1,6 @@
 package com.ez.zalopatch;
 
-import android.app.BroadcastOptions;
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
@@ -55,8 +52,8 @@ public final class RuntimeEnvironmentReporter {
         if (providerContext == null) providerContext = context;
         try {
             Bundle response = providerContext.getContentResolver().call(
-                    android.net.Uri.parse("content://com.ez.zalopatch.config"),
-                    "record_runtime_environment", null, extras);
+                    ModuleIpcContract.providerUri(),
+                    ModuleIpcContract.METHOD_RECORD_RUNTIME_ENVIRONMENT, null, extras);
             if (response != null && response.getBoolean("recorded", false)) return;
         } catch (Throwable ignored) {
         }
@@ -144,16 +141,9 @@ public final class RuntimeEnvironmentReporter {
     }
 
     private static void sendFallback(Context context, Bundle extras) {
-        if (Build.VERSION.SDK_INT < 34) return;
         try {
-            Intent intent = new Intent(SelfCheckReceiver.ACTION_RECORD_RUNTIME_ENVIRONMENT);
-            intent.setComponent(new ComponentName("com.ez.zalopatch",
-                    "com.ez.zalopatch.SelfCheckReceiver"));
-            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-            intent.putExtras(extras);
-            BroadcastOptions options = BroadcastOptions.makeBasic();
-            options.setShareIdentityEnabled(true);
-            context.sendBroadcast(intent, null, options.toBundle());
+            ModuleIpcContract.sendModuleBroadcast(context,
+                    ModuleIpcContract.ACTION_RECORD_RUNTIME_ENVIRONMENT, extras);
         } catch (Throwable throwable) {
             Log.i("ZaloPatch", "Runtime environment fallback failed: "
                     + throwable.getClass().getSimpleName());

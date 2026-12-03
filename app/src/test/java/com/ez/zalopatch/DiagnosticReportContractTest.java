@@ -10,6 +10,24 @@ import static org.junit.Assert.assertTrue;
 
 public final class DiagnosticReportContractTest {
     @Test
+    public void descriptionValidationBlocksShortGibberishAndSecrets() {
+        assertEquals(DiagnosticReportContract.DescriptionIssue.TOO_SHORT,
+                DiagnosticReportContract.validateDescription(""));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.TOO_SHORT,
+                DiagnosticReportContract.validateDescription("Ff"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.TOO_SHORT,
+                DiagnosticReportContract.validateDescription("Mmms"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.TOO_SHORT,
+                DiagnosticReportContract.validateDescription("aaaaaaaaaa"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.CONTAINS_SECRET,
+                DiagnosticReportContract.validateDescription("token sk-abcdefghijklmnopqrstuvwxyz123456"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.VALID,
+                DiagnosticReportContract.validateDescription("无法使用"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.VALID,
+                DiagnosticReportContract.validateDescription("New Zalo 26.11.02 update broke inbox hooks."));
+    }
+
+    @Test
     public void reportIdUsesCrockfordEncodingOf128Bits() {
         byte[] bytes = new byte[16];
         bytes[15] = 1;

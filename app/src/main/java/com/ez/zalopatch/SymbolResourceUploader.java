@@ -5,8 +5,6 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -30,13 +28,13 @@ final class SymbolResourceUploader {
 
     static void markPending(Context context) {
         if (context == null) return;
-        TweakStore.preferences(context).edit()
-                .putBoolean(ZaloArtifactState.KEY_REMAP_UPLOAD_PENDING, true).commit();
+        ModulePreferences.open(context).edit()
+                .putBoolean(ZaloArtifactKeys.KEY_REMAP_UPLOAD_PENDING, true).commit();
     }
 
     static boolean isPending(Context context) {
-        return context != null && TweakStore.preferences(context)
-                .getBoolean(ZaloArtifactState.KEY_REMAP_UPLOAD_PENDING, false);
+        return context != null && ModulePreferences.open(context)
+                .getBoolean(ZaloArtifactKeys.KEY_REMAP_UPLOAD_PENDING, false);
     }
 
     /** Called from the module job, never from the Zalo process. */
@@ -55,8 +53,8 @@ final class SymbolResourceUploader {
                     + "\n" + identity.signerSha256 + "\n" + canonical(resources);
             JSONObject request = new JSONObject()
                     .put("protocolVersion", SymbolCatalogContract.PROTOCOL_VERSION)
-                    .put("packageName", SymbolSchema.TARGET_PACKAGE)
-                    .put("resourceId", ZaloArtifactIdentity.sha256(resourceDigestInput))
+                    .put("packageName", ModuleIpcContract.TARGET_PACKAGE)
+                    .put("resourceId", HashUtils.sha256(resourceDigestInput))
                     .put("versionCode", identity.versionCode)
                     .put("versionName", identity.versionName)
                     .put("baseApkSha256", identity.baseApkSha256)
@@ -86,14 +84,15 @@ final class SymbolResourceUploader {
                 if (status != HttpURLConnection.HTTP_CREATED && status != HttpURLConnection.HTTP_OK) {
                     return false;
                 }
-                JSONObject response = new JSONObject(readBounded(connection.getInputStream()));
+                JSONObject response = new JSONObject(ByteStreams.readBoundedUtf8(
+                        connection.getInputStream(), MAX_RESPONSE_BYTES, "response too large"));
                 String resourceId = request.getString("resourceId");
                 if (!response.optBoolean("accepted", false)
                         || !resourceId.equals(response.optString("resourceId", ""))) {
                     return false;
                 }
-                TweakStore.preferences(context).edit()
-                        .putBoolean(ZaloArtifactState.KEY_REMAP_UPLOAD_PENDING, false).commit();
+                ModulePreferences.open(context).edit()
+                        .putBoolean(ZaloArtifactKeys.KEY_REMAP_UPLOAD_PENDING, false).commit();
                 return true;
             } finally {
                 if (connection != null) connection.disconnect();
@@ -112,7 +111,9 @@ final class SymbolResourceUploader {
                 .put("versionCode", versionCode)
                 .put("observedVersionCode", evidence.versionCode)
                 .put("completed", evidenceMatches
-                        && DiagnosticsState.runtimeDiscoveryLastVersionCode(context) == versionCode)
+                        && ModulePreferences.open(context).getLong(
+                                ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L)
+                                == versionCode)
                 .put("candidates", array(evidenceMatches ? evidence.candidates : null))
                 .put("surfaces", array(evidenceMatches ? evidence.surfaces : null));
         DexKitCache.Entry cached = DexKitStore.load(context);
@@ -182,19 +183,5 @@ final class SymbolResourceUploader {
         }
         return new URL(resolve.getProtocol(), resolve.getHost(), resolve.getPort(),
                 "/v1/remap-resources");
-    }
-
-    private static String readBounded(InputStream stream) throws Exception {
-        try (InputStream input = stream; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[4096];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                if (output.size() + count > MAX_RESPONSE_BYTES) {
-                    throw new IllegalArgumentException("response too large");
-                }
-                output.write(buffer, 0, count);
-            }
-            return output.toString(StandardCharsets.UTF_8.name());
-        }
     }
 }

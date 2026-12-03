@@ -89,6 +89,19 @@ final class ZpDiagnosticDescriptionPreference extends Preference
                     editing[0] = false;
                 }
                 value = bounded;
+                if (bounded.trim().isEmpty()) {
+                    input.setError(null);
+                } else {
+                    DiagnosticReportContract.DescriptionIssue issue =
+                            DiagnosticReportContract.validateDescription(bounded);
+                    if (issue == DiagnosticReportContract.DescriptionIssue.CONTAINS_SECRET) {
+                        input.setError("Remove API keys or tokens from the description.");
+                    } else if (issue == DiagnosticReportContract.DescriptionIssue.TOO_SHORT) {
+                        input.setError("Describe the issue in at least 10 characters.");
+                    } else {
+                        input.setError(null);
+                    }
+                }
                 if (listener != null) listener.onValueChanged(bounded);
             }
         };

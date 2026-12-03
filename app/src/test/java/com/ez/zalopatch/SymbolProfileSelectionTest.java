@@ -34,11 +34,11 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void signedExactRemoteSupersedesTheNamedBundledRevision() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
-        SymbolSchema.Active remote = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION,
+        SymbolProfile bundled = bundledActive();
+        SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION,
                 "Remote catalog 33");
 
-        SymbolSchema.Active selected = SymbolProfileSelection.select(bundled, remote);
+        SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
 
         assertTrue(selected.valid);
         assertEquals(BUNDLED_REVISION + 1, selected.schemaRevision);
@@ -47,8 +47,8 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void remoteWithoutTheSupersessionMetadataKeepsTheBundledProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
-        SymbolSchema.Active remote = remoteActive(BUNDLED_REVISION + 1, null, "Remote catalog 33");
+        SymbolProfile bundled = bundledActive();
+        SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, null, "Remote catalog 33");
 
         assertEquals(bundled.schemaRevision,
                 SymbolProfileSelection.select(bundled, remote).schemaRevision);
@@ -58,8 +58,8 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void remoteNamingAnotherRevisionKeepsTheBundledProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
-        SymbolSchema.Active remote = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION - 1,
+        SymbolProfile bundled = bundledActive();
+        SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION - 1,
                 "Remote catalog 33");
 
         assertEquals(BUNDLED_REVISION,
@@ -68,7 +68,7 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void equalOrOlderRemoteSchemaRevisionKeepsTheBundledProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
+        SymbolProfile bundled = bundledActive();
 
         assertEquals(BUNDLED_REVISION, SymbolProfileSelection.select(bundled,
                 remoteActive(BUNDLED_REVISION, BUNDLED_REVISION, "Remote catalog 33"))
@@ -80,10 +80,10 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void malformedSupersessionMetadataKeepsTheBundledProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
+        SymbolProfile bundled = bundledActive();
 
         for (Object value : new Object[]{"32", 32.5d, Boolean.TRUE, JSONObject.NULL}) {
-            SymbolSchema.Active remote = remoteActive(BUNDLED_REVISION + 1, null,
+            SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, null,
                     "Remote catalog 33");
             remote.root.put(SymbolProfileSelection.SUPERSEDES_KEY, value);
 
@@ -96,18 +96,18 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void invalidRemoteNeverReplacesAValidBundledProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
+        SymbolProfile bundled = bundledActive();
 
         JSONObject ranged = remoteProfile(BUNDLED_REVISION + 1, BUNDLED_REVISION);
         ranged.getJSONObject("zalo_version").put("max_code", VERSION + 1L);
-        SymbolSchema.Active rangedRemote = SymbolSchema.select(ranged.toString(),
+        SymbolProfile rangedRemote = SymbolSchema.select(ranged.toString(),
                 "Remote catalog 33", VERSION);
         assertFalse(rangedRemote.valid);
 
         JSONObject wrongVersion = remoteProfile(BUNDLED_REVISION + 1, BUNDLED_REVISION);
         wrongVersion.getJSONObject("zalo_version")
                 .put("min_code", VERSION + 1L).put("max_code", VERSION + 1L);
-        SymbolSchema.Active wrongVersionRemote = SymbolSchema.select(wrongVersion.toString(),
+        SymbolProfile wrongVersionRemote = SymbolSchema.select(wrongVersion.toString(),
                 "Remote catalog 33", VERSION);
         assertFalse(wrongVersionRemote.valid);
 
@@ -121,14 +121,14 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void validExactRemoteIsAcceptedWhenNoBundledProfileExists() throws Exception {
-        SymbolSchema.Active bundled = SymbolSchema.select(bundleWithoutVersion(),
+        SymbolProfile bundled = SymbolSchema.select(bundleWithoutVersion(),
                 "Bundled", VERSION);
         assertFalse(bundled.valid);
 
-        SymbolSchema.Active remote = remoteActive(BUNDLED_REVISION + 1, null,
+        SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, null,
                 "Remote catalog 33");
 
-        SymbolSchema.Active selected = SymbolProfileSelection.select(bundled, remote);
+        SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
 
         assertTrue(selected.valid);
         assertEquals("Remote catalog 33", selected.source);
@@ -136,13 +136,13 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void bothInvalidProfilesKeepTheSafeDiagnosticResult() throws Exception {
-        SymbolSchema.Active bundled = SymbolSchema.select(bundleWithoutVersion(),
+        SymbolProfile bundled = SymbolSchema.select(bundleWithoutVersion(),
                 "Bundled", VERSION);
-        SymbolSchema.Active remote = SymbolSchema.select(
+        SymbolProfile remote = SymbolSchema.select(
                 remoteProfile(BUNDLED_REVISION + 1, BUNDLED_REVISION).toString(),
                 "Remote catalog 33", VERSION + 1L);
 
-        SymbolSchema.Active selected = SymbolProfileSelection.select(bundled, remote);
+        SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
 
         assertFalse(selected.valid);
         assertEquals(bundled, selected);
@@ -152,11 +152,11 @@ public final class SymbolProfileSelectionTest {
     @Test
     public void newerModuleBundleDoesNotAcceptARemoteTargetingAnOlderBundle() throws Exception {
         // The client ships a newer bundled revision than the one the signed remote was cut for.
-        SymbolSchema.Active bundled = SymbolSchema.select(
+        SymbolProfile bundled = SymbolSchema.select(
                 bundledProfileObject().put("schema_revision", BUNDLED_REVISION + 2).toString(),
                 "Bundled", VERSION);
         assertTrue(bundled.valid);
-        SymbolSchema.Active remote = remoteActive(BUNDLED_REVISION + 3, BUNDLED_REVISION,
+        SymbolProfile remote = remoteActive(BUNDLED_REVISION + 3, BUNDLED_REVISION,
                 "Remote catalog 33");
 
         assertFalse(SymbolProfileSelection.supersedes(bundled, remote));
@@ -180,13 +180,13 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void theSchemaRuleDoesNotReadTheCatalogSequence() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
+        SymbolProfile bundled = bundledActive();
 
         // Same signed profile, different catalog sequence in the source label. The selection
         // follows the named schema revision, never the sequence carried in the label.
-        SymbolSchema.Active olderSequence = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION,
+        SymbolProfile olderSequence = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION,
                 "Remote catalog 7");
-        SymbolSchema.Active newerSequence = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION,
+        SymbolProfile newerSequence = remoteActive(BUNDLED_REVISION + 1, BUNDLED_REVISION,
                 "Remote catalog 41");
 
         assertEquals(BUNDLED_REVISION + 1,
@@ -202,7 +202,7 @@ public final class SymbolProfileSelectionTest {
      */
     @Test
     public void moduleHookAndReconcilePathsSelectTheSameProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
+        SymbolProfile bundled = bundledActive();
         Fixture fixture = signedFixture(remoteProfile(BUNDLED_REVISION + 1, BUNDLED_REVISION));
 
         SymbolCatalogContract.Entry entry = SymbolCatalogContract.verify(
@@ -212,21 +212,21 @@ public final class SymbolProfileSelectionTest {
                 .getInt(SymbolProfileSelection.SUPERSEDES_KEY));
 
         // Reconciliation path.
-        SymbolSchema.Active reconcileRemote = SymbolSchema.selectRemoteEntry(entry, VERSION);
+        SymbolProfile reconcileRemote = SymbolSchema.selectRemoteEntry(entry, VERSION);
         assertNotNull(reconcileRemote);
         // Module selection path.
-        SymbolSchema.Active moduleRemote = SymbolSchema.select(entry.profileJson,
+        SymbolProfile moduleRemote = SymbolSchema.select(entry.profileJson,
                 "Remote catalog " + entry.sequence, VERSION);
         // Hook mirror path.
         String encoded = SymbolCatalogMirror.encode(entry.sequence, entry.profileJson);
-        SymbolSchema.Active hookRemote = SymbolCatalogMirror.select(encoded, "ready",
-                ZaloArtifactIdentity.sha256(entry.profileJson), VERSION);
+        SymbolProfile hookRemote = SymbolCatalogMirror.select(encoded, "ready",
+                HashUtils.sha256(entry.profileJson), VERSION);
         assertNotNull(hookRemote);
 
-        for (SymbolSchema.Active remote : new SymbolSchema.Active[]{
+        for (SymbolProfile remote : new SymbolProfile[]{
                 reconcileRemote, moduleRemote, hookRemote}) {
             assertTrue(remote.valid);
-            SymbolSchema.Active selected = SymbolProfileSelection.select(bundled, remote);
+            SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
             assertTrue(selected.valid);
             assertEquals(BUNDLED_REVISION + 1, selected.schemaRevision);
         }
@@ -234,7 +234,7 @@ public final class SymbolProfileSelectionTest {
 
     @Test
     public void aSignedRemoteWithoutTheMetadataKeepsTheBundledProfile() throws Exception {
-        SymbolSchema.Active bundled = bundledActive();
+        SymbolProfile bundled = bundledActive();
         Fixture fixture = signedFixture(remoteProfile(BUNDLED_REVISION + 1, null));
 
         SymbolCatalogContract.Entry entry = SymbolCatalogContract.verify(
@@ -244,17 +244,17 @@ public final class SymbolProfileSelectionTest {
                 SymbolSchema.selectRemoteEntry(entry, VERSION)).schemaRevision);
     }
 
-    private static SymbolSchema.Active bundledActive() throws Exception {
-        SymbolSchema.Active bundled = SymbolSchema.select(BundledSymbolSchemaJson.json(),
+    private static SymbolProfile bundledActive() throws Exception {
+        SymbolProfile bundled = SymbolSchema.select(BundledSymbolSchemaJson.json(),
                 "Bundled", VERSION);
         assertTrue(bundled.valid);
         assertEquals(BUNDLED_REVISION, bundled.schemaRevision);
         return bundled;
     }
 
-    private static SymbolSchema.Active remoteActive(int schemaRevision, Integer supersedes,
+    private static SymbolProfile remoteActive(int schemaRevision, Integer supersedes,
                                                     String source) throws Exception {
-        SymbolSchema.Active remote = SymbolSchema.select(
+        SymbolProfile remote = SymbolSchema.select(
                 remoteProfile(schemaRevision, supersedes).toString(), source, VERSION);
         assertTrue(remote.valid);
         return remote;

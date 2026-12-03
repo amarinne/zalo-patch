@@ -28,16 +28,11 @@
     <string name="zp_open_zalo_app_info_failed">Không thể mở thông tin ứng dụng Zalo</string>
     <string name="zp_section_status">Trạng thái</string>
     <string name="zp_section_tweaks">Tùy chỉnh</string>
-    <string name="zp_section_interface">Giao diện Zalo</string>
-    <string name="zp_section_ads_notifications">Quảng cáo và thông báo</string>
-    <string name="zp_section_privacy">Quyền riêng tư</string>
     <string name="zp_section_module">Zalo Patch</string>
     <plurals name="zp_pending_changes">
-        <item quantity="one">Đã lưu %1$d thay đổi · khởi động lại để áp dụng</item>
         <item quantity="other">Đã lưu %1$d thay đổi · khởi động lại để áp dụng</item>
     </plurals>
     <plurals name="zp_dashboard_pending_chip">
-        <item quantity="one">%1$d thay đổi đã lưu</item>
         <item quantity="other">%1$d thay đổi đã lưu</item>
     </plurals>
     <string name="zp_dashboard_no_pending_chip">Không có thay đổi chờ</string>
@@ -72,7 +67,6 @@
     <string name="zp_calls_title">Cuộc gọi</string>
     <string name="zp_backup_push_title">Sao lưu tin nhắn</string>
     <string name="zp_security_title">Khóa ứng dụng</string>
-    <string name="zp_security_summary">Thời gian miễn nhập mã</string>
     <string name="zp_language_title">Ngôn ngữ</string>
     <string name="zp_language_english">English</string>
     <string name="zp_language_vietnamese">Tiếng Việt</string>
@@ -111,7 +105,9 @@
     <string name="zp_reaction_setting_blocked">Tắt %1$s để bật tùy chọn này.</string>
     <string name="zp_tweak_custom_reaction_summary">Thêm nút + vào thanh Bày tỏ cảm xúc để mở bảng chọn emoji, cho phép gửi emoji Unicode làm cảm xúc. Chỉ emoji thuần, gửi khi bạn chạm chọn. Không dùng được khi bật Ẩn thanh Bày tỏ cảm xúc.</string>
     <string name="zp_tweak_open_links_externally">Mở liên kết bằng trình duyệt hệ thống</string>
-    <string name="zp_tweak_open_links_externally_summary">Liên kết trong trò chuyện và Nhật ký mở bằng trình duyệt hoặc ứng dụng mặc định, bỏ qua trình duyệt và máy chủ chuyển hướng của Zalo. Liên kết của Zalo, gồm các thao tác thanh toán và thẻ ngân hàng, vẫn mở trong Zalo.</string>
+    <string name="zp_tweak_open_links_externally_summary">Liên kết trong trò chuyện và Nhật ký mở bằng trình duyệt hoặc ứng dụng mặc định, bỏ qua trình duyệt và máy chủ chuyển hướng của Zalo. Nhấn giữ liên kết thêm mục Mở bằng ứng dụng khác và giữ Mở link bằng Zalo trong ứng dụng. Liên kết của Zalo, gồm các thao tác thanh toán và thẻ ngân hàng, vẫn mở trong Zalo.</string>
+    <string name="zp_tweak_ask_link_handler">Hỏi mỗi lần</string>
+    <string name="zp_tweak_ask_link_handler_summary">Hiện hộp chọn ứng dụng của Android khi chạm liên kết thay vì mở trình duyệt mặc định.</string>
     <string name="zp_tweak_block_seen_status">Chặn trạng thái Đã xem</string>
     <string name="zp_tweak_block_seen_status_summary">Chặn gửi xác nhận đã xem nhưng vẫn gửi xác nhận đã nhận. Việc hiển thị xác nhận đã xem từ người khác vẫn phụ thuộc vào cài đặt của Zalo.</string>
     <string name="zp_tweak_block_typing_status">Chặn trạng thái Đang nhập</string>
@@ -188,7 +184,6 @@
     <string name="zp_history_messages">Tin nhắn</string>
     <string name="zp_history_suppressed">Đã chặn</string>
     <string name="zp_history_allowed">Đã cho phép</string>
-    <string name="zp_history_filter">Bộ lọc</string>
     <string name="zp_history_filter_value">Bộ lọc: %1$s</string>
     <string name="zp_history_empty_all">Chưa có thông báo đã lưu. Bật ghi lịch sử rồi chờ thông báo Zalo.</string>
     <string name="zp_history_empty_filtered">Không có thông báo đã lưu nào khớp bộ lọc này.</string>
@@ -222,7 +217,6 @@
     <string name="zp_rule_account_notice">Tên tài khoản chỉ được so khớp với tiêu đề thông báo, không phân biệt chữ hoa, chữ thường, có dấu hay không dấu. Thao tác này không chặn tài khoản trong Zalo.</string>
     <string name="zp_rule_keyword_notice">Từ khóa được so khớp với nội dung thông báo, không phân biệt chữ hoa, chữ thường, có dấu hay không dấu.</string>
     <plurals name="zp_rule_items_count">
-        <item quantity="one">%1$d mục</item>
         <item quantity="other">%1$d mục</item>
     </plurals>
     <string name="zp_rule_add_item">Thêm mục</string>
@@ -260,10 +254,8 @@
     <string name="zp_call_recording_notification_failed_text">Mở Zalo Patch để xem trạng thái.</string>
     <string name="zp_cancel">Hủy</string>
     <string name="zp_delete">Xóa</string>
-    <string name="zp_export">Xuất</string>
     <string name="zp_config_prepare_required">Đã lưu cài đặt. Khởi động lại Zalo để áp dụng.</string>
     <string name="zp_config_manual_restart">Đã lưu cài đặt. Buộc dừng Zalo trong Thông tin ứng dụng, rồi mở lại để áp dụng.</string>
-    <string name="zp_config_provider_restart">Đã chuẩn bị cài đặt qua phương thức dự phòng. Buộc dừng Zalo rồi mở lại. Phương thức này có thể không hoạt động trên framework của bạn.</string>
     <string name="zp_settings_save_failed">Không thể lưu thay đổi này. Hãy thử lại. Chỉ khởi động lại Zalo sau khi lưu thành công.</string>
     <string name="zp_tweak_prefer_original_photo">Ưu tiên ảnh gốc</string>
     <string name="zp_tweak_prefer_original_photo_summary">Dùng chất lượng Gốc của Zalo cho ảnh đã chọn và ảnh được chia sẻ vào từ ứng dụng khác. Camera và video giữ chất lượng bình thường.</string>

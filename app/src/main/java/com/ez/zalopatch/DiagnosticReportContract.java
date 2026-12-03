@@ -15,7 +15,16 @@ import java.util.regex.Pattern;
 
 /** Shared intake bounds plus the Zalo Patch product contract. */
 final class DiagnosticReportContract {
+    enum DescriptionIssue {
+        VALID,
+        TOO_SHORT,
+        CONTAINS_SECRET,
+        TOO_LONG
+    }
+
     static final int DESCRIPTION_BYTES = 4_000;
+    static final int MIN_DESCRIPTION_CHARS = 10;
+    static final int MIN_CJK_DESCRIPTION_CHARS = 4;
     static final int CLIENT_BODY_BYTES = 384 * 1024;
     static final int LOGCAT_BYTES = 160 * 1024;
     static final int CRASH_BYTES = 64 * 1024;
@@ -24,6 +33,16 @@ final class DiagnosticReportContract {
     static final long COMMAND_TIMEOUT_MS = 5_000L;
     static final String PRODUCT = "zalo_patch";
     static final int PRODUCT_REPORT_VERSION = 1;
+
+    private static final Pattern[] DESCRIPTION_SECRET_PATTERNS = new Pattern[] {
+            Pattern.compile("\\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}\\b"),
+            Pattern.compile("\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
+            Pattern.compile("\\bgithub_pat_[A-Za-z0-9_]{20,}\\b"),
+            Pattern.compile("\\bAIza[0-9A-Za-z_-]{30,}\\b"),
+            Pattern.compile("\\bxox[baprs]-[A-Za-z0-9-]{16,}\\b"),
+            Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._-]{20,}\\b"),
+            Pattern.compile("(?i)\\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|authorization)\\s*[:=]\\s*['\"]?[A-Za-z0-9._-]{16,}['\"]?"),
+    };
 
     private static final String ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -84,9 +103,40 @@ final class DiagnosticReportContract {
         return CATEGORIES.contains(value);
     }
 
+    static DescriptionIssue validateDescription(String value) {
+        if (value == null) return DescriptionIssue.TOO_SHORT;
+        if (utf8Bytes(value) > DESCRIPTION_BYTES) return DescriptionIssue.TOO_LONG;
+        for (Pattern pattern : DESCRIPTION_SECRET_PATTERNS) {
+            if (pattern.matcher(value).find()) return DescriptionIssue.CONTAINS_SECRET;
+        }
+        StringBuilder compact = new StringBuilder();
+        int cjkCount = 0;
+        for (int index = 0; index < value.length(); index++) {
+            char ch = value.charAt(index);
+            if (!Character.isWhitespace(ch)) {
+                compact.append(ch);
+                if ((ch >= 0x3040 && ch <= 0x30FF)
+                        || (ch >= 0x3400 && ch <= 0x4DBF)
+                        || (ch >= 0x4E00 && ch <= 0x9FFF)
+                        || (ch >= 0xAC00 && ch <= 0xD7AF)) {
+                    cjkCount++;
+                }
+            }
+        }
+        if (compact.length() == 0) return DescriptionIssue.TOO_SHORT;
+        if (cjkCount >= MIN_CJK_DESCRIPTION_CHARS) return DescriptionIssue.VALID;
+        if (compact.length() < MIN_DESCRIPTION_CHARS) return DescriptionIssue.TOO_SHORT;
+        Set<Character> distinct = new HashSet<>();
+        String lower = compact.toString().toLowerCase(Locale.ROOT);
+        for (int index = 0; index < lower.length(); index++) {
+            distinct.add(lower.charAt(index));
+            if (distinct.size() >= 3) return DescriptionIssue.VALID;
+        }
+        return DescriptionIssue.TOO_SHORT;
+    }
+
     static boolean validDescription(String value) {
-        return value != null && !value.trim().isEmpty()
-                && utf8Bytes(value) <= DESCRIPTION_BYTES;
+        return validateDescription(value) == DescriptionIssue.VALID;
     }
 
     static int utf8Bytes(String value) {

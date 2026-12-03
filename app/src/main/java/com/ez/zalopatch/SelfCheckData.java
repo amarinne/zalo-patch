@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 final class SelfCheckData {
-    static final Uri URI = Uri.parse("content://com.ez.zalopatch.config/self_check");
-    static final String HOST_PACKAGE = "host_package";
+    static final Uri URI = ModuleIpcContract.selfCheckUri();
+    static final String HOST_PACKAGE = ModuleIpcContract.PARAM_HOST_PACKAGE;
 
     private SelfCheckData() {
     }

@@ -25,7 +25,7 @@ public final class ZaloArtifactJobService extends JobService {
     public boolean onStartJob(JobParameters params) {
         Context application = getApplicationContext();
         String requested = params.getExtras() == null
-                ? null : params.getExtras().getString(ZaloArtifactState.JOB_HOST_PACKAGE);
+                ? null : params.getExtras().getString(ZaloArtifactKeys.JOB_HOST_PACKAGE);
         // Missing, malformed or revoked selected target is invalid; never default to original.
         if (ZaloArtifactState.jobTarget(application, requested) == null) {
             return false;
@@ -50,7 +50,7 @@ public final class ZaloArtifactJobService extends JobService {
             if (!current(jobId, generation)) return;
             Context application = getApplicationContext();
             String requested = params.getExtras() == null
-                    ? null : params.getExtras().getString(ZaloArtifactState.JOB_HOST_PACKAGE);
+                    ? null : params.getExtras().getString(ZaloArtifactKeys.JOB_HOST_PACKAGE);
             // Registration may have been revoked after scheduling. Revalidate the stored target
             // and keep the scoped context; never fall back to the base original context.
             Context scoped = ZaloArtifactState.jobContext(application, requested);

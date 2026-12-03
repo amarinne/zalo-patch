@@ -76,7 +76,7 @@ public final class DiagnosticReportActivity {
         private String reviewedReportId;
         private boolean busy;
         private DiagnosticCaptureManager.Session session;
-        private DiagnosticReportFactory.Draft draft;
+        private DiagnosticReportDraft draft;
         private ZpRowPreference reportAction;
         private ZpRowPreference secondaryReportAction;
         private ZpRowPreference draftUploadRow;
@@ -147,14 +147,6 @@ public final class DiagnosticReportActivity {
                                 : R.string.zp_diagnostic_json_save_failed,
                         Toast.LENGTH_SHORT).show());
             }, "diagnostic-json-export").start();
-        }
-
-        private StatusActivity host() {
-            return (StatusActivity) requireActivity();
-        }
-
-        private Context targetContext() {
-            return host().settingsContext();
         }
 
         private void loadLocalState() {
@@ -242,8 +234,8 @@ public final class DiagnosticReportActivity {
                                     ? R.string.zp_diagnostic_restart_zalo_summary
                                     : R.string.zp_open_zalo_app_info_summary));
                     restart.setOnPreferenceClickListener(preference -> {
-                        if (session.debugLoggingManaged) host().restartZalo();
-                        else host().openZaloAppInfo();
+                        if (session.debugLoggingManaged) settingsHost().restartZalo();
+                        else settingsHost().openZaloAppInfo();
                         return true;
                     });
                     actions.add(restart);
@@ -404,7 +396,7 @@ public final class DiagnosticReportActivity {
         private void prepareMetadataReport() {
             Context context = targetContext().getApplicationContext();
             runBusy(() -> {
-                DiagnosticReportFactory.Draft prepared = null;
+                DiagnosticReportDraft prepared = null;
                 try {
                     prepared = DiagnosticReportFactory.createMetadataOnly(
                             context, category, description);
@@ -412,7 +404,7 @@ public final class DiagnosticReportActivity {
                 } catch (Exception ignored) {
                     prepared = null;
                 }
-                DiagnosticReportFactory.Draft finalPrepared = prepared;
+                DiagnosticReportDraft finalPrepared = prepared;
                 post(() -> {
                     draft = finalPrepared;
                     reviewedReportId = null;
@@ -449,7 +441,7 @@ public final class DiagnosticReportActivity {
         private void finishCapture() {
             Context context = targetContext().getApplicationContext();
             runBusy(() -> {
-                DiagnosticReportFactory.Draft prepared = null;
+                DiagnosticReportDraft prepared = null;
                 DiagnosticCaptureManager.FinishedCapture finished =
                         DiagnosticCaptureManager.finish(context);
                 if (finished != null) {
@@ -460,7 +452,7 @@ public final class DiagnosticReportActivity {
                         prepared = null;
                     }
                 }
-                DiagnosticReportFactory.Draft finalPrepared = prepared;
+                DiagnosticReportDraft finalPrepared = prepared;
                 post(() -> {
                     session = DiagnosticCaptureManager.current(context);
                     draft = finalPrepared;
@@ -490,12 +482,12 @@ public final class DiagnosticReportActivity {
         }
 
         private void upload() {
-            DiagnosticReportFactory.Draft expected = draft;
+            DiagnosticReportDraft expected = draft;
             if (expected == null || !DiagnosticReportActivity.canUpload(
                     expected.reportId, reviewedReportId)) return;
             Context context = targetContext().getApplicationContext();
             runBusy(() -> {
-                DiagnosticReportFactory.Draft current = DiagnosticDraftStore.load(context);
+                DiagnosticReportDraft current = DiagnosticDraftStore.load(context);
                 DiagnosticUploader.Result result = current == null
                         || !expected.reportId.equals(current.reportId)
                         ? DiagnosticUploader.Result.failure(DiagnosticUploader.Kind.INVALID_REPORT)
@@ -551,7 +543,7 @@ public final class DiagnosticReportActivity {
                     .show();
         }
 
-        private String setupChecklist(DiagnosticReportFactory.Draft report) {
+        private String setupChecklist(DiagnosticReportDraft report) {
             try {
                 JSONObject checks = new JSONObject(report.json)
                         .getJSONObject("productMetadata")
@@ -604,7 +596,7 @@ public final class DiagnosticReportActivity {
             } catch (PackageManager.NameNotFoundException ignored) {
                 zaloPresent = false;
             }
-            SymbolSchema.Active schema = SymbolSchema.active(target);
+            SymbolProfile schema = SymbolSchema.active(target);
             java.util.List<SelfCheckData.Row> rows = SelfCheckData.load(target);
             SelfCheckData.Counts counts = SelfCheckData.counts(rows);
             return DiagnosticReportActivity.requiresGuidedCapture(category, zaloPresent,

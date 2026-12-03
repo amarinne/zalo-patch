@@ -1,8 +1,6 @@
 package com.ez.zalopatch;
 
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.graphics.Color;
 import android.view.MenuItem;
 import android.view.View;
@@ -39,7 +37,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     private boolean listenersBound;
     private final SharedPreferences.OnSharedPreferenceChangeListener changeListener =
             (preferences, key) -> {
-                if (preferences == observedChanges || SettingsStore.GENERATION.equals(key)
+                if (preferences == observedChanges || ModulePreferences.KEY_SETTINGS_GENERATION.equals(key)
                         || ConfigSnapshot.KEY.equals(key)) refreshApplyBar(true);
             };
 
@@ -77,7 +75,12 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         restartBlocker.setFocusable(true);
         restartBlocker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         restartBlocker.setContentDescription(getString(R.string.zp_restart_in_progress));
-        restartBlocker.setOnTouchListener((view, event) -> true);
+        restartBlocker.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                view.performClick();
+            }
+            return true;
+        });
         restartBlocker.setVisibility(View.GONE);
         settingsStack.addView(restartBlocker, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -173,7 +176,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         }
     }
 
-    protected final void restartZalo() {
+    public final void restartZalo() {
         restartOrOpenZaloAppInfo();
     }
 
@@ -301,14 +304,14 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     protected void onRootAccessChanged(RootAccess.State state) {
     }
 
-    protected final void recheckRootAccess() {
+    public final void recheckRootAccess() {
         RootAccess.recheck(this, state -> {
             refreshApplyBar(false);
             onRootAccessChanged(state);
         });
     }
 
-    protected final void openZaloAppInfo() {
+    public final void openZaloAppInfo() {
         openAppInfo(selectedPackageName());
     }
 

@@ -66,14 +66,14 @@ public final class InstanceConfigScopeTest {
         assertTrue(module.files.containsKey(Tweaks.PREFS_NAME));
         assertTrue(module.files.containsKey("settings_ui"));
         assertTrue(module.files.containsKey("settings_ui.host."
-                + ZaloArtifactIdentity.sha256(CLONE_B)));
+                + HashUtils.sha256(CLONE_B)));
         assertTrue(module.files.containsKey(Tweaks.PREFS_NAME + ".host."
-                + ZaloArtifactIdentity.sha256(CLONE_A)));
+                + HashUtils.sha256(CLONE_A)));
         assertTrue(module.files.containsKey(Tweaks.PREFS_NAME + ".host."
-                + ZaloArtifactIdentity.sha256(CLONE_B)));
+                + HashUtils.sha256(CLONE_B)));
         assertNotEquals(module.files.get(Tweaks.PREFS_NAME).values,
                 module.files.get(Tweaks.PREFS_NAME + ".host."
-                        + ZaloArtifactIdentity.sha256(CLONE_A)).values);
+                        + HashUtils.sha256(CLONE_A)).values);
     }
 
     @Test public void cloneNeverInheritsOriginalSnapshotRulesOrAcknowledgement() throws Exception {
@@ -189,9 +189,9 @@ public final class InstanceConfigScopeTest {
         assertEquals("", HostPackages.scopeSuffix(module));
         assertEquals(HostPackages.ZALO, HostPackages.transportHost(module));
         assertEquals(CLONE_A, HostPackages.transportHost(cloneA));
-        assertEquals(ZaloArtifactIdentity.sha256(CLONE_A), HostPackages.scopeSuffix(cloneA));
+        assertEquals(HashUtils.sha256(CLONE_A), HostPackages.scopeSuffix(cloneA));
         assertTrue(((Context) cloneA).getDatabasePath("notification_history.db").getPath()
-                .contains("hosts/" + ZaloArtifactIdentity.sha256(CLONE_A) + "/databases"));
+                .contains("hosts/" + HashUtils.sha256(CLONE_A) + "/databases"));
     }
 
     @Test public void originalWireNamesDoNotMoveAndClonesStayDeterministic() {
@@ -204,12 +204,12 @@ public final class InstanceConfigScopeTest {
         assertNotEquals(canonical, cloneA);
         assertNotEquals(cloneA, cloneB);
         assertTrue(cloneA.startsWith("debug.zp."
-                + ZaloArtifactIdentity.sha256(CLONE_A).substring(0, 9) + "."));
+                + HashUtils.sha256(CLONE_A).substring(0, 9) + "."));
         assertTrue(cloneA.length() + ".127".length() <= 31);
 
         assertEquals(ConfigSnapshot.GROUP, ConfigSnapshot.remoteGroup(null));
         assertEquals(ConfigSnapshot.GROUP, ConfigSnapshot.remoteGroup(HostPackages.ZALO));
-        assertEquals(ConfigSnapshot.GROUP + "." + ZaloArtifactIdentity.sha256(CLONE_A),
+        assertEquals(ConfigSnapshot.GROUP + "." + HashUtils.sha256(CLONE_A),
                 ConfigSnapshot.remoteGroup(CLONE_A));
         assertNotEquals(ConfigSnapshot.remoteGroup(CLONE_A),
                 ConfigSnapshot.remoteGroup(CLONE_B));

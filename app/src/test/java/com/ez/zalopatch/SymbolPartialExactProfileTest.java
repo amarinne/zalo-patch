@@ -17,7 +17,7 @@ public final class SymbolPartialExactProfileTest {
 
     @Test
     public void validExactProfileDoesNotEstablishMissingRouteCoverage() throws Exception {
-        SymbolSchema.Active partial = SymbolSchema.select(profile().toString(),
+        SymbolProfile partial = SymbolSchema.select(profile().toString(),
                 "Remote catalog 14", OCTOBER);
         assertTrue(partial.valid);
         assertEquals(OCTOBER, partial.minCode);
@@ -32,7 +32,7 @@ public final class SymbolPartialExactProfileTest {
 
     @Test
     public void partialProfileCannotAuthorizeAnotherArtifactVersion() throws Exception {
-        SymbolSchema.Active wrongVersion = SymbolSchema.select(profile().toString(),
+        SymbolProfile wrongVersion = SymbolSchema.select(profile().toString(),
                 "Remote catalog 14", OCTOBER + 1L);
         assertFalse(wrongVersion.valid);
     }

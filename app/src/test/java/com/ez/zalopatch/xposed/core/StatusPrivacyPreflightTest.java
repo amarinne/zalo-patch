@@ -1,0 +1,129 @@
+package com.ez.zalopatch.xposed.core;
+
+import com.ez.zalopatch.DexKitCache;
+import com.ez.zalopatch.DexKitChatFingerprint;
+import com.ez.zalopatch.DexKitOverlay;
+import com.ez.zalopatch.DexKitZinstantFingerprint;
+import com.ez.zalopatch.SymbolProfile;
+import com.ez.zalopatch.SymbolSchema;
+
+import org.json.JSONObject;
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/** JVM tests for decoupled chat seen/typing discovery and split-owner preflight. */
+public final class StatusPrivacyPreflightTest {
+    @SuppressWarnings("unused")
+    static final class FakeRepository {
+        void E(List<?> messages, boolean seen, boolean b, boolean c) { }
+    }
+
+    @SuppressWarnings("unused")
+    static final class FakeTypingParams {
+        FakeTypingParams(String uid, int type, boolean e2ee, boolean vip) { }
+    }
+
+    @SuppressWarnings("unused")
+    static final class FakeSplitTyping {
+        FakeRepository repo;
+        void a(FakeTypingParams params, boolean stop) { }
+    }
+
+    @SuppressWarnings("unused")
+    static final class FakeWrongSeparateTyping {
+        FakeRepository repo;
+        void a(String uid, int type, boolean e2ee, boolean vip) { }
+    }
+
+    private static SymbolProfile profileForChat(JSONObject chat) throws Exception {
+        JSONObject symbols = new JSONObject().put("chat", chat);
+        return SymbolSchema.dexkitOverlayForHooks(DexKitOverlay.buildProfile(99,
+                "a".repeat(64), "b".repeat(64), symbols, "static-verified"), 99);
+    }
+
+    @Test
+    public void seenRouteResolvesAndPreflightsWhenTypingIsMissingOrInvalid() throws Exception {
+        ClassLoader loader = getClass().getClassLoader();
+        JSONObject seenOnly = new JSONObject()
+                .put("message_repository_class", FakeRepository.class.getName())
+                .put("send_ack_method", "E");
+        SymbolPreflight.Result checked = SymbolPreflight.inspect(profileForChat(seenOnly), loader);
+        assertTrue(checked.statusPrivacySeenErrors.toString(), checked.statusPrivacySeen);
+        assertFalse(checked.statusPrivacyTyping);
+
+        JSONObject wrongSeparateTyping = new JSONObject(seenOnly.toString())
+                .put("send_typing_class", FakeWrongSeparateTyping.class.getName())
+                .put("send_typing_method", "a");
+        SymbolPreflight.Result rejectedTyping =
+                SymbolPreflight.inspect(profileForChat(wrongSeparateTyping), loader);
+        assertTrue(rejectedTyping.statusPrivacySeenErrors.toString(), rejectedTyping.statusPrivacySeen);
+        assertFalse(rejectedTyping.statusPrivacyTyping);
+
+        JSONObject validSplit = new JSONObject(seenOnly.toString())
+                .put("send_typing_class", FakeSplitTyping.class.getName())
+                .put("send_typing_method", "a");
+        SymbolPreflight.Result both = SymbolPreflight.inspect(profileForChat(validSplit), loader);
+        assertTrue(both.statusPrivacySeenErrors.toString(), both.statusPrivacySeen);
+        assertTrue(both.statusPrivacyTypingErrors.toString(), both.statusPrivacyTyping);
+    }
+
+    @Test
+    public void splitAckPublishesSeenAnchorsEvenWhenLegacyErrorsAndTypingFails() {
+        ClassLoader loader = getClass().getClassLoader();
+        Map<String, DexKitBridgeRunner.QueryResult> methods = new LinkedHashMap<>();
+        methods.put(DexKitChatFingerprint.QUERY_SEND_SHAPES,
+                new DexKitBridgeRunner.QueryResult(0, "legacy query failed"));
+        DexKitBridgeRunner.QueryResult ackQuery = new DexKitBridgeRunner.QueryResult(1, "");
+        ackQuery.hits.add(new DexKitBridgeRunner.RawHit(FakeRepository.class.getName(), "E", "void",
+                4, Arrays.asList("java.util.List", "boolean", "boolean", "boolean"), false));
+        methods.put(DexKitChatFingerprint.QUERY_ACK_METHODS, ackQuery);
+        methods.put(DexKitChatFingerprint.QUERY_TYPING_USE_CASE,
+                new DexKitBridgeRunner.QueryResult(0, "typing query failed"));
+
+        Map<String, String> diagnostics = new LinkedHashMap<>();
+        DexKitScanTransport.HostIdentity host =
+                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, loader);
+        Map<String, String> found = DexKitMessagingResolvers.resolveChat(
+                host, methods, diagnostics);
+        assertEquals(FakeRepository.class.getName(),
+                found.get(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS));
+        assertEquals("E", found.get(DexKitChatFingerprint.ANCHOR_ACK_METHOD));
+        assertFalse(found.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_CLASS));
+        assertFalse(found.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_METHOD));
+        assertEquals("typing query failed", diagnostics.get("symbols.chat.typing"));
+        assertEquals("query_error",
+                com.ez.zalopatch.DexKitFamilyRetry.status("chat", found, diagnostics));
+    }
+
+    @Test
+    public void overlayPreflightDropsInvalidTypingWithoutDroppingHealthySeenRoute() {
+        ClassLoader loader = getClass().getClassLoader();
+        Map<String, String> discovered = new LinkedHashMap<>();
+        discovered.put(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS, FakeRepository.class.getName());
+        discovered.put(DexKitChatFingerprint.ANCHOR_ACK_METHOD, "E");
+        discovered.put(DexKitChatFingerprint.ANCHOR_TYPING_CLASS, FakeWrongSeparateTyping.class.getName());
+        discovered.put(DexKitChatFingerprint.ANCHOR_TYPING_METHOD, "a");
+
+        DexKitScanTransport.HostIdentity host =
+                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, loader);
+        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), 1L, 1,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 1,
+                "", "", false, "no_match", 0, 0, 0, 1, 0, discovered, Collections.emptyMap());
+        Map<String, String> kept = DexKitOverlayPreflight.preflightFilter(
+                null, host, loader, entry, null, null);
+        assertEquals(FakeRepository.class.getName(),
+                kept.get(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS));
+        assertEquals("E", kept.get(DexKitChatFingerprint.ANCHOR_ACK_METHOD));
+        assertFalse(kept.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_CLASS));
+        assertFalse(kept.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_METHOD));
+    }
+}

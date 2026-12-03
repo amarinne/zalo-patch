@@ -3,6 +3,7 @@ package com.ez.zalopatch.xposed.core;
 import com.ez.zalopatch.DexKitOverlay;
 import com.ez.zalopatch.DexKitRecallFingerprint;
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.zing.zalo.data.entity.chat.message.MessageId;
 import com.zing.zalo.db.zadb.wrapper.ZdbApiCode;
@@ -80,7 +81,7 @@ public final class RecallPreflightTest {
         return map;
     }
 
-    private SymbolSchema.Active profile(Map<String, String> route) {
+    private SymbolProfile profile(Map<String, String> route) {
         JSONObject composed = DexKitOverlay.compose(null, null, route, "", "");
         return SymbolSchema.dexkitOverlayForHooks(DexKitOverlay.buildProfile(99,
                 "a".repeat(64), "b".repeat(64), composed, "static-verified"), 99);
@@ -97,7 +98,8 @@ public final class RecallPreflightTest {
         SymbolPreflight.Result checked = SymbolPreflight.inspect(profile(route()),
                 getClass().getClassLoader());
         assertTrue(checked.recallErrors.toString(), checked.recall);
-        assertFalse(checked.statusPrivacy);
+        assertFalse(checked.statusPrivacySeen);
+        assertFalse(checked.statusPrivacyTyping);
         assertTrue(DexKitFamilyResolver.familyStates(profile(route()),
                 getClass().getClassLoader(), route(), null).recall);
         Map<String, String> incomplete = route();
@@ -140,7 +142,7 @@ public final class RecallPreflightTest {
         for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
             checked.videoAds.put(route, Boolean.TRUE);
         }
-        SymbolSchema.Active exact = profile(route());
+        SymbolProfile exact = profile(route());
         assertTrue(DexKitFamilyResolver.completeExactCoverage(exact, checked));
         checked.recall = false;
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
@@ -153,7 +155,7 @@ public final class RecallPreflightTest {
         JSONObject symbols = DexKitOverlay.compose(exact, null, route(), "", "");
         assertEquals("staticWrite", symbols.getJSONObject("recall").getString("writer_method"));
         assertEquals("text", symbols.getJSONObject("recall").getString("text_field"));
-        SymbolSchema.Active active = SymbolSchema.dexkitOverlayForHooks(DexKitOverlay.buildProfile(
+        SymbolProfile active = SymbolSchema.dexkitOverlayForHooks(DexKitOverlay.buildProfile(
                 99, "a".repeat(64), "b".repeat(64), symbols, "static-verified"), 99);
         assertFalse(SymbolPreflight.checkRecall(active, getClass().getClassLoader(),
                 new ArrayList<>()));

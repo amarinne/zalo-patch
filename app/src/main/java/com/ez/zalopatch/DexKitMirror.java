@@ -147,28 +147,14 @@ public final class DexKitMirror {
         String stored = budget == null ? "" : budget.scope;
         int failures = budget == null ? 0 : budget.failures;
         long lastAttempt = budget == null ? 0L : budget.lastAttemptMs;
-        DexKitStore.ScanState state = DexKitPilotPolicy.evaluateBudget(
+        DexKitPilotPolicy.ScanState state = DexKitPilotPolicy.evaluateBudget(
                 stored, failures, lastAttempt, 0L, scope, now);
         return new Claim(state.allowed, state.failures, state.reason);
     }
 
-    /**
-     * Module-process sync: refreshes cache and budget state without publishing pending settings.
-     *
-     * <p>The budget is seeded for the currently installed host scope (not the stored
-     * scope, which is empty before the first scan), so the hook process can authorize
-     * one scan from the mirror alone. Stored failure counters survive only when their
-     * scope still matches; a host, query, or module change is a fresh budget.
-     */
-    static void sync(Context context) {
-        // Clone caches travel through their UID-scoped provider, never the primary app's mirror.
-        if (HostPackages.renamed(context)) return;
-        FrameworkConfig.refreshState(context);
-    }
-
     static java.util.Map<String, String> snapshot(Context context) {
         DexKitCache.Entry entry = DexKitStore.load(context);
-        SharedPreferences preferences = TweakStore.preferences(context);
+        SharedPreferences preferences = ModulePreferences.open(context);
         Budget budget = seedBudget(
                 preferences.getString(DexKitStore.KEY_SCAN_SCOPE, ""),
                 preferences.getInt(DexKitStore.KEY_SCAN_FAILURES, 0),
@@ -192,7 +178,7 @@ public final class DexKitMirror {
                     entry == null ? "" : DexKitCache.serialize(entry))) {
                 Log.i("ZaloPatch", "DexKit mirror cache write failed");
             }
-            SharedPreferences preferences = TweakStore.preferences(context);
+            SharedPreferences preferences = ModulePreferences.open(context);
             Budget budget = seedBudget(
                     preferences.getString(DexKitStore.KEY_SCAN_SCOPE, ""),
                     preferences.getInt(DexKitStore.KEY_SCAN_FAILURES, 0),
@@ -208,7 +194,7 @@ public final class DexKitMirror {
     /** True when the property mirror holds no usable cache entry. */
     static boolean cacheMirrorEmpty(Context context) {
         try {
-            ConfigSnapshot snapshot = ConfigSnapshot.decode(TweakStore.preferences(context)
+            ConfigSnapshot snapshot = ConfigSnapshot.decode(ModulePreferences.open(context)
                     .getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
             String json = snapshot == null
                     ? SettingsPropertyMirror.readBlob(HostPackages.transportHost(context), MIRROR_CACHE_KEY)

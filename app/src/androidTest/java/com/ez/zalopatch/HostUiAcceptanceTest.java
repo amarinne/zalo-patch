@@ -44,7 +44,7 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
             Tweaks.KEY_HIDE_ZSTYLE, Tweaks.KEY_HIDE_ZBUSINESS, Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS,
             Tweaks.KEY_RECORD_NOTIFICATION_HISTORY, Tweaks.KEY_AUTO_RECORD_CALLS,
             Tweaks.KEY_HIDE_ZCLOUD_BANNER, Tweaks.KEY_HIDE_MEDIA_BOX,
-            NotificationRuleStore.PREF_KEY, SettingsStore.GENERATION, SettingsStore.PENDING
+            NotificationRuleStore.PREF_KEY, ModulePreferences.KEY_SETTINGS_GENERATION, ModulePreferences.KEY_SETTINGS_PENDING
     };
     private Context context;
     private UiAutomation ui;

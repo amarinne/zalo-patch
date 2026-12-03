@@ -172,19 +172,17 @@ final class CallRecordingNotifier {
     }
 
     private static Notification.Builder builder(Context context, String channel) {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(context, channel)
-                : new Notification.Builder(context);
+        return new Notification.Builder(context, channel);
     }
 
     private static PendingIntent contentIntent(Context context) {
-        Intent intent = StatusActivity.routeIntent(context, StatusActivity.ROUTE_RECORDINGS);
+        Intent intent = SettingsRoutes.routeIntent(context, SettingsRoutes.ROUTE_RECORDINGS);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getActivity(context, 0, intent, flags);
     }
 
     private static void ensureChannels(Context context, NotificationManager manager) {
-        if (manager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        if (manager == null) {
             return;
         }
         NotificationChannel status = new NotificationChannel(STATUS_CHANNEL,

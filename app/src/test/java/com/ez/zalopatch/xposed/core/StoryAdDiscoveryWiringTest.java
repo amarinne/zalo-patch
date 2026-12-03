@@ -48,8 +48,8 @@ public final class StoryAdDiscoveryWiringTest {
         Method select = com.ez.zalopatch.SymbolSchema.class.getDeclaredMethod(
                 "select", String.class, String.class, long.class);
         select.setAccessible(true);
-        com.ez.zalopatch.SymbolSchema.Active exact =
-                (com.ez.zalopatch.SymbolSchema.Active) select.invoke(null, profile, "fixture", 1L);
+        com.ez.zalopatch.SymbolProfile exact =
+                (com.ez.zalopatch.SymbolProfile) select.invoke(null, profile, "fixture", 1L);
         assertTrue(exact.valid);
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
         checked.storyAds = true;

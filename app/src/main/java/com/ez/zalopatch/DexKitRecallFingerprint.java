@@ -189,8 +189,19 @@ public final class DexKitRecallFingerprint {
         }
         output.putAll(selectedOutput);
         for (Map.Entry<String, String> item : output.entrySet()) {
-            if (!DexKitAnchors.validDescriptor(DexKitAnchors.find(item.getKey()),
-                    item.getValue())) {
+            String key = item.getKey();
+            String value = item.getValue();
+            boolean valid;
+            if (key.startsWith(PREFIX) && CLASSES.contains(key.substring(PREFIX.length()))) {
+                valid = DexKitDescriptorValidator.isValidClass(value);
+            } else if (key.startsWith(PREFIX)
+                    && (METHODS.contains(key.substring(PREFIX.length()))
+                    || FIELDS.contains(key.substring(PREFIX.length())))) {
+                valid = DexKitDescriptorValidator.isValidMember(value);
+            } else {
+                valid = false;
+            }
+            if (!valid) {
                 return new Resolution("invalid_descriptor", new LinkedHashMap<>());
             }
         }

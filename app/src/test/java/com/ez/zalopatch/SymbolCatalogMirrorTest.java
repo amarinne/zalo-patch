@@ -16,8 +16,8 @@ public final class SymbolCatalogMirrorTest {
         String profile = profile(VERSION);
         String encoded = SymbolCatalogMirror.encode(28, profile);
 
-        SymbolSchema.Active active = SymbolCatalogMirror.select(encoded, "ready",
-                ZaloArtifactIdentity.sha256(profile), VERSION);
+        SymbolProfile active = SymbolCatalogMirror.select(encoded, "ready",
+                HashUtils.sha256(profile), VERSION);
 
         assertNotNull(active);
         assertTrue(active.valid);
@@ -29,7 +29,7 @@ public final class SymbolCatalogMirrorTest {
     public void rejectsUnreadyOrMismatchedMirrorState() throws Exception {
         String profile = profile(VERSION);
         String encoded = SymbolCatalogMirror.encode(28, profile);
-        String hash = ZaloArtifactIdentity.sha256(profile);
+        String hash = HashUtils.sha256(profile);
 
         assertNull(SymbolCatalogMirror.select(encoded, "pending", hash, VERSION));
         assertNull(SymbolCatalogMirror.select(encoded, "ready", "0".repeat(64), VERSION));

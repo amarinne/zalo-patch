@@ -10,22 +10,22 @@ import android.util.Log;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SelfCheckReceiver extends BroadcastReceiver {
-    public static final String ACTION_UPDATE = "com.ez.zalopatch.SELF_CHECK_UPDATE";
+    public static final String ACTION_UPDATE = ModuleIpcContract.ACTION_SELF_CHECK_UPDATE;
     public static final String ACTION_RECORD_NOTIFICATION_HISTORY =
-            "com.ez.zalopatch.RECORD_NOTIFICATION_HISTORY";
+            ModuleIpcContract.ACTION_RECORD_NOTIFICATION_HISTORY;
     public static final String ACTION_COMPLETE_RUNTIME_DISCOVERY =
-            "com.ez.zalopatch.COMPLETE_RUNTIME_DISCOVERY";
+            ModuleIpcContract.ACTION_COMPLETE_RUNTIME_DISCOVERY;
     public static final String ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE =
-            "com.ez.zalopatch.RECORD_RUNTIME_DISCOVERY_EVIDENCE";
+            ModuleIpcContract.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE;
     public static final String ACTION_RECORD_RUNTIME_ENVIRONMENT =
-            "com.ez.zalopatch.RECORD_RUNTIME_ENVIRONMENT";
+            ModuleIpcContract.ACTION_RECORD_RUNTIME_ENVIRONMENT;
     public static final String ACTION_RECORD_DEXKIT_CACHE =
-            "com.ez.zalopatch.RECORD_DEXKIT_CACHE";
+            ModuleIpcContract.ACTION_RECORD_DEXKIT_CACHE;
     public static final String ACTION_RECORD_DEXKIT_FAILURE =
-            "com.ez.zalopatch.RECORD_DEXKIT_FAILURE";
+            ModuleIpcContract.ACTION_RECORD_DEXKIT_FAILURE;
     public static final String ACTION_CLEAR_DEXKIT_CACHE =
-            "com.ez.zalopatch.CLEAR_DEXKIT_CACHE";
-    public static final String EXTRA_VALUES = "values";
+            ModuleIpcContract.ACTION_CLEAR_DEXKIT_CACHE;
+    public static final String EXTRA_VALUES = ModuleIpcContract.EXTRA_VALUES;
     private static final AtomicBoolean REJECTION_LOGGED = new AtomicBoolean(false);
 
     @Override
@@ -47,7 +47,7 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
         if (ACTION_RECORD_RUNTIME_ENVIRONMENT.equals(intent.getAction())) {
             long reportedVersion = intent.getLongExtra("zalo_version_code", -1L);
             if (reportedVersion <= 0L
-                    || reportedVersion != SymbolSchema.installedZaloVersionCode(context)) return;
+                    || reportedVersion != HostPackages.installedTargetVersionCode(context)) return;
             RuntimeEnvironment.record(context, intent.getStringExtra("framework"),
                     intent.getStringExtra("resource_hooks_status") == null
                             ? (intent.getBooleanExtra("resource_hooks_observed", false)
@@ -60,6 +60,7 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
         if (ACTION_COMPLETE_RUNTIME_DISCOVERY.equals(intent.getAction())) {
             DiagnosticsState.completeRuntimeDiscovery(
                     context, intent.getLongExtra("version_code", -1L));
+            ZaloArtifactState.requestRemapUpload(context);
             return;
         }
         if (ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE.equals(intent.getAction())) {
@@ -71,7 +72,7 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
             String json = intent.getStringExtra("json");
             if (json != null && !json.isEmpty()) {
                 if (DexKitStore.save(context, json)) {
-                    DexKitMirror.sync(context);
+                    FrameworkConfig.syncDexKitMirror(context);
                     if (!HostPackages.renamed(context)) ZaloArtifactState.requestRemapUpload(context);
                 }
             }
@@ -81,13 +82,13 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
             String scope = intent.getStringExtra("scope");
             if (scope != null && !scope.isEmpty()) {
                 DexKitStore.recordFailure(context, System.currentTimeMillis(), scope);
-                DexKitMirror.sync(context);
+                FrameworkConfig.syncDexKitMirror(context);
             }
             return;
         }
         if (ACTION_CLEAR_DEXKIT_CACHE.equals(intent.getAction())) {
             DexKitStore.clear(context);
-            DexKitMirror.sync(context);
+            FrameworkConfig.syncDexKitMirror(context);
             return;
         }
         if (ACTION_RECORD_NOTIFICATION_HISTORY.equals(intent.getAction())) {

@@ -1,0 +1,16 @@
+{
+  "headless": [
+    "com.ez.zalopatch.SettingsBackupTest",
+    "com.ez.zalopatch.FrameworkConfigTest",
+    "com.ez.zalopatch.NotificationHistoryStoreTest",
+    "com.ez.zalopatch.CallRecordingTranscoderTest",
+    "com.ez.zalopatch.SymbolSchemaProfileTest",
+    "com.ez.zalopatch.DiagnosticReportingTest",
+    "com.ez.zalopatch.TweakHookInfoCoverageTest"
+  ],
+  "ui": [
+    "com.ez.zalopatch.SettingsUiSmokeTest",
+    "com.ez.zalopatch.InstanceUiTest",
+    "com.ez.zalopatch.xposed.features.ReactionEmojiUiTest"
+  ]
+}
