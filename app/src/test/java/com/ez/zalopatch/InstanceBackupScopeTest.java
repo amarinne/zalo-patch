@@ -81,9 +81,9 @@ public final class InstanceBackupScopeTest {
         Map<String, ?> moduleValues = TweakStore.preferences(module).getAll();
         assertFalse(String.valueOf(moduleValues.get(A)).equals("true"));
         assertTrue(module.files.containsKey(Tweaks.PREFS_NAME + ".host."
-                + ZaloArtifactIdentity.sha256(CLONE_A)));
+                + HashUtils.sha256(CLONE_A)));
         assertTrue(module.files.containsKey(Tweaks.PREFS_NAME + ".host."
-                + ZaloArtifactIdentity.sha256(CLONE_B)));
+                + HashUtils.sha256(CLONE_B)));
     }
 
     @Test public void exportReadsOnlyTheCapturedTargetAndKeepsRulesInThePortableFormat()

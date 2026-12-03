@@ -17,7 +17,7 @@ final class DiagnosticDraftStore {
     private DiagnosticDraftStore() {
     }
 
-    static boolean save(Context context, DiagnosticReportFactory.Draft draft) {
+    static boolean save(Context context, DiagnosticReportDraft draft) {
         if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json)) return false;
         File file = new File(context.getCacheDir(), FILE_NAME);
         try (FileOutputStream output = new FileOutputStream(file, false)) {
@@ -33,7 +33,7 @@ final class DiagnosticDraftStore {
                 .commit();
     }
 
-    static DiagnosticReportFactory.Draft load(Context context) {
+    static DiagnosticReportDraft load(Context context) {
         SharedPreferences prefs = preferences(context);
         long createdAt = prefs.getLong("created_at", -1L);
         long now = System.currentTimeMillis();
@@ -50,7 +50,7 @@ final class DiagnosticDraftStore {
                 return null;
             }
             String json = read(file);
-            DiagnosticReportFactory.Draft draft = DiagnosticReportFactory.fromJson(json);
+            DiagnosticReportDraft draft = DiagnosticReportDraft.fromJson(json);
             if (draft == null
                     || !draft.reportId.equals(prefs.getString("report_id", ""))) {
                 clear(context);

@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import com.ez.zalopatch.HookConfig;
-import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
@@ -500,9 +499,5 @@ public final class TelemetryFeature extends Feature {
 
     private static Object newAdInfo(Class<?> infoClass) throws Throwable {
         return XpReflect.newInstance(infoClass, FAKE_AD_ID, Boolean.TRUE);
-    }
-
-    private static String schemaString(String path, String fallback) {
-        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(), path, fallback);
     }
 }

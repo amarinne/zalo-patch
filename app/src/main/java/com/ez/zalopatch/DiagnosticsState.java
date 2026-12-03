@@ -4,28 +4,30 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 public final class DiagnosticsState {
-    public static final String KEY_RUNTIME_DISCOVERY_REQUESTED = "diagnostics.runtime_discovery_requested";
-    public static final String KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE = "diagnostics.runtime_discovery_last_version_code";
+    public static final String KEY_RUNTIME_DISCOVERY_REQUESTED =
+            ModulePreferences.KEY_RUNTIME_DISCOVERY_REQUESTED;
+    public static final String KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE =
+            ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE;
 
     private DiagnosticsState() {
     }
 
     public static boolean isRuntimeDiscoveryRequested(Context context) {
-        return TweakStore.preferences(context).getBoolean(KEY_RUNTIME_DISCOVERY_REQUESTED, false);
+        return ModulePreferences.open(context).getBoolean(KEY_RUNTIME_DISCOVERY_REQUESTED, false);
     }
 
     public static long runtimeDiscoveryLastVersionCode(Context context) {
-        return TweakStore.preferences(context).getLong(KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L);
+        return ModulePreferences.open(context).getLong(KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L);
     }
 
     public static boolean requestRuntimeDiscovery(Context context) {
-        long installedVersion = SymbolSchema.installedZaloVersionCode(context);
+        long installedVersion = HostPackages.installedTargetVersionCode(context);
         if (installedVersion > 0L
                 && installedVersion == runtimeDiscoveryLastVersionCode(context)) {
             return true;
         }
         RemapEvidenceStore.clear(context);
-        boolean committed = TweakStore.preferences(context)
+        boolean committed = ModulePreferences.open(context)
                 .edit()
                 .putBoolean(KEY_RUNTIME_DISCOVERY_REQUESTED, true)
                 .commit();
@@ -34,7 +36,7 @@ public final class DiagnosticsState {
     }
 
     public static void clearRuntimeDiscoveryRequest(Context context) {
-        TweakStore.preferences(context)
+        ModulePreferences.open(context)
                 .edit()
                 .putBoolean(KEY_RUNTIME_DISCOVERY_REQUESTED, false)
                 .commit();
@@ -43,13 +45,10 @@ public final class DiagnosticsState {
     }
 
     public static void completeRuntimeDiscovery(Context context, long versionCode) {
-        SharedPreferences.Editor editor = TweakStore.preferences(context).edit();
+        SharedPreferences.Editor editor = ModulePreferences.open(context).edit();
         editor.putBoolean(KEY_RUNTIME_DISCOVERY_REQUESTED, false);
         editor.putLong(KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, versionCode);
         editor.apply();
-        // An unknown catalog request can now be completed automatically with the bounded
-        // runtime trace and any validated DexKit cache produced by the Zalo process.
-        ZaloArtifactState.requestRemapUpload(context);
         TweakStore.initialize(context);
         FrameworkConfig.refreshState(context);
     }

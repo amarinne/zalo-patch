@@ -7,6 +7,8 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.MeItemClassifier;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.ZinstantRenderedText;
@@ -100,22 +102,74 @@ public final class MeCleanupFeature extends Feature {
 
         boolean debugStarted = HookConfig.isDebugEnabled();
         if (!debugStarted) SelfCheckRegistry.markDisabled(FEATURE_E2E, "debug-only host acceptance");
+        boolean e2eProbeOk = false;
         if (debugStarted) {
             // Register before the all-toggles-off return so native OFF geometry is observable.
-            runGuarded("Me E2E probe", FEATURE_E2E, E2E_ACTION, this::hookE2eProbe);
+            try {
+                hookE2eProbe();
+                SelfCheckRegistry.markInstalled(FEATURE_E2E, E2E_ACTION, 1);
+                log("Me E2E probe installed");
+                e2eProbeOk = true;
+            } catch (Throwable throwable) {
+                SelfCheckRegistry.markStale(FEATURE_E2E, E2E_ACTION,
+                        throwable.getClass().getSimpleName() + " " + throwable.getMessage());
+                log("Me E2E probe skipped: " + throwable.getClass().getSimpleName() + " "
+                        + throwable.getMessage());
+            }
         }
         if (hideZStyle || debugStarted) {
             String owner = hideZStyle ? FEATURE_ZSTYLE : FEATURE_E2E;
             String nativeLayoutMethod = schemaString("symbols.me.full_zinstant_predicate_method", "");
+            Throwable zstyleError = null;
+            String zstyleErrorTarget = "";
+            String installedTarget = "";
             if (hideZStyle && !nativeLayoutMethod.isEmpty()) {
-                runGuarded("Native Me layout", FEATURE_ZSTYLE, tabMeClass() + "#" + nativeLayoutMethod,
-                        () -> hookNativeMeLayout(nativeLayoutMethod));
+                String target = tabMeClass() + "#" + nativeLayoutMethod;
+                try {
+                    hookNativeMeLayout(nativeLayoutMethod);
+                    installedTarget = target;
+                    log("Native Me layout installed");
+                } catch (Throwable throwable) {
+                    zstyleError = throwable;
+                    zstyleErrorTarget = target;
+                    log("Native Me layout skipped: " + throwable.getClass().getSimpleName() + " "
+                            + throwable.getMessage());
+                }
             }
             if (!zStyleViewClass().isEmpty()) {
-                runGuarded("zStyle TabMe view", owner, zStyleViewClass(), this::hookZStyleView);
+                String target = zStyleViewClass();
+                try {
+                    hookZStyleView();
+                    installedTarget = target;
+                    log("zStyle TabMe view installed");
+                } catch (Throwable throwable) {
+                    if (zstyleError == null) {
+                        zstyleError = throwable;
+                        zstyleErrorTarget = target;
+                    }
+                    log("zStyle TabMe view skipped: " + throwable.getClass().getSimpleName() + " "
+                            + throwable.getMessage());
+                }
             } else if (!zStyleViewExclusive()) {
-                runGuarded("Me template marker", owner, "LayoutZinstantTabMe rendered marker",
-                        this::hookGenericMeTemplate);
+                String target = "LayoutZinstantTabMe rendered marker";
+                try {
+                    hookGenericMeTemplate();
+                    installedTarget = target;
+                    log("Me template marker installed");
+                } catch (Throwable throwable) {
+                    if (zstyleError == null) {
+                        zstyleError = throwable;
+                        zstyleErrorTarget = target;
+                    }
+                    log("Me template marker skipped: " + throwable.getClass().getSimpleName() + " "
+                            + throwable.getMessage());
+                }
+            }
+            if (zstyleError != null) {
+                SelfCheckRegistry.markStale(owner, zstyleErrorTarget,
+                        zstyleError.getClass().getSimpleName() + " " + zstyleError.getMessage());
+            } else if (!installedTarget.isEmpty() && (hideZStyle || e2eProbeOk)) {
+                SelfCheckRegistry.markInstalled(owner, installedTarget, 1);
             }
         }
         if (!hideQrWallet && !hideZCloud && !hideZStyle && !hideZBusiness) {
@@ -355,13 +409,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static String knownNonZstyleMarker(String rendered) {
-        if (rendered == null || containsZStyleMarker(rendered)) return "";
-        String text = rendered.toLowerCase(java.util.Locale.ROOT);
-        if (text.contains("my documents") || text.contains("cloud của tôi")) return "documents";
-        if (containsZCloudMarker(rendered, "")) return "zcloud";
-        if (containsQrWalletMarker(rendered, "")) return "qr_wallet";
-        if (containsZBusinessMarker(rendered, "")) return "zbusiness";
-        return "";
+        return MeItemClassifier.knownNonZstyleMarker(meAnchors().rules, rendered);
     }
 
     private static final class E2eNativeBind {
@@ -606,18 +654,11 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static boolean debugPropertyEnabled() {
-        String value = debugProperty("debug.zalopatch");
-        return "1".equals(value) || "true".equalsIgnoreCase(value);
+        return com.ez.zalopatch.SystemProps.getBooleanFlag("debug.zalopatch");
     }
 
     private static String debugProperty(String key) {
-        try {
-            Class<?> properties = Class.forName("android.os.SystemProperties");
-            return (String) properties.getMethod("get", String.class, String.class)
-                    .invoke(null, key, "");
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            return "";
-        }
+        return com.ez.zalopatch.SystemProps.get(key, "");
     }
 
     private void hookCurrentTabMeBuilder() throws Throwable {
@@ -683,10 +724,57 @@ public final class MeCleanupFeature extends Feature {
         if (hooked == 0) throw new NoSuchMethodError(zStyleViewClass() + "#<init>");
     }
 
+    /**
+     * Resolves the rotated two-argument Zinstant template bind method on
+     * {@code ZaloZinstantCommonLayout}. Excludes exception callbacks, setters,
+     * synthetic/bridge methods, and primitive/String parameters; zero or multiple
+     * matches fail closed.
+     */
+    static Method findTemplateBindMethod(Class<?> layoutClass) throws NoSuchMethodException {
+        if (layoutClass == null) {
+            throw new NoSuchMethodException("ZaloZinstantCommonLayout missing");
+        }
+        Method found = null;
+        for (Method candidate : layoutClass.getDeclaredMethods()) {
+            int modifiers = candidate.getModifiers();
+            if (java.lang.reflect.Modifier.isStatic(modifiers)
+                    || candidate.isSynthetic() || candidate.isBridge()
+                    || candidate.getReturnType() != Void.TYPE
+                    || candidate.getName().startsWith("set")) {
+                continue;
+            }
+            Class<?>[] params = candidate.getParameterTypes();
+            if (params.length != 2) {
+                continue;
+            }
+            if (!isTemplateBindParam(params[0]) || !isTemplateBindParam(params[1])) {
+                continue;
+            }
+            if (found != null) {
+                throw new NoSuchMethodException("ambiguous template bind method on "
+                        + layoutClass.getName() + ": " + found.getName()
+                        + ", " + candidate.getName());
+            }
+            found = candidate;
+        }
+        if (found == null) {
+            throw new NoSuchMethodException("template bind method missing on "
+                    + layoutClass.getName());
+        }
+        return found;
+    }
+
+    private static boolean isTemplateBindParam(Class<?> type) {
+        return type != null && !type.isPrimitive() && !type.isArray()
+                && type != String.class && type != Object.class
+                && !Throwable.class.isAssignableFrom(type);
+    }
+
     private void hookGenericMeTemplate() throws Throwable {
         Class<?> layout = XpReflect.findClass("com.zing.zalo.zinstant.ZaloZinstantCommonLayout", classLoader);
         String owner = hideZStyle ? FEATURE_ZSTYLE : FEATURE_E2E;
-        XpHooks.hookAllMethods(owner, layout, "F", new XpHooks.Before() {
+        Method bindMethod = findTemplateBindMethod(layout);
+        XpHooks.hookMethod(owner, bindMethod, new XpHooks.Before() {
             @Override public void before(XpHooks.HookParam param) {
                 View wrapper = meTemplateWrapper(param.thisObject);
                 if (wrapper == null) return;
@@ -699,8 +787,8 @@ public final class MeCleanupFeature extends Feature {
                             new E2eNativeBind((Method) param.method, param.args, wrapper, prior));
                 }
             }
-        }, null);
-        XpHooks.hookAllMethods(owner, layout, "setZinstantRootView", new XpHooks.After() {
+        });
+        int rootHooked = XpHooks.hookAllMethods(owner, layout, "setZinstantRootView", new XpHooks.After() {
             @Override public void after(XpHooks.HookParam param) {
                 // The full-screen canvas contains the profile as well as promotions. Observe
                 // it for OFF acceptance, but never collapse it as a dedicated zStyle card.
@@ -781,7 +869,10 @@ public final class MeCleanupFeature extends Feature {
                 }
                 if (hideZStyle || event != null) wrapper.post(callback);
             }
-        });
+        }).size();
+        if (rootHooked == 0) {
+            throw new NoSuchMethodException(layout.getName() + "#setZinstantRootView");
+        }
     }
 
     private void observeZstyleTemplate(View template, View wrapper, Object root, String route) {
@@ -956,34 +1047,28 @@ public final class MeCleanupFeature extends Feature {
         final String idValueField;
         final String titleField;
         final String summaryField;
-        final int qrId;
-        final int cloudId;
-        final java.util.List<String> zstyleMarkers;
-        final java.util.List<String> qrWalletMarkers;
-        final java.util.List<String> zcloudMarkers;
-        final java.util.List<String> zbusinessMarkers;
+        final MeItemClassifier.Rules rules;
 
         private MeAnchors() {
             idField = settingIdField();
             idValueField = settingIdValueField();
             titleField = settingTitleField();
             summaryField = settingSummaryField();
-            qrId = qrWalletItemId();
-            cloudId = zCloudItemId();
-            zstyleMarkers = markerList("features.me_cleanup.zstyle.text_markers",
-                    "zstyle", "z style", "music library", "background and music library");
-            qrWalletMarkers = markerList("features.me_cleanup.qr_wallet.text_markers",
-                    "qr wallet", "qr code", "my qr", "mã qr", "vi qr");
-            zcloudMarkers = markerList("features.me_cleanup.zcloud.text_markers",
-                    "zcloud", "z cloud", "zalo cloud", "cloud của tôi", "my cloud");
-            zbusinessMarkers = markerList("features.me_cleanup.zbusiness.text_markers",
-                    "zbusiness", "z business", "zalo business", "zalo for business",
-                    "tài khoản kinh doanh", "tai khoan kinh doanh", "doanh nghiệp", "doanh nghiep");
+            rules = new MeItemClassifier.Rules(
+                    qrWalletItemId(),
+                    zCloudItemId(),
+                    markerList("features.me_cleanup.zstyle.text_markers",
+                            MeItemClassifier.DEFAULT_ZSTYLE_MARKERS),
+                    markerList("features.me_cleanup.qr_wallet.text_markers",
+                            MeItemClassifier.DEFAULT_QR_WALLET_MARKERS),
+                    markerList("features.me_cleanup.zcloud.text_markers",
+                            MeItemClassifier.DEFAULT_ZCLOUD_MARKERS),
+                    markerList("features.me_cleanup.zbusiness.text_markers",
+                            MeItemClassifier.DEFAULT_ZBUSINESS_MARKERS));
         }
 
         private static java.util.List<String> markerList(String path, String... fallback) {
-            return java.util.Collections.unmodifiableList(new java.util.ArrayList<>(
-                    SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(), path, fallback)));
+            return SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(), path, fallback);
         }
     }
 
@@ -1266,36 +1351,12 @@ public final class MeCleanupFeature extends Feature {
         if (group.getVisibility() == View.GONE || !group.isClickable()) {
             return HIDE_NONE;
         }
-        String text = visibleText(group);
-        if (hideQrWallet && containsQrWalletMarker(text, "")) {
-            return HIDE_QR_WALLET;
-        }
-        if (hideZCloud && containsZCloudMarker(text, "")) {
-            return HIDE_ZCLOUD;
-        }
-        if (hideZStyle && containsZStyleMarker(text)) {
-            return HIDE_ZSTYLE;
-        }
-        if (hideZBusiness && containsZBusinessMarker(text, "")) {
-            return HIDE_ZBUSINESS;
-        }
-        return HIDE_NONE;
+        return visibleTextHideReason(visibleText(group));
     }
 
     private int visibleTextHideReason(String text) {
-        if (hideQrWallet && containsQrWalletMarker(text, "")) {
-            return HIDE_QR_WALLET;
-        }
-        if (hideZCloud && containsZCloudMarker(text, "")) {
-            return HIDE_ZCLOUD;
-        }
-        if (hideZStyle && containsZStyleMarker(text)) {
-            return HIDE_ZSTYLE;
-        }
-        if (hideZBusiness && containsZBusinessMarker(text, "")) {
-            return HIDE_ZBUSINESS;
-        }
-        return HIDE_NONE;
+        return MeItemClassifier.classifyVisibleText(
+                meAnchors().rules, text, hideQrWallet, hideZCloud, hideZStyle, hideZBusiness);
     }
 
     private static View findClickableAncestor(View view) {
@@ -1312,19 +1373,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static String reasonDetail(int reason) {
-        if (reason == HIDE_QR_WALLET) {
-            return "qr=1";
-        }
-        if (reason == HIDE_ZCLOUD) {
-            return "zcloud=1";
-        }
-        if (reason == HIDE_ZSTYLE) {
-            return "zstyle=1";
-        }
-        if (reason == HIDE_ZBUSINESS) {
-            return "zbusiness=1";
-        }
-        return "";
+        return MeItemClassifier.reasonDetail(reason);
     }
 
     private static String visibleText(View view) {
@@ -1368,11 +1417,12 @@ public final class MeCleanupFeature extends Feature {
         log(builder.toString());
     }
 
-    private static final int HIDE_NONE = 0;
-    private static final int HIDE_QR_WALLET = 1;
-    private static final int HIDE_ZCLOUD = 2;
-    private static final int HIDE_ZSTYLE = 3;
-    private static final int HIDE_ZBUSINESS = 4;
+    private static final int HIDE_NONE = MeItemClassifier.HIDE_NONE;
+    private static final int HIDE_QR_WALLET = MeItemClassifier.HIDE_QR_WALLET;
+    private static final int HIDE_ZCLOUD = MeItemClassifier.HIDE_ZCLOUD;
+    private static final int HIDE_ZSTYLE = MeItemClassifier.HIDE_ZSTYLE;
+    private static final int HIDE_ZBUSINESS = MeItemClassifier.HIDE_ZBUSINESS;
+    private static final int ID_UNKNOWN = MeItemClassifier.ID_UNKNOWN;
 
     private static int hideReason(Object item, boolean hideQrWallet, boolean hideZCloud, boolean hideZStyle, boolean hideZBusiness) {
         if (item == null) {
@@ -1389,41 +1439,21 @@ public final class MeCleanupFeature extends Feature {
 
     private static int currentSettingHideReason(Object item, boolean hideQrWallet, boolean hideZCloud, boolean hideZStyle, boolean hideZBusiness) {
         try {
-            // ID extraction is optional: a renamed or missing id field must not disable
-            // the marker fallback below (F6). Unknown sentinels are never compared.
+            MeItemClassifier.Rules rules = meAnchors().rules;
             int id = currentSettingIdOrSentinel(item);
-            MeAnchors anchors = meAnchors();
-            if (id != ID_UNKNOWN) {
-                int qrId = anchors.qrId;
-                if (hideQrWallet && qrId != ID_UNKNOWN && id == qrId) {
-                    return HIDE_QR_WALLET;
-                }
-                int cloudId = anchors.cloudId;
-                if (hideZCloud && cloudId != ID_UNKNOWN && id == cloudId) {
-                    return HIDE_ZCLOUD;
-                }
+            int byId = MeItemClassifier.classifyById(rules, id, hideQrWallet, hideZCloud);
+            if (byId != HIDE_NONE) {
+                return byId;
             }
             String title = titleOrScanned(item);
             String desc = summaryOrScanned(item);
-            if (hideQrWallet && containsQrWalletMarker(title, desc)) {
-                return HIDE_QR_WALLET;
-            }
-            if (hideZCloud && containsZCloudMarker(title, desc)) {
-                return HIDE_ZCLOUD;
-            }
-            if (hideZStyle && (containsZStyleMarker(title) || containsZStyleMarker(desc))) {
-                return HIDE_ZSTYLE;
-            }
-            if (hideZBusiness && containsZBusinessMarker(title, desc)) {
-                return HIDE_ZBUSINESS;
-            }
-            return HIDE_NONE;
+            return MeItemClassifier.classifyByMarkers(
+                    rules, title, desc,
+                    hideQrWallet, hideZCloud, hideZStyle, hideZBusiness);
         } catch (Throwable throwable) {
             return HIDE_NONE;
         }
     }
-
-    private static final int ID_UNKNOWN = Integer.MIN_VALUE;
 
     private static int currentSettingIdOrSentinel(Object item) {
         try {
@@ -1513,35 +1543,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static boolean containsZStyleMarker(String value) {
-        String lower = value == null ? "" : value.toLowerCase();
-        return containsAll(lower, meAnchors().zstyleMarkers);
-    }
-
-    private static boolean containsQrWalletMarker(String title, String desc) {
-        String text = ((title == null ? "" : title) + " " + (desc == null ? "" : desc)).toLowerCase();
-        return containsAll(text, meAnchors().qrWalletMarkers);
-    }
-
-    private static boolean containsZCloudMarker(String title, String desc) {
-        String text = ((title == null ? "" : title) + " " + (desc == null ? "" : desc)).toLowerCase();
-        return containsAll(text, meAnchors().zcloudMarkers);
-    }
-
-    private static boolean containsZBusinessMarker(String title, String desc) {
-        String text = ((title == null ? "" : title) + " " + (desc == null ? "" : desc)).toLowerCase();
-        return containsAll(text, meAnchors().zbusinessMarkers);
-    }
-
-    private static boolean containsAll(String text, java.util.List<String> markers) {
-        if (text == null || text.isEmpty()) {
-            return false;
-        }
-        for (String marker : markers) {
-            if (!marker.isEmpty() && text.contains(marker.toLowerCase())) {
-                return true;
-            }
-        }
-        return false;
+        return MeItemClassifier.containsZStyleMarker(meAnchors().rules, value);
     }
 
     private static String stringField(Object target, String fieldName) throws Throwable {
@@ -1585,11 +1587,17 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static boolean zStyleViewExclusive() {
-        SymbolSchema.Active active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
-        JSONObject symbols = active.root == null ? null : active.root.optJSONObject("symbols");
+        return zStyleViewExclusive(SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks()));
+    }
+
+    static boolean zStyleViewExclusive(SymbolProfile active) {
+        JSONObject symbols = active == null || active.root == null ? null : active.root.optJSONObject("symbols");
         JSONObject me = symbols == null ? null : symbols.optJSONObject("me");
-        // Generic server templates cannot be collapsed by constructor identity.
-        return me == null || me.optBoolean("zstyle_view_exclusive", true);
+        // Constructor-wide collapse requires an explicit exclusive zStyle view class;
+        // shared or overlay-only Me templates must use rendered-marker filtering.
+        return me != null
+                && !me.optString("zstyle_view_class", "").isEmpty()
+                && me.optBoolean("zstyle_view_exclusive", true);
     }
 
     private static String currentBuilderMethod() {
@@ -1620,9 +1628,5 @@ public final class MeCleanupFeature extends Feature {
     private static int zCloudItemId() {
         return SymbolSchema.integer(HookConfig.resolveModuleContextForHooks(),
                 "symbols.me.zcloud_item_id", -1);
-    }
-
-    private static String schemaString(String path, String fallback) {
-        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(), path, fallback);
     }
 }

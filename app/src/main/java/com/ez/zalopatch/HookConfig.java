@@ -10,8 +10,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class HookConfig {
-    private static final Uri PROVIDER_URI = Uri.parse("content://com.ez.zalopatch.config/prefs");
-    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
     private static final Map<String, String> cache = new ConcurrentHashMap<>();
     private static volatile ConfigSnapshot snapshot;
     private static volatile ConfigSnapshot legacySnapshot;
@@ -23,7 +21,6 @@ public final class HookConfig {
     private static volatile boolean remoteInitialized;
     private static volatile boolean providerSnapshotChecked;
     private static volatile String snapshotSource = "legacy";
-    private static volatile Context appContext;
     private static volatile Context moduleContext;
     private static volatile boolean moduleContextUnavailable;
     private static volatile NotificationRuleStore.RuleSet notificationRules;
@@ -44,8 +41,10 @@ public final class HookConfig {
      * original's group after the process already belongs to a clone.
      */
     public static synchronized void identify(String packageName) {
-        String normalized = packageName == null || MODULE_PACKAGE.equals(packageName)
-                || "android".equals(packageName) || HostPackages.ZALO.equals(packageName)
+        String normalized = packageName == null
+                || ModuleIpcContract.MODULE_PACKAGE.equals(packageName)
+                || "android".equals(packageName)
+                || ModuleIpcContract.TARGET_PACKAGE.equals(packageName)
                 ? null : packageName;
         if (java.util.Objects.equals(normalized, hostPackage)) return;
         hostPackage = normalized;
@@ -71,7 +70,7 @@ public final class HookConfig {
         providerSnapshotChecked = false;
         snapshotSource = "legacy";
         notificationRules = null;
-        appContext = null;
+        HookProcessContext.clear();
         moduleContext = null;
         moduleContextUnavailable = false;
     }
@@ -126,7 +125,7 @@ public final class HookConfig {
             Context applicationContext = context.getApplicationContext();
             Context resolved = applicationContext != null ? applicationContext : context;
             identify(resolved.getPackageName());
-            appContext = resolved;
+            HookProcessContext.set(resolved);
             loadProviderSnapshot();
             reload();
             freezeLegacySettings();
@@ -151,8 +150,9 @@ public final class HookConfig {
         if (authoritative || legacySettings != null) return;
         loadLegacySnapshot();
         Map<String, String> loaded = new java.util.HashMap<>();
+        Context currentContext = HookProcessContext.get();
         for (Settings.Setting<?> setting : Settings.all()) {
-            String value = legacySnapshotInvalid ? null : readValue(appContext, setting.key);
+            String value = legacySnapshotInvalid ? null : readValue(currentContext, setting.key);
             loaded.put(setting.key, value == null ? String.valueOf(setting.defaultValue) : value);
         }
         legacyRules = legacySnapshotInvalid ? NotificationRuleStore.RuleSet.empty() : notificationRules();
@@ -162,10 +162,11 @@ public final class HookConfig {
     private static synchronized void loadProviderSnapshot() {
         if (authoritative || providerSnapshotChecked) return;
         providerSnapshotChecked = true;
+        Context currentContext = HookProcessContext.get();
         String moduleEncoded = originalHost()
-                ? readFromProvider(resolveModuleContext(appContext), ConfigSnapshot.KEY, "module")
+                ? readFromProvider(resolveModuleContext(currentContext), ConfigSnapshot.KEY, "module")
                 : null;
-        String targetEncoded = readFromProvider(appContext, ConfigSnapshot.KEY, "target");
+        String targetEncoded = readFromProvider(currentContext, ConfigSnapshot.KEY, "target");
         String encoded = ConfigSnapshot.providerSnapshotFor(hostPackage, moduleEncoded, targetEncoded);
         if (encoded != null) {
             authoritative = true;
@@ -175,7 +176,7 @@ public final class HookConfig {
     }
 
     private static boolean originalHost() {
-        return hostPackage == null || HostPackages.ZALO.equals(hostPackage);
+        return hostPackage == null || ModuleIpcContract.TARGET_PACKAGE.equals(hostPackage);
     }
 
     public static void reload() {
@@ -199,7 +200,7 @@ public final class HookConfig {
                 String propertyJson = readBlob(
                         NotificationRuleStore.MIRROR_KEY);
                 String providerJson = !authoritative && propertyJson == null
-                        ? readValue(appContext, NotificationRuleStore.PREF_KEY) : null;
+                        ? readValue(HookProcessContext.get(), NotificationRuleStore.PREF_KEY) : null;
                 cached = NotificationRuleStore.resolve(propertyJson, providerJson);
                 notificationRules = cached;
             }
@@ -215,7 +216,7 @@ public final class HookConfig {
                     + (snapshot == null ? 0 : snapshot.values.size()));
             return;
         }
-        Context context = appContext;
+        Context context = HookProcessContext.get();
         if (context == null) {
             XpLog.i("ZaloPatch: HookConfig snapshot source=none appContext=false");
             return;
@@ -228,7 +229,7 @@ public final class HookConfig {
                 providerContext = context;
             }
             Cursor cursor = providerContext.getContentResolver().query(
-                    PROVIDER_URI, null, null, null, null);
+                    ModuleIpcContract.prefsUri(), null, null, null, null);
             if (cursor != null) {
                 try {
                     while (cursor.moveToNext()) {
@@ -246,7 +247,7 @@ public final class HookConfig {
     }
 
     public static boolean isEnabled(String key) {
-        String value = readValue(appContext, key);
+        String value = readValue(HookProcessContext.get(), key);
         if (value == null) {
             return Settings.defaultBoolean(key);
         }
@@ -260,7 +261,7 @@ public final class HookConfig {
     }
 
     public static int getLevel(String key) {
-        String value = readValue(appContext, key);
+        String value = readValue(HookProcessContext.get(), key);
         if (value == null) {
             return Settings.defaultInt(key);
         }
@@ -284,7 +285,7 @@ public final class HookConfig {
     }
 
     public static boolean getRawBoolean(String key, boolean fallback) {
-        String value = readValue(appContext, key);
+        String value = readValue(HookProcessContext.get(), key);
         if (value == null) {
             return fallback;
         }
@@ -298,7 +299,7 @@ public final class HookConfig {
     }
 
     public static long getRawLong(String key, long fallback) {
-        String value = readValue(appContext, key);
+        String value = readValue(HookProcessContext.get(), key);
         if (value == null) {
             return fallback;
         }
@@ -310,7 +311,7 @@ public final class HookConfig {
     }
 
     public static String getRawString(String key, String fallback) {
-        String value = readValue(appContext, key);
+        String value = readValue(HookProcessContext.get(), key);
         return value == null ? fallback : value;
     }
 
@@ -338,7 +339,7 @@ public final class HookConfig {
         // fail-safe defaults at the call site; once a context exists the module
         // provider is the structured fallback after the property mirror.
         if (context == null) {
-            context = resolveFallbackContext();
+            context = HookProcessContext.resolveFallback();
         }
         if (context == null) {
             return null;
@@ -357,7 +358,9 @@ public final class HookConfig {
             return null;
         }
         try {
-            Cursor cursor = context.getContentResolver().query(Uri.withAppendedPath(PROVIDER_URI, key), null, null, null, null);
+            Cursor cursor = context.getContentResolver().query(
+                    Uri.withAppendedPath(ModuleIpcContract.prefsUri(), key),
+                    null, null, null, null);
             if (cursor == null) {
                 return null;
             }
@@ -394,7 +397,8 @@ public final class HookConfig {
             return null;
         }
         try {
-            cached = baseContext.createPackageContext(MODULE_PACKAGE, Context.CONTEXT_IGNORE_SECURITY);
+            cached = baseContext.createPackageContext(
+                    ModuleIpcContract.MODULE_PACKAGE, Context.CONTEXT_IGNORE_SECURITY);
             moduleContext = cached;
             return cached;
         } catch (Throwable throwable) {
@@ -425,39 +429,16 @@ public final class HookConfig {
     }
 
     private static boolean readDebugEnabled() {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            String value = (String) sp.getMethod("get", String.class, String.class)
-                    .invoke(null, "debug.zalopatch", "0");
-            return "1".equals(value) || "true".equalsIgnoreCase(value);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return SystemProps.getBooleanFlag("debug.zalopatch");
     }
 
     public static Context resolveFallbackContextForHooks() {
-        return appContext != null ? appContext : resolveFallbackContext();
+        return HookProcessContext.resolve();
     }
 
     public static Context resolveModuleContextForHooks() {
         Context context = resolveFallbackContextForHooks();
         Context module = resolveModuleContext(context);
         return module != null ? module : context;
-    }
-
-    private static Context resolveFallbackContext() {
-        try {
-            Class<?> activityThreadClass = Class.forName("android.app.ActivityThread");
-            Context context = (Context) activityThreadClass.getMethod("currentApplication").invoke(null);
-            if (context != null) {
-                return context;
-            }
-            Object activityThread = activityThreadClass.getMethod("currentActivityThread").invoke(null);
-            if (activityThread != null) {
-                return (Context) activityThreadClass.getMethod("getSystemContext").invoke(activityThread);
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
     }
 }

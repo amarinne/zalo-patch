@@ -138,14 +138,6 @@ public final class NotificationRuleListActivity {
             buildScreen();
         }
 
-        private StatusActivity host() {
-            return (StatusActivity) requireActivity();
-        }
-
-        private Context targetContext() {
-            return host().settingsContext();
-        }
-
         private boolean isAccountType() {
             return type == NotificationRuleStore.Type.ACCOUNT_BLOCKLIST
                     || type == NotificationRuleStore.Type.ACCOUNT_EXCEPTIONS;

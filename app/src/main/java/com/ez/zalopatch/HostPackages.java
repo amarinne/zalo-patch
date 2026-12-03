@@ -13,8 +13,8 @@ import java.util.TreeSet;
 
 /** Keeps the installed package identity separate from Zalo's unchanged Java namespace. */
 public final class HostPackages {
-    public static final String ZALO = "com.zing.zalo";
-    private static final String MODULE = "com.ez.zalopatch";
+    public static final String ZALO = ModuleIpcContract.TARGET_PACKAGE;
+    private static final String MODULE = ModuleIpcContract.MODULE_PACKAGE;
     private static final String PREFERENCES = "trusted_zalo_packages";
 
     private HostPackages() {}
@@ -92,8 +92,8 @@ public final class HostPackages {
     public static boolean admitted(Context context) {
         if (ZALO.equals(context.getPackageName())) return true;
         try {
-            Bundle result = context.getContentResolver().call(ConfigProvider.URI,
-                    "is_host_allowed", context.getPackageName(), null);
+            Bundle result = context.getContentResolver().call(ModuleIpcContract.prefsUri(),
+                    ModuleIpcContract.METHOD_IS_HOST_ALLOWED, context.getPackageName(), null);
             return result != null && result.getBoolean("allowed", false);
         } catch (Throwable unavailable) {
             return false;
@@ -106,11 +106,33 @@ public final class HostPackages {
                 && !"android".equals(context.getPackageName())) return context.getPackageName();
         // Hook evidence sometimes uses a module package context while still running as Zalo.
         if (context != null && Process.myUid() != context.getApplicationInfo().uid) {
-            Context host = HookConfig.resolveFallbackContextForHooks();
+            Context host = HookProcessContext.resolve();
             if (host != null && !MODULE.equals(host.getPackageName())
                     && !"android".equals(host.getPackageName())) return host.getPackageName();
         }
         return ZALO;
+    }
+
+    public static long installedTargetVersionCode(Context context) {
+        if (context == null) {
+            return -1L;
+        }
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager()
+                    .getPackageInfo(target(context), 0);
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                return info.getLongVersionCode();
+            }
+            return info.versionCode;
+        } catch (Throwable ignored) {
+            return -1L;
+        }
+    }
+
+    static boolean isModuleProcess(Context context) {
+        return context != null
+                && MODULE.equals(context.getPackageName())
+                && Process.myUid() == context.getApplicationInfo().uid;
     }
 
     public static boolean renamed(Context context) { return !ZALO.equals(target(context)); }
@@ -122,7 +144,7 @@ public final class HostPackages {
      */
     static String scopeSuffix(String packageName) {
         return packageName == null || ZALO.equals(packageName)
-                ? "" : ZaloArtifactIdentity.sha256(packageName);
+                ? "" : HashUtils.sha256(packageName);
     }
 
     static String scopeSuffix(Context context) {
@@ -178,7 +200,7 @@ public final class HostPackages {
             super(context);
             base = context;
             this.hostPackage = hostPackage;
-            suffix = ZaloArtifactIdentity.sha256(hostPackage);
+            suffix = HashUtils.sha256(hostPackage);
         }
 
         @Override public Context getApplicationContext() { return this; }

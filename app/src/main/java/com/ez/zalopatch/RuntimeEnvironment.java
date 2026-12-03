@@ -66,7 +66,7 @@ public final class RuntimeEnvironment {
     }
 
     public static Snapshot current(Context context) {
-        return current(context, SymbolSchema.installedZaloVersionCode(context));
+        return current(context, HostPackages.installedTargetVersionCode(context));
     }
 
     /**

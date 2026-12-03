@@ -1,7 +1,5 @@
 package com.ez.zalopatch;
 
-import android.os.Build;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -28,12 +26,10 @@ final class DiagnosticRootProcessRunner {
             }, "ZaloPatchDiagnosticCommand");
             reader.setDaemon(true);
             reader.start();
-            boolean finished = waitFor(running, timeoutMs);
+            boolean finished = running.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
             if (!finished) {
                 running.destroy();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    running.destroyForcibly();
-                }
+                running.destroyForcibly();
             }
             reader.join(READER_JOIN_MS);
             return new Result(
@@ -44,25 +40,6 @@ final class DiagnosticRootProcessRunner {
         } finally {
             if (process != null) process.destroy();
             if (reader != null) reader.interrupt();
-        }
-    }
-
-    private static boolean waitFor(Process process, long timeoutMs) throws InterruptedException {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            return process.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
-        }
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-        while (true) {
-            try {
-                process.exitValue();
-                return true;
-            } catch (IllegalThreadStateException ignored) {
-                long remainingNs = deadline - System.nanoTime();
-                if (remainingNs <= 0L) return false;
-                long sleepMs = Math.min(50L,
-                        Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNs)));
-                Thread.sleep(sleepMs);
-            }
         }
     }
 

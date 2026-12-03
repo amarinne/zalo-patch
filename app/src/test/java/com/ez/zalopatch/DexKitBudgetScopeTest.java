@@ -26,7 +26,7 @@ public final class DexKitBudgetScopeTest {
 
     @Test
     public void freshScopeIsAlwaysAllowed() {
-        DexKitStore.ScanState state = DexKitPilotPolicy.evaluateBudget(
+        DexKitPilotPolicy.ScanState state = DexKitPilotPolicy.evaluateBudget(
                 "old-scope", 3, 1000L, 0L, SCOPE_A, 2000L);
         assertTrue(state.allowed);
         assertEquals(0, state.failures);
@@ -35,29 +35,29 @@ public final class DexKitBudgetScopeTest {
     @Test
     public void sameScopeAccumulatesThenBacksOff() {
         long now = 10_000L;
-        DexKitStore.ScanState attempt =
+        DexKitPilotPolicy.ScanState attempt =
                 DexKitPilotPolicy.evaluateBudget(SCOPE_A, 2, now - 1000L, 0L, SCOPE_A, now);
         assertTrue(attempt.allowed);
-        DexKitStore.ScanState blocked =
+        DexKitPilotPolicy.ScanState blocked =
                 DexKitPilotPolicy.evaluateBudget(SCOPE_A, 3, now - 1000L, 0L, SCOPE_A, now);
         assertFalse(blocked.allowed);
         assertEquals(3, blocked.failures);
         assertEquals("retry budget exhausted", blocked.reason);
-        DexKitStore.ScanState expired = DexKitPilotPolicy.evaluateBudget(SCOPE_A, 3,
-                now - DexKitStore.FAILURE_BACKOFF_MS - 1L, 0L, SCOPE_A, now);
+        DexKitPilotPolicy.ScanState expired = DexKitPilotPolicy.evaluateBudget(SCOPE_A, 3,
+                now - DexKitPilotPolicy.FAILURE_BACKOFF_MS - 1L, 0L, SCOPE_A, now);
         assertTrue(expired.allowed);
     }
 
     @Test
     public void heldSlotBlocksWithoutConsumingBudget() {
         long now = 10_000L;
-        DexKitStore.ScanState state = DexKitPilotPolicy.evaluateBudget(
+        DexKitPilotPolicy.ScanState state = DexKitPilotPolicy.evaluateBudget(
                 SCOPE_A, 1, now - 1000L, now - 1000L, SCOPE_A, now);
         assertFalse(state.allowed);
         assertEquals(1, state.failures);
         assertEquals("scan already in progress", state.reason);
-        DexKitStore.ScanState released = DexKitPilotPolicy.evaluateBudget(
-                SCOPE_A, 1, now - 1000L, now - DexKitStore.SCAN_MARKER_TTL_MS - 1L, SCOPE_A, now);
+        DexKitPilotPolicy.ScanState released = DexKitPilotPolicy.evaluateBudget(
+                SCOPE_A, 1, now - 1000L, now - DexKitPilotPolicy.SCAN_MARKER_TTL_MS - 1L, SCOPE_A, now);
         assertTrue(released.allowed);
     }
 

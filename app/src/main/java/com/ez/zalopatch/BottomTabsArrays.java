@@ -64,4 +64,24 @@ public final class BottomTabsArrays {
         System.arraycopy(filtered.preloaded, position, expandedPreloaded, position + 1, filtered.preloaded.length - position);
         return new Result(retained, expandedIcons, expandedPreloaded);
     }
+
+    /** True when {@code type} declares both non-static icon ({@code int[]}) and preload ({@code boolean[]}) arrays. */
+    public static boolean hasTabArrayFields(Class<?> type) {
+        if (type == null) {
+            return false;
+        }
+        boolean ints = false;
+        boolean bools = false;
+        for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            if (field.getType() == int[].class) {
+                ints = true;
+            } else if (field.getType() == boolean[].class) {
+                bools = true;
+            }
+        }
+        return ints && bools;
+    }
 }

@@ -25,8 +25,8 @@ public final class HostPackagesAndroidTest extends AndroidTestCase {
             assertSame(first, first.getApplicationContext());
             assertSame(base, HostPackages.base(first));
         } finally {
-            first.deleteSharedPreferences(fileName + ".host." + ZaloArtifactIdentity.sha256("vn.example.clone1"));
-            second.deleteSharedPreferences(fileName + ".host." + ZaloArtifactIdentity.sha256("vn.example.clone2"));
+            first.deleteSharedPreferences(fileName + ".host." + HashUtils.sha256("vn.example.clone1"));
+            second.deleteSharedPreferences(fileName + ".host." + HashUtils.sha256("vn.example.clone2"));
             // These test-only directories are empty; retain anything another operation created.
             first.getFilesDir().delete();
             second.getFilesDir().delete();
@@ -40,7 +40,7 @@ public final class HostPackagesAndroidTest extends AndroidTestCase {
         ZaloArtifactIdentity identity = ZaloArtifactIdentity.capture(clone, false);
         assertEquals(getContext().getPackageName(), identity.packageName);
         assertEquals(BuildConfig.VERSION_CODE, identity.versionCode);
-        SymbolSchema.Active profile = SymbolSchema.active(clone);
+        SymbolProfile profile = SymbolSchema.active(clone);
         assertFalse(profile.valid);
         assertEquals(BuildConfig.VERSION_CODE, profile.installedVersionCode);
         assertFalse(ZaloArtifactState.currentCompatibility(clone).compatible);

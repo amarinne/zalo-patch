@@ -16,6 +16,21 @@ import java.util.List;
 public final class DexKitPilotPolicy {
     /** Rescans a bound partial entry this many times before pinning it. */
     public static final int PARTIAL_MAX_SCANS = 3;
+    static final int MAX_FAILURES = 3;
+    static final long FAILURE_BACKOFF_MS = 24L * 60L * 60L * 1000L;
+    static final long SCAN_MARKER_TTL_MS = 5L * 60L * 1000L;
+
+    static final class ScanState {
+        final boolean allowed;
+        final int failures;
+        final String reason;
+
+        ScanState(boolean allowed, int failures, String reason) {
+            this.allowed = allowed;
+            this.failures = failures;
+            this.reason = reason == null ? "" : reason;
+        }
+    }
 
     private DexKitPilotPolicy() {
     }
@@ -323,22 +338,21 @@ public final class DexKitPilotPolicy {
      * Evaluates the scan budget for one scope. A scope change is always a fresh budget;
      * an absent scope never authorizes.
      */
-    public static DexKitStore.ScanState evaluateBudget(String storedScope, int failures,
-                                                       long lastAttempt, long slotMs,
-                                                       String scope, long now) {
+    public static ScanState evaluateBudget(String storedScope, int failures,
+                                           long lastAttempt, long slotMs,
+                                           String scope, long now) {
         if (scope == null || scope.isEmpty()) {
-            return new DexKitStore.ScanState(false, failures, "host identity unavailable");
+            return new ScanState(false, failures, "host identity unavailable");
         }
         if (!scope.equals(storedScope)) {
-            return new DexKitStore.ScanState(true, 0, "");
+            return new ScanState(true, 0, "");
         }
-        if (failures >= DexKitStore.MAX_FAILURES
-                && now - lastAttempt < DexKitStore.FAILURE_BACKOFF_MS) {
-            return new DexKitStore.ScanState(false, failures, "retry budget exhausted");
+        if (failures >= MAX_FAILURES && now - lastAttempt < FAILURE_BACKOFF_MS) {
+            return new ScanState(false, failures, "retry budget exhausted");
         }
-        if (slotMs > 0L && now - slotMs < DexKitStore.SCAN_MARKER_TTL_MS) {
-            return new DexKitStore.ScanState(false, failures, "scan already in progress");
+        if (slotMs > 0L && now - slotMs < SCAN_MARKER_TTL_MS) {
+            return new ScanState(false, failures, "scan already in progress");
         }
-        return new DexKitStore.ScanState(true, failures, "");
+        return new ScanState(true, failures, "");
     }
 }

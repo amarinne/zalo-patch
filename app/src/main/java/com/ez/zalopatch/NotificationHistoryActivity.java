@@ -84,7 +84,7 @@ public final class NotificationHistoryActivity {
                     getParentFragmentManager(), entry.id));
             list.setAdapter(adapter);
             export.setOnClickListener(clicked ->
-                    ((StatusActivity) requireActivity()).exportHistory());
+                    host().exportHistory());
             clear.setOnClickListener(clicked -> confirmClear());
             filter.setOnClickListener(clicked -> showFilterMenu());
             updateFilterLabel();
@@ -135,8 +135,8 @@ public final class NotificationHistoryActivity {
                     .show();
         }
 
-        private StatusActivity host() {
-            return (StatusActivity) requireActivity();
+        private SettingsHost host() {
+            return (SettingsHost) requireActivity();
         }
 
         private android.content.Context targetContext() {
@@ -298,7 +298,7 @@ public final class NotificationHistoryActivity {
             TextView title = view.findViewById(R.id.zp_sheet_title);
             TextView body = view.findViewById(R.id.zp_sheet_body);
             long id = requireArguments().getLong(ARG_ID, -1L);
-            android.content.Context context = ((StatusActivity) requireActivity())
+            android.content.Context context = ((SettingsHost) requireActivity())
                     .settingsContext().getApplicationContext();
             new Thread(() -> {
                 NotificationHistoryStore.Entry entry = new NotificationHistoryStore(context).find(id);

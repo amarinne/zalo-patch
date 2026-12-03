@@ -42,7 +42,7 @@ public final class ProfileAnchorCompletenessTest {
     public void newestExactProfileCarriesEveryRequiredAnchor() throws Exception {
         String bundle = BundledSymbolSchemaJson.json();
         JSONObject root = root();
-        SymbolSchema.Active active = SymbolSchema.select(bundle, "Test", newestCode(root));
+        SymbolProfile active = SymbolSchema.select(bundle, "Test", newestCode(root));
         assertTrue(active.validation, active.valid);
         JSONObject symbols = active.root.getJSONObject("symbols");
         List<String> missing = new ArrayList<>();

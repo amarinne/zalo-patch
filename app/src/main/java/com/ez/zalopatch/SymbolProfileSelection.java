@@ -31,7 +31,7 @@ final class SymbolProfileSelection {
      * @param remote the signed remote exact profile for the installed version; may be null
      * @return the selected profile; the bundled profile when no remote supersedes it
      */
-    static SymbolSchema.Active select(SymbolSchema.Active bundled, SymbolSchema.Active remote) {
+    static SymbolProfile select(SymbolProfile bundled, SymbolProfile remote) {
         if (remote == null || !remote.valid) {
             return bundled;
         }
@@ -48,7 +48,7 @@ final class SymbolProfileSelection {
      * a higher schema revision of its own. A remote that names another revision, names none, or
      * carries no newer revision does not correct the bundled profile.
      */
-    static boolean supersedes(SymbolSchema.Active bundled, SymbolSchema.Active remote) {
+    static boolean supersedes(SymbolProfile bundled, SymbolProfile remote) {
         Integer named = supersedesRevision(remote);
         return named != null
                 && named.intValue() == bundled.schemaRevision
@@ -61,7 +61,7 @@ final class SymbolProfileSelection {
      * <p>Only a JSON integer counts. A missing, string, or fractional value is treated as no
      * claim, so malformed metadata keeps the bundled profile.
      */
-    static Integer supersedesRevision(SymbolSchema.Active remote) {
+    static Integer supersedesRevision(SymbolProfile remote) {
         if (remote == null) {
             return null;
         }

@@ -8,13 +8,9 @@ import android.content.pm.Signature;
 import android.os.Build;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 final class ZaloArtifactIdentity {
     static final String PACKAGE_NAME = "com.zing.zalo";
@@ -41,8 +37,8 @@ final class ZaloArtifactIdentity {
         this.baseApkSha256 = baseApkSha256;
         this.signerSha256 = signerSha256;
         this.splits = Collections.unmodifiableList(new ArrayList<>(splits));
-        this.lightweightKey = sha256(canonical(false));
-        this.generation = baseApkSha256.isEmpty() ? "" : sha256(canonical(true));
+        this.lightweightKey = HashUtils.sha256(canonical(false));
+        this.generation = baseApkSha256.isEmpty() ? "" : HashUtils.sha256(canonical(true));
     }
 
     static ZaloArtifactIdentity capture(Context context, boolean hashApks) throws Exception {
@@ -57,7 +53,7 @@ final class ZaloArtifactIdentity {
         }
         long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                 ? info.getLongVersionCode() : info.versionCode;
-        String baseHash = hashApks ? sha256(new File(applicationInfo.sourceDir)) : "";
+        String baseHash = hashApks ? HashUtils.sha256(new File(applicationInfo.sourceDir)) : "";
         List<Split> splits = splits(applicationInfo, hashApks);
         return new ZaloArtifactIdentity(packageName, code, info.versionName == null ? "" : info.versionName,
                 info.lastUpdateTime, applicationInfo.sourceDir, baseHash,
@@ -66,22 +62,21 @@ final class ZaloArtifactIdentity {
 
     private static List<Split> splits(ApplicationInfo info, boolean hashApks) throws Exception {
         ArrayList<Split> result = new ArrayList<>();
-        String[] names = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? info.splitNames : null;
+        String[] names = info.splitNames;
         String[] paths = info.splitSourceDirs;
         if (paths == null) {
             return result;
         }
         for (int index = 0; index < paths.length; index++) {
             String name = names != null && index < names.length ? names[index] : "split-" + index;
-            String hash = hashApks ? sha256(new File(paths[index])) : "";
+            String hash = hashApks ? HashUtils.sha256(new File(paths[index])) : "";
             result.add(new Split(name, paths[index], hash));
         }
         Collections.sort(result, (left, right) -> left.name.compareTo(right.name));
         return result;
     }
 
-    private static String signerDigest(PackageInfo info) throws Exception {
+    private static String signerDigest(PackageInfo info) {
         Signature[] signatures;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.signingInfo != null) {
             signatures = info.signingInfo.getApkContentsSigners();
@@ -93,7 +88,7 @@ final class ZaloArtifactIdentity {
         }
         ArrayList<String> digests = new ArrayList<>();
         for (Signature signature : signatures) {
-            digests.add(sha256(signature.toByteArray()));
+            digests.add(HashUtils.sha256(signature.toByteArray()));
         }
         Collections.sort(digests);
         StringBuilder joined = new StringBuilder();
@@ -122,41 +117,6 @@ final class ZaloArtifactIdentity {
             value.append('\n');
         }
         return value.toString();
-    }
-
-    static String sha256(File file) throws Exception {
-        try (InputStream input = new FileInputStream(file)) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException("Artifact hashing cancelled");
-                }
-                digest.update(buffer, 0, read);
-            }
-            return hex(digest.digest());
-        }
-    }
-
-    static String sha256(String value) {
-        try {
-            return sha256(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        } catch (Exception exception) {
-            throw new IllegalStateException(exception);
-        }
-    }
-
-    private static String sha256(byte[] value) throws Exception {
-        return hex(MessageDigest.getInstance("SHA-256").digest(value));
-    }
-
-    private static String hex(byte[] value) {
-        StringBuilder result = new StringBuilder(value.length * 2);
-        for (byte item : value) {
-            result.append(String.format(Locale.ROOT, "%02x", item & 0xff));
-        }
-        return result.toString();
     }
 
     static final class Split {

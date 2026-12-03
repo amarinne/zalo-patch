@@ -55,6 +55,7 @@ public final class Tweaks {
     public static final String KEY_CUSTOM_REACTION = "messages.custom_reaction";
     public static final String KEY_NATIVE_MINI_CHAT = "messages.native_mini_chat";
     public static final String KEY_OPEN_LINKS_EXTERNALLY = "messages.open_links_externally";
+    public static final String KEY_ASK_LINK_HANDLER = "messages.ask_link_handler";
     public static final String KEY_BLOCK_SEEN_STATUS = "messages.block_seen_status";
     public static final String KEY_BLOCK_TYPING_STATUS = "messages.block_typing_status";
     public static final String KEY_VIEW_STORIES_ANONYMOUSLY = "messages.view_stories_anonymously";
@@ -160,7 +161,8 @@ public final class Tweaks {
             return Arrays.asList(
                     new Group(R.string.zp_group_message_rendering, KEY_HIDE_REACTION_ROW,
                             KEY_CUSTOM_REACTION, KEY_NATIVE_MINI_CHAT),
-                    new Group(R.string.zp_group_external_links, KEY_OPEN_LINKS_EXTERNALLY),
+                    new Group(R.string.zp_group_external_links,
+                            KEY_OPEN_LINKS_EXTERNALLY, KEY_ASK_LINK_HANDLER),
                     new Group(R.string.zp_group_status_privacy,
                             KEY_BLOCK_SEEN_STATUS, KEY_BLOCK_TYPING_STATUS,
                             KEY_VIEW_STORIES_ANONYMOUSLY),
@@ -298,6 +300,10 @@ public final class Tweaks {
             new Item(SECTION_CHAT, KEY_OPEN_LINKS_EXTERNALLY,
                     R.string.zp_tweak_open_links_externally,
                     R.string.zp_tweak_open_links_externally_summary,
+                    true, false),
+            new Item(SECTION_CHAT, KEY_ASK_LINK_HANDLER,
+                    R.string.zp_tweak_ask_link_handler,
+                    R.string.zp_tweak_ask_link_handler_summary,
                     true, false),
             new Item(SECTION_CHAT, KEY_BLOCK_SEEN_STATUS,
                     R.string.zp_tweak_block_seen_status, R.string.zp_tweak_block_seen_status_summary,

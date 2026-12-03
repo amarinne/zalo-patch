@@ -32,10 +32,10 @@ public final class InboxRowsPreflightTest {
                 .put("top_out_field", marker).put("top_out_value_field", "a")
                 .put("media_box_item_class", optional);
         JSONObject root = new JSONObject().put("symbols", new JSONObject().put("inbox", inbox));
-        SymbolSchema.Active schema = new SymbolSchema.Active(root, "", "Test", 1, 1,
+        SymbolProfile schema = new SymbolProfile(root, "", "Test", 1, 1,
                 1, 1, "", true, true, 1, 1, "");
         Method check = Class.forName("com.ez.zalopatch.xposed.core.SymbolPreflight")
-                .getDeclaredMethod("checkInboxRows", SymbolSchema.Active.class,
+                .getDeclaredMethod("checkInboxRows", SymbolProfile.class,
                         ClassLoader.class, List.class);
         check.setAccessible(true);
         return (Boolean) check.invoke(null, schema, InboxRowsPreflightTest.class.getClassLoader(), errors);

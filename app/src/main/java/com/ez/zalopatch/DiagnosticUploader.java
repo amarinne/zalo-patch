@@ -30,7 +30,7 @@ final class DiagnosticUploader {
         this.endpoint = endpoint;
     }
 
-    Result upload(DiagnosticReportFactory.Draft draft) {
+    Result upload(DiagnosticReportDraft draft) {
         if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json)) {
             return Result.failure(Kind.INVALID_REPORT);
         }

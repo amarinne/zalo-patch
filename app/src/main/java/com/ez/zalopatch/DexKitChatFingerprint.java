@@ -24,9 +24,16 @@ import java.util.Map;
 public final class DexKitChatFingerprint {
     public static final String ANCHOR_REPOSITORY_CLASS = "symbols.chat.message_repository_class";
     public static final String ANCHOR_ACK_METHOD = "symbols.chat.send_ack_method";
+    public static final String ANCHOR_TYPING_CLASS = "symbols.chat.send_typing_class";
     public static final String ANCHOR_TYPING_METHOD = "symbols.chat.send_typing_method";
 
     public static final String QUERY_SEND_SHAPES = "chat.send_shapes";
+    public static final String QUERY_ACK_METHODS = "chat.ack_methods";
+    public static final String QUERY_TYPING_USE_CASE = "chat.typing_use_case";
+
+    public static final String ACK_LOG_MARKER = "ACK receive msg | ";
+    public static final String REPOSITORY_TAG = "MessageRepository";
+    public static final String TYPING_USE_CASE_TAG = "SendTypingUseCase";
 
     private static final List<String> ACK_PARAMS =
             Arrays.asList("java.util.List", "boolean", "boolean", "boolean");
@@ -50,17 +57,19 @@ public final class DexKitChatFingerprint {
         }
     }
 
-    /** Resolution outcome: the repository class plus its two method names. */
+    /** Resolution outcome: repository class, seen-ack method, and typing owner/method. */
     public static final class Resolution {
         public final String repositoryClass;
         public final String ackMethod;
+        public final String typingClass;
         public final String typingMethod;
         public final String status;
 
-        Resolution(String repositoryClass, String ackMethod, String typingMethod,
-                   String status) {
+        Resolution(String repositoryClass, String ackMethod, String typingClass,
+                   String typingMethod, String status) {
             this.repositoryClass = repositoryClass == null ? "" : repositoryClass;
             this.ackMethod = ackMethod == null ? "" : ackMethod;
+            this.typingClass = typingClass == null ? "" : typingClass;
             this.typingMethod = typingMethod == null ? "" : typingMethod;
             this.status = status == null ? "" : status;
         }
@@ -71,12 +80,12 @@ public final class DexKitChatFingerprint {
     }
 
     /**
-     * Resolves the repository: the single owner declaring exactly one seen-ack send and
-     * exactly one typing send. Zero or several owners stay unavailable.
+     * Resolves the legacy paired repository: the single owner declaring exactly one
+     * seen-ack send and exactly one typing send. Zero or several owners stay unavailable.
      */
     public static Resolution evaluate(List<MethodHit> hits) {
         if (hits == null || hits.isEmpty()) {
-            return new Resolution("", "", "", "no_candidates");
+            return new Resolution("", "", "", "", "no_candidates");
         }
         Map<String, List<MethodHit>> ackByOwner = new LinkedHashMap<>();
         Map<String, List<MethodHit>> typingByOwner = new LinkedHashMap<>();
@@ -97,21 +106,198 @@ public final class DexKitChatFingerprint {
             }
         }
         if (owners.isEmpty()) {
-            return new Resolution("", "", "", "no_repository");
+            return new Resolution("", "", "", "", "no_repository");
         }
         if (owners.size() > 1) {
-            return new Resolution("", "", "", "ambiguous_repository");
+            return new Resolution("", "", "", "", "ambiguous_repository");
         }
         String owner = owners.get(0);
         List<MethodHit> acks = ackByOwner.get(owner);
         List<MethodHit> typings = typingByOwner.get(owner);
         if (acks.size() != 1) {
-            return new Resolution("", "", "", "ambiguous_ack_method");
+            return new Resolution("", "", "", "", "ambiguous_ack_method");
         }
         if (typings.size() != 1) {
-            return new Resolution("", "", "", "ambiguous_typing_method");
+            return new Resolution("", "", "", "", "ambiguous_typing_method");
         }
-        return new Resolution(owner, acks.get(0).name, typings.get(0).name, "resolved");
+        return new Resolution(owner, acks.get(0).name, owner, typings.get(0).name, "resolved");
+    }
+
+    /**
+     * Resolves the direct seen-ack repository when typing has moved out to a separate
+     * use-case class. Callers must pre-filter hits by the semantic repository log strings.
+     */
+    public static Resolution evaluateAck(List<MethodHit> hits) {
+        if (hits == null || hits.isEmpty()) {
+            return new Resolution("", "", "", "", "no_repository");
+        }
+        Map<String, List<MethodHit>> ackByOwner = new LinkedHashMap<>();
+        for (MethodHit hit : hits) {
+            if (hit != null && !hit.owner.isEmpty() && ACK_PARAMS.equals(hit.paramTypes)) {
+                ackByOwner.computeIfAbsent(hit.owner, key -> new ArrayList<>()).add(hit);
+            }
+        }
+        if (ackByOwner.isEmpty()) {
+            return new Resolution("", "", "", "", "no_repository");
+        }
+        if (ackByOwner.size() > 1) {
+            return new Resolution("", "", "", "", "ambiguous_repository");
+        }
+        String owner = ackByOwner.keySet().iterator().next();
+        List<MethodHit> acks = ackByOwner.get(owner);
+        if (acks.size() != 1) {
+            return new Resolution("", "", "", "", "ambiguous_ack_method");
+        }
+        return new Resolution(owner, acks.get(0).name, "", "", "resolved");
+    }
+
+    /**
+     * Resolves the standalone typing use-case method: a single `(Params, boolean) -> void`
+     * hit whose owner holds a field of the resolved repository and whose `Params` declares
+     * the `(String, int, boolean, boolean)` constructor.
+     */
+    public static Resolution evaluateTypingUseCase(List<MethodHit> hits, ClassLoader loader,
+                                                   Class<?> repository) {
+        if (hits == null || hits.isEmpty() || loader == null || repository == null) {
+            return new Resolution("", "", "", "", "no_typing_use_case");
+        }
+        String selectedOwner = "";
+        String selectedMethod = "";
+        for (MethodHit hit : hits) {
+            if (hit == null || hit.owner.isEmpty() || hit.name.isEmpty()
+                    || hit.paramTypes.size() != 2 || !"boolean".equals(hit.paramTypes.get(1))) {
+                continue;
+            }
+            try {
+                Class<?> owner = Class.forName(hit.owner, false, loader);
+                if (!hasInstanceFieldOfType(owner, repository)) {
+                    continue;
+                }
+                if (typingUseCaseMethod(owner, hit.name, hit.paramTypes.get(0)) == null
+                        || typingMethod(owner, hit.name, true) == null) {
+                    continue;
+                }
+            } catch (Throwable ignored) {
+                continue;
+            }
+            if (!selectedOwner.isEmpty()
+                    && (!selectedOwner.equals(hit.owner) || !selectedMethod.equals(hit.name))) {
+                return new Resolution("", "", "", "", "ambiguous_typing_use_case");
+            }
+            selectedOwner = hit.owner;
+            selectedMethod = hit.name;
+        }
+        if (selectedOwner.isEmpty()) {
+            return new Resolution("", "", "", "", "no_typing_use_case");
+        }
+        return new Resolution("", "", selectedOwner, selectedMethod, "resolved");
+    }
+
+    private static boolean hasInstanceFieldOfType(Class<?> owner, Class<?> target) {
+        for (java.lang.reflect.Field field : owner.getDeclaredFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                    && field.getType() == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Resolves a unique typing send method on {@code owner}: either the legacy
+     * {@code (String, int, boolean, boolean) -> void} shape or the refactored
+     * {@code (Params, boolean) -> void} shape whose {@code Params} carries a
+     * {@code (String, int, boolean, boolean)} constructor. Ambiguity returns null.
+     */
+    public static java.lang.reflect.Method typingMethod(Class<?> owner, String methodName) {
+        java.lang.reflect.Method legacy = typingMethod(owner, methodName, false);
+        java.lang.reflect.Method useCase = typingMethod(owner, methodName, true);
+        if (legacy != null && useCase != null) {
+            return null;
+        }
+        return legacy != null ? legacy : useCase;
+    }
+
+    /**
+     * Resolves a unique typing send method for the selected era: {@code splitOwner=true}
+     * requires the refactored {@code (Params, boolean) -> void} use-case shape;
+     * {@code splitOwner=false} requires the legacy {@code (String, int, boolean, boolean) -> void}
+     * repository shape. Ambiguity returns null.
+     */
+    public static java.lang.reflect.Method typingMethod(Class<?> owner, String methodName,
+                                                        boolean splitOwner) {
+        if (owner == null || methodName == null || methodName.isEmpty()) {
+            return null;
+        }
+        java.lang.reflect.Method found = null;
+        for (java.lang.reflect.Method candidate : owner.getDeclaredMethods()) {
+            if (!methodName.equals(candidate.getName())
+                    || java.lang.reflect.Modifier.isStatic(candidate.getModifiers())
+                    || candidate.getReturnType() != Void.TYPE) {
+                continue;
+            }
+            Class<?>[] params = candidate.getParameterTypes();
+            boolean matches = splitOwner
+                    ? (params.length == 2 && params[1] == Boolean.TYPE
+                            && isTypingParamsClass(params[0]))
+                    : (params.length == 4
+                            && params[0] == String.class
+                            && params[1] == Integer.TYPE
+                            && params[2] == Boolean.TYPE
+                            && params[3] == Boolean.TYPE);
+            if (!matches) {
+                continue;
+            }
+            if (found != null) {
+                return null;
+            }
+            found = candidate;
+        }
+        if (found != null) {
+            found.setAccessible(true);
+        }
+        return found;
+    }
+
+    /** Exact-parameter verification for a DexKit split typing hit so an untagged overload cannot win. */
+    private static java.lang.reflect.Method typingUseCaseMethod(
+            Class<?> owner, String methodName, String firstParamType) {
+        if (owner == null || methodName == null || methodName.isEmpty()
+                || firstParamType == null || firstParamType.isEmpty()) {
+            return null;
+        }
+        java.lang.reflect.Method found = null;
+        for (java.lang.reflect.Method candidate : owner.getDeclaredMethods()) {
+            if (!methodName.equals(candidate.getName())
+                    || java.lang.reflect.Modifier.isStatic(candidate.getModifiers())
+                    || candidate.getReturnType() != Void.TYPE) {
+                continue;
+            }
+            Class<?>[] params = candidate.getParameterTypes();
+            if (params.length != 2 || params[1] != Boolean.TYPE
+                    || !firstParamType.equals(params[0].getName())
+                    || !isTypingParamsClass(params[0])) {
+                continue;
+            }
+            if (found != null) {
+                return null;
+            }
+            found = candidate;
+        }
+        return found;
+    }
+
+    private static boolean isTypingParamsClass(Class<?> type) {
+        if (type == null || type.isPrimitive() || type.isArray() || type.isInterface()
+                || type == String.class || type == Object.class) {
+            return false;
+        }
+        try {
+            type.getDeclaredConstructor(String.class, Integer.TYPE, Boolean.TYPE, Boolean.TYPE);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
     public static final String ANCHOR_MANAGER = "symbols.chat.send_seen_manager_class";
     public static final String ANCHOR_ACK_CLASS = "symbols.chat.seen_ack_class";

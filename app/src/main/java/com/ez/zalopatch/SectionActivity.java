@@ -54,8 +54,8 @@ public final class SectionActivity {
             recordingPermissionPackage = null;
             if (!granted || requestedGeneration < 0L || !isAdded()) return;
             // Restoration may revoke the old selection before its permission result arrives.
-            if (!host().selectedPackageName().equals(requestedPackage)) return;
-            Context target = host().targetContext(requestedPackage);
+            if (!settingsHost().selectedPackageName().equals(requestedPackage)) return;
+            Context target = settingsHost().targetContext(requestedPackage);
             if (target == null || SettingsChanges.generation(target) != requestedGeneration) return;
             boolean saved = SettingsStore.confirmSaved(target, TweakStore.setEnabled(target,
                     Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS, true));
@@ -70,14 +70,6 @@ public final class SectionActivity {
             args.putString(ARG_SECTION, section);
             fragment.setArguments(args);
             return fragment;
-        }
-
-        private StatusActivity host() {
-            return (StatusActivity) requireActivity();
-        }
-
-        private Context targetContext() {
-            return host().settingsContext();
         }
 
         @Override
@@ -155,7 +147,7 @@ public final class SectionActivity {
             resourceRequirementMet = RequirementGate.isMet(
                     target, Tweaks.Requirement.RESOURCE_HOOKS);
             String section = requireArguments().getString(ARG_SECTION);
-            SymbolSchema.Active schema = SymbolSchema.active(target);
+            SymbolProfile schema = SymbolSchema.active(target);
             selfCheckRows = SelfCheckData.byFeature(SelfCheckData.load(target));
 
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
@@ -208,7 +200,7 @@ public final class SectionActivity {
                     getString(R.string.zp_host_packages_title), HostPackagesDialog.summary(context));
             hosts.setKey("internal.host_packages");
             hosts.setOnPreferenceClickListener(preference -> {
-                HostPackagesDialog.show(context, hosts, host()::onRegistrationChanged);
+                HostPackagesDialog.show(context, hosts, settingsHost()::onRegistrationChanged);
                 return true;
             });
             section.add(hosts);
@@ -228,9 +220,9 @@ public final class SectionActivity {
             developerRootAccess = PreferenceUi.action(context,
                     getString(R.string.zp_root_access_title), null);
             developerRootAccess.setIcon(R.drawable.ic_zp_key_round);
-            developerRootAccess.setKey(StatusActivity.INTERNAL_ROOT_ACCESS);
+            developerRootAccess.setKey(SettingsRoutes.INTERNAL_ROOT_ACCESS);
             developerRootAccess.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).recheckRootAccess();
+                settingsHost().recheckRootAccess();
                 return true;
             });
             section.add(developerRootAccess);
@@ -248,7 +240,7 @@ public final class SectionActivity {
             developerRuntimeStatus.setKey("internal.developer_runtime_status");
             developerRuntimeStatus.dot(runtimeDotColor(counts));
             developerRuntimeStatus.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).openPage(
+                settingsHost().openPage(
                         new SelfCheckActivity.SelfCheckFragment(),
                         getString(R.string.zp_self_check_page_title));
                 return true;
@@ -261,7 +253,7 @@ public final class SectionActivity {
             catalog.setIcon(R.drawable.ic_zp_map);
             catalog.setKey("internal.developer_compatibility_catalog");
             catalog.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).openPage(
+                settingsHost().openPage(
                         new CompatibilityCatalogActivity.CatalogFragment(),
                         getString(R.string.zp_compatibility_catalog_title));
                 return true;
@@ -276,7 +268,7 @@ public final class SectionActivity {
             report.setKey(DEVELOPER_REPORT);
             report.setIcon(R.drawable.ic_zp_bug);
             report.setOnPreferenceClickListener(preference -> {
-                ((StatusActivity) requireActivity()).openPage(
+                settingsHost().openPage(
                         new DiagnosticReportActivity.ReportFragment(),
                         getString(R.string.zp_diagnostic_title));
                 return true;
@@ -353,14 +345,14 @@ public final class SectionActivity {
         }
 
         private String compatibilityCatalogSummary(Context context) {
-            SymbolSchema.Active active = SymbolSchema.active(context);
+            SymbolProfile active = SymbolSchema.active(context);
             return active.valid
                     ? null
                     : getString(R.string.zp_compatibility_catalog_summary_unmapped,
                     active.installedVersionCode, active.profileCount);
         }
 
-        private void addRowsForKey(ZpSection section, SymbolSchema.Active schema, String key) {
+        private void addRowsForKey(ZpSection section, SymbolProfile schema, String key) {
             Context context = requireContext();
             Context target = targetContext();
             if (Tweaks.KEY_DEFAULT_INBOX_FILTER.equals(key)) {
@@ -402,6 +394,8 @@ public final class SectionActivity {
                 dependency = Tweaks.KEY_FILTER_POPOVER_CATEGORIES;
             } else if (Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS.equals(item.key)) {
                 dependency = Tweaks.KEY_AUTO_RECORD_CALLS;
+            } else if (Tweaks.KEY_ASK_LINK_HANDLER.equals(item.key)) {
+                dependency = Tweaks.KEY_OPEN_LINKS_EXTERNALLY;
             }
             if (dependency == null) section.add(row);
             else section.addDependent(row, dependency);
@@ -411,7 +405,7 @@ public final class SectionActivity {
                 recordingsRow.setIcon(R.drawable.ic_zp_mic);
                 recordingsRow.value(getString(R.string.zp_loading));
                 recordingsRow.setOnPreferenceClickListener(preference -> {
-                    ((StatusActivity) requireActivity()).openPage(
+                    settingsHost().openPage(
                             new CallRecordingsActivity.RecordingsFragment(),
                             getString(R.string.zp_call_recordings_title));
                     return true;
@@ -536,7 +530,7 @@ public final class SectionActivity {
         }
 
         private Preference implementedPreference(Context context, Context target,
-                                                 SymbolSchema.Active schema, Tweaks.Item item) {
+                                                 SymbolProfile schema, Tweaks.Item item) {
             TweakHookInfo.Info hookInfo = TweakHookInfo.forKey(item.key, schema);
             String behaviorSummary = item.summaryRes == 0 ? "" : getString(item.summaryRes);
             String hookSummary = hookInfo.driftProne && !schema.valid
@@ -614,7 +608,7 @@ public final class SectionActivity {
                     == PackageManager.PERMISSION_GRANTED;
         }
 
-        private Preference plannedPreference(Context context, SymbolSchema.Active schema, Tweaks.Item item) {
+        private Preference plannedPreference(Context context, SymbolProfile schema, Tweaks.Item item) {
             String summary = item.summaryRes == 0 ? "" : getString(item.summaryRes);
             Preference preference = PreferenceUi.unavailable(context,
                     getString(item.titleRes),
@@ -705,7 +699,8 @@ public final class SectionActivity {
             if (Tweaks.KEY_CUSTOM_REACTION.equals(key)) {
                 return new String[]{"messages.custom_reaction", "messages.custom_reaction.button"};
             }
-            if (Tweaks.KEY_OPEN_LINKS_EXTERNALLY.equals(key)) {
+            if (Tweaks.KEY_OPEN_LINKS_EXTERNALLY.equals(key)
+                    || Tweaks.KEY_ASK_LINK_HANDLER.equals(key)) {
                 return new String[]{Tweaks.KEY_OPEN_LINKS_EXTERNALLY};
             }
             if (Tweaks.KEY_BLOCK_SEEN_STATUS.equals(key)) {

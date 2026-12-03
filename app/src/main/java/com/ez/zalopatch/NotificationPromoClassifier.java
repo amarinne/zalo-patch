@@ -1,7 +1,6 @@
 package com.ez.zalopatch;
 
 import android.app.Notification;
-import android.os.Build;
 import android.os.Bundle;
 
 import java.text.Normalizer;
@@ -89,7 +88,7 @@ public final class NotificationPromoClassifier {
     }
 
     static String channelId(Notification notification) {
-        if (notification == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        if (notification == null) {
             return "";
         }
         return notification.getChannelId();
@@ -97,7 +96,6 @@ public final class NotificationPromoClassifier {
 
     private static boolean hasShortcut(Notification notification) {
         return notification != null
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && notification.getShortcutId() != null;
     }
 

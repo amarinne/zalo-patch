@@ -1,64 +1,32 @@
 package com.ez.zalopatch.xposed.core;
 
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInfo;
-import android.database.Cursor;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 
 import com.ez.zalopatch.BuildConfig;
-import com.ez.zalopatch.HostPackages;
 import com.ez.zalopatch.DexKitCache;
-import com.ez.zalopatch.DexKitMirror;
 import com.ez.zalopatch.DexKitPilotPolicy;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
 import com.ez.zalopatch.FingerprintResolver;
+import com.ez.zalopatch.HashUtils;
 import com.ez.zalopatch.HookConfig;
-import com.ez.zalopatch.SelfCheckReceiver;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * DexKit pilot adapter at the symbol/preflight boundary (Zalo process side).
- *
- * <p>Selection order for the pilot family only, decided by {@link DexKitPilotPolicy}: valid
- * exact catalog/bundled mapping first; when it is absent or fails preflight, validated
- * DexKit results before neighbouring profiles. A pending scan disables the pilot instead
- * of leaking neighbouring flags into it; ambiguous or contradictory DexKit evidence leaves
- * the pilot unavailable rather than bypassing it with a neighbouring mapping. When DexKit
- * itself is unavailable, the existing fallback policy applies and the source names it
- * explicitly.
- *
- * <p>Cold scans run on a daemon background thread, never on the UI thread. A fresh scan
- * applies at the next restart; the scan session reports {@code pending} meanwhile. Warm
- * starts read the validated cache before any hook installs. Hook installation stays
- * distinct from observed execution: these rows never claim {@code active}.
- */
 final class DexKitZinstantResolver {
     static final String FEATURE_CACHE = "dexkit_cache";
     static final String FEATURE_SCAN = "dexkit_scan";
-    private static final Uri PROVIDER = Uri.parse("content://com.ez.zalopatch.config");
-    private static final Uri CACHE_URI = Uri.parse("content://com.ez.zalopatch.config/dexkit_cache");
     private static final AtomicBoolean SCAN_RUNNING = new AtomicBoolean(false);
     private static final AtomicBoolean SCAN_DONE_THIS_PROCESS = new AtomicBoolean(false);
 
     private DexKitZinstantResolver() {
     }
 
-    /** Per-anchor pilot selection consumed by {@code MainFeatures}. */
     static final class Pilot {
         final boolean messageCompatible;
         final String messageError;
@@ -109,10 +77,11 @@ final class DexKitZinstantResolver {
             applyRow(FEATURE_CACHE, decision.cacheRow);
             return Pilot.fromDecision(decision);
         }
-        HostIdentity host = hostIdentity(context);
-        CacheRead read = readCache(context, host);
+        DexKitScanTransport.HostIdentity host = DexKitScanTransport.hostIdentity(context);
+        DexKitScanTransport.CacheRead read = DexKitScanTransport.readCache(context, host);
         coverage.cachePresent = read != null && read.entry != null;
-        boolean bound = host != null && coverage.cachePresent && cacheBinds(read.entry, host);
+        boolean bound = host != null && coverage.cachePresent
+                && DexKitScanTransport.cacheBinds(read.entry, host);
         coverage.cacheBound = bound;
         if (bound) {
             DexKitCache.Entry entry = read.entry;
@@ -129,9 +98,9 @@ final class DexKitZinstantResolver {
             coverage.cacheFeedName = entry.feedBind;
             coverage.cachePartialAttempts = entry.partialAttempts;
             coverage.cacheAdUsable = coverage.cacheAdPresent
-                    && preflights(loader, entry.adBind, "");
+                    && DexKitScanTransport.preflights(loader, entry.adBind, "");
             coverage.cacheFeedUsable = coverage.cacheFeedPresent
-                    && preflights(loader, "", entry.feedBind);
+                    && DexKitScanTransport.preflights(loader, "", entry.feedBind);
         }
         if (read == null) {
             coverage.dexkitAvailable = false;
@@ -143,8 +112,6 @@ final class DexKitZinstantResolver {
             coverage.dexkitAvailable = read.scanAllowed;
             coverage.unavailableReason = read.scanReason;
         }
-        // Neighbouring coverage is consulted only through the explicit DexKit-unavailable
-        // fallback inside the policy — never as the post-adoption aggregate for pending paths.
         coverage.neighborAdopted = fallbackAdopted;
         coverage.neighborMessage = effective != null && effective.zinstantMessage;
         coverage.neighborFeed = effective != null && effective.zinstantFeed;
@@ -157,11 +124,9 @@ final class DexKitZinstantResolver {
         if (decision.markScanRow) {
             applyRow(FEATURE_SCAN, decision.scanRow);
         }
-        // The family resolver owns current family entries, including pilot rejection
-        // and retries. A pilot-only write or clear would discard healthy siblings.
         boolean familyOwned = bound && !read.entry.families.isEmpty();
         if (decision.clearCache && !familyOwned) {
-            clearCache(context);
+            DexKitScanTransport.clearCache(context);
         }
         if (decision.kickScan && host != null && !familyOwned) {
             int previousAttempts = bound && read != null && read.entry != null
@@ -179,16 +144,12 @@ final class DexKitZinstantResolver {
         SelfCheckRegistry.markStatus(feature, row.status, row.target, row.detail, row.error);
     }
 
-    /**
-     * Comparison mode: when the exact profile is active and a valid cache entry exists for the
-     * same host code, record agreement without changing hook targets.
-     */
     static void comparisonMode(Context context) {
         try {
-            HostIdentity host = hostIdentity(context);
-            CacheRead read = readCache(context, host);
+            DexKitScanTransport.HostIdentity host = DexKitScanTransport.hostIdentity(context);
+            DexKitScanTransport.CacheRead read = DexKitScanTransport.readCache(context, host);
             if (host == null || read == null || read.entry == null
-                    || !cacheBinds(read.entry, host)) {
+                    || !DexKitScanTransport.cacheBinds(read.entry, host)) {
                 SelfCheckRegistry.markStatus(FEATURE_SCAN, "ok", "standby",
                         "exact profile active; no comparable dexkit result", "");
                 return;
@@ -207,18 +168,9 @@ final class DexKitZinstantResolver {
         }
     }
 
-    static boolean preflights(ClassLoader loader, String adBind, String feedBind) {
-        try {
-            List<String> errors = new ArrayList<>();
-            return SymbolPreflight.checkZinstantDescriptors(loader, adBind, feedBind, errors);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    static void maybeScanInBackground(Context context, HostIdentity host,
-                                            int previousPartialAttempts) {
-        if (DexKitFamilyResolver.scanKickedThisProcess()) {
+    static void maybeScanInBackground(Context context, DexKitScanTransport.HostIdentity host,
+                                      int previousPartialAttempts) {
+        if (DexKitScanTransport.familyScanKicked()) {
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending", "family scan covers",
                     "the extended family scan already resolves the pilot anchors", "");
             return;
@@ -235,7 +187,7 @@ final class DexKitZinstantResolver {
         }
         final Context appContext = context.getApplicationContext() != null
                 ? context.getApplicationContext() : context;
-        final HostIdentity snapshot = host;
+        final DexKitScanTransport.HostIdentity snapshot = host;
         final int previousAttempts = previousPartialAttempts;
         SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending", "scan started",
                 "cold scan off the UI thread; cache applies at the next restart", "");
@@ -253,10 +205,10 @@ final class DexKitZinstantResolver {
         worker.start();
     }
 
-    static void runScan(Context context, HostIdentity host, int previousPartialAttempts) {
+    static void runScan(Context context, DexKitScanTransport.HostIdentity host,
+                        int previousPartialAttempts) {
         long started = System.nanoTime();
-        String scope = mirrorScope(host);
-        Bundle claim = claimScan(context, host);
+        Bundle claim = DexKitScanTransport.claimScan(context, host);
         if (claim == null || !claim.getBoolean("allowed", false)) {
             String reason = claim == null ? "scan unavailable"
                     : claim.getString("reason", "scan unavailable");
@@ -275,7 +227,7 @@ final class DexKitZinstantResolver {
             loadError = throwable.getClass().getSimpleName();
         }
         if (loadError != null) {
-            recordFailure(context, host, "native_load_failed: " + loadError);
+            DexKitScanTransport.recordFailure(context, host, "native_load_failed: " + loadError);
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "native_load_failed",
                     loadError + "; existing fallback policy applies", "");
             return;
@@ -283,10 +235,10 @@ final class DexKitZinstantResolver {
         String codeDigest;
         long apkSize;
         try {
-            codeDigest = sha256(new File(host.sourceDir));
+            codeDigest = HashUtils.sha256(new File(host.sourceDir));
             apkSize = new File(host.sourceDir).length();
         } catch (Throwable throwable) {
-            recordFailure(context, host, "apk_hash_failed");
+            DexKitScanTransport.recordFailure(context, host, "apk_hash_failed");
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "apk_hash_failed",
                     throwable.getClass().getSimpleName(), "");
             return;
@@ -295,18 +247,18 @@ final class DexKitZinstantResolver {
         try {
             results = DexKitBridgeRunner.scanBaseApk(host.sourceDir);
         } catch (Throwable throwable) {
-            recordFailure(context, host, "bridge_failed");
+            DexKitScanTransport.recordFailure(context, host, "bridge_failed");
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "failed", "bridge_failed",
                     "", throwable.getClass().getSimpleName());
             return;
         }
         boolean retained = DexKitZinstantFingerprint.isRetainedVersion(host.versionCode);
         FingerprintResolver.Resolution ad = DexKitZinstantFingerprint.evaluate(
-                DexKitZinstantFingerprint.ANCHOR_AD_BIND, withViewFlags(
+                DexKitZinstantFingerprint.ANCHOR_AD_BIND, DexKitScanTransport.withViewFlags(
                         host.loader, DexKitZinstantFingerprint.ANCHOR_AD_BIND, results[0]),
                 codeDigest, codeDigest, retained);
         FingerprintResolver.Resolution feed = DexKitZinstantFingerprint.evaluate(
-                DexKitZinstantFingerprint.ANCHOR_FEED_BIND, withViewFlags(
+                DexKitZinstantFingerprint.ANCHOR_FEED_BIND, DexKitScanTransport.withViewFlags(
                         host.loader, DexKitZinstantFingerprint.ANCHOR_FEED_BIND, results[1]),
                 codeDigest, codeDigest, retained);
         long durationMs = (System.nanoTime() - started) / 1000000L;
@@ -332,7 +284,7 @@ final class DexKitZinstantResolver {
         DexKitPilotPolicy.ScanOutcome outcome =
                 DexKitPilotPolicy.resolveScanOutcome(scanInputs);
         if (!outcome.record) {
-            recordFailure(context, host, outcome.retryReason);
+            DexKitScanTransport.recordFailure(context, host, outcome.retryReason);
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", outcome.retryReason, "", "");
             return;
         }
@@ -341,13 +293,13 @@ final class DexKitZinstantResolver {
             List<String> errors = new ArrayList<>();
             if (!SymbolPreflight.checkZinstantDescriptors(host.loader, entry.adBind,
                     entry.feedBind, errors)) {
-                recordFailure(context, host, "preflight_failed");
+                DexKitScanTransport.recordFailure(context, host, "preflight_failed");
                 SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "preflight_failed",
                         String.join("; ", errors), "");
                 return;
             }
         }
-        Bundle recorded = recordCache(context, DexKitCache.serialize(entry));
+        Bundle recorded = DexKitScanTransport.recordCache(context, DexKitCache.serialize(entry));
         if (recorded != null && recorded.getBoolean("recorded", false)) {
             String detail = (entry.negative ? "confirmed miss " : "cache ready ")
                     + "rev " + entry.queryRevision
@@ -356,321 +308,16 @@ final class DexKitZinstantResolver {
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending",
                     entry.negative ? "no_match" : "cache ready",
                     detail + "; applies at the next restart", "");
-        } else if (reportCacheFallback(context, DexKitCache.serialize(entry))) {
+        } else if (DexKitScanTransport.reportCacheFallback(context,
+                DexKitCache.serialize(entry))) {
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending",
                     entry.negative ? "no_match" : "fallback reported",
                     "scan outcome sent by broadcast; applies after the module records it"
                             + " and Zalo restarts", "");
         } else {
-            recordFailure(context, host, "cache_rejected");
+            DexKitScanTransport.recordFailure(context, host, "cache_rejected");
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "cache_rejected",
                     "module process refused the scan result", "");
         }
-    }
-
-    static List<DexKitZinstantFingerprint.MethodHit> withViewFlags(
-            ClassLoader loader, String anchor, DexKitBridgeRunner.QueryResult result) {
-        List<DexKitZinstantFingerprint.MethodHit> hits = new ArrayList<>();
-        if (result == null) {
-            return hits;
-        }
-        String owner = DexKitZinstantFingerprint.expectedOwner(anchor);
-        boolean viewBoundary = false;
-        boolean hasConstructor = false;
-        try {
-            Class<?> view = Class.forName(owner, false, loader);
-            viewBoundary = android.view.View.class.isAssignableFrom(view);
-            hasConstructor = view.getDeclaredConstructors().length > 0;
-        } catch (Throwable ignored) {
-        }
-        for (DexKitBridgeRunner.RawHit raw : result.hits) {
-            hits.add(new DexKitZinstantFingerprint.MethodHit(raw.className, raw.methodName,
-                    raw.returnTypeName, raw.paramCount, viewBoundary, hasConstructor));
-        }
-        return hits;
-    }
-
-    /** Best-effort skew recovery; see {@link #clearCache}. */
-    static void clearCache(Context context) {
-        try {
-            if (context.getContentResolver().call(PROVIDER, "clear_dexkit_cache", null, null)
-                    != null) {
-                return;
-            }
-        } catch (Throwable ignored) {
-        }
-        sendDexkitFallback(context, SelfCheckReceiver.ACTION_CLEAR_DEXKIT_CACHE, null);
-    }
-
-    static Bundle claimExtras(HostIdentity host) {
-        Bundle extras = new Bundle();
-        extras.putLong("version_code", host.versionCode);
-        extras.putLong("last_update_time", host.lastUpdateTime);
-        return extras;
-    }
-
-    static void recordFailure(Context context, HostIdentity host, String reason) {
-        try {
-            Bundle extras = new Bundle();
-            extras.putString("reason", reason);
-            extras.putLong("version_code", host.versionCode);
-            extras.putLong("last_update_time", host.lastUpdateTime);
-            Bundle response = context.getContentResolver().call(
-                    PROVIDER, "record_dexkit_scan_failure", null, extras);
-            if (response != null && response.getBoolean("recorded", false)) {
-                return;
-            }
-        } catch (Throwable ignored) {
-        }
-        Bundle fallback = new Bundle();
-        fallback.putString("scope", mirrorScope(host));
-        sendDexkitFallback(context, SelfCheckReceiver.ACTION_RECORD_DEXKIT_FAILURE, fallback);
-    }
-
-    static Bundle recordCache(Context context, String json) {
-        try {
-            Bundle extras = new Bundle();
-            extras.putString("json", json);
-            return context.getContentResolver().call(PROVIDER, "record_dexkit_cache", null, extras);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    static Bundle providerCall(Context context, String method, String arg, Bundle extras) {
-        try {
-            return context.getContentResolver().call(PROVIDER, method, arg, extras);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * Claims the scan slot. Provider first; when the Zalo process cannot reach the
-     * module provider, the mirrored budget decides (no cross-process slot, so the
-     * caller additionally scans at most once per process).
-     */
-    static Bundle claimScan(Context context, HostIdentity host) {
-        Bundle provider = providerCall(context, "claim_dexkit_scan",
-                String.valueOf(host.versionCode), claimExtras(host));
-        if (provider != null) {
-            return provider;
-        }
-        if (HostPackages.renamed(context)) {
-            Bundle unavailable = new Bundle();
-            unavailable.putBoolean("allowed", false);
-            unavailable.putString("reason", "Clone provider unavailable");
-            return unavailable;
-        }
-        DexKitMirror.Claim claim = DexKitMirror.claimFromMirror(
-                DexKitMirror.readBudget(), mirrorScope(host), System.currentTimeMillis());
-        Bundle mirror = new Bundle();
-        mirror.putBoolean("allowed", claim.allowed);
-        mirror.putString("reason", claim.reason.isEmpty() ? "mirror budget" : claim.reason);
-        mirror.putInt("failures", claim.failures);
-        return mirror;
-    }
-
-    /**
-     * Reports a finished scan to the module process by broadcast when the provider is
-     * unreachable. Returns true when the broadcast was sent (delivery itself is
-     * async; the module validates and re-mirrors on receipt).
-     */
-    static boolean reportCacheFallback(Context context, String json) {
-        if (json == null || json.isEmpty()) {
-            return false;
-        }
-        Bundle extras = new Bundle();
-        extras.putString("json", json);
-        return sendDexkitFallback(context, SelfCheckReceiver.ACTION_RECORD_DEXKIT_CACHE,
-                extras);
-    }
-
-    /**
-     * Zalo-to-module broadcast transport, mirroring the self-check and runtime
-     * discovery fallbacks. Requires API 34+ shareIdentity so the module can sender-check
-     * the Zalo package; below that the provider is the only path.
-     */
-    static boolean sendDexkitFallback(Context context, String action, Bundle extras) {
-        if (context == null || Build.VERSION.SDK_INT < 34) {
-            return false;
-        }
-        try {
-            Intent intent = new Intent(action);
-            intent.setComponent(new ComponentName("com.ez.zalopatch",
-                    "com.ez.zalopatch.SelfCheckReceiver"));
-            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-            if (extras != null) {
-                intent.putExtras(extras);
-            }
-            android.app.BroadcastOptions options =
-                    android.app.BroadcastOptions.makeBasic();
-            options.setShareIdentityEnabled(true);
-            context.sendBroadcast(intent, null, options.toBundle());
-            return true;
-        } catch (Throwable throwable) {
-            XpLog.i("ZaloPatch: DexKit fallback failed "
-                    + throwable.getClass().getSimpleName());
-            return false;
-        }
-    }
-
-    static boolean cacheBinds(DexKitCache.Entry entry, HostIdentity host) {
-        // The digest itself is trusted here: the scan wrote it for this exact version,
-        // lightweight identity, and file size, and the equality below re-establishes all of
-        // those. A same-timestamp replacement of identical size is the accepted residual risk
-        // (see DexKitCache.bindsTo); live preflight remains the load-bearing check.
-        return DexKitCache.bindsTo(entry, host.versionCode, entry.codeDigest,
-                host.lastUpdateTime, host.apkSize,
-                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
-                BuildConfig.VERSION_CODE);
-    }
-
-    private static String sha256(File file) throws Exception {
-        try (InputStream input = new FileInputStream(file)) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] buffer = new byte[64 * 1024];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                digest.update(buffer, 0, count);
-            }
-            byte[] hash = digest.digest();
-            StringBuilder hex = new StringBuilder(hash.length * 2);
-            for (byte item : hash) {
-                hex.append(String.format(Locale.ROOT, "%02x", item & 0xff));
-            }
-            return hex.toString();
-        }
-    }
-
-    static HostIdentity hostIdentity(Context context) {
-        try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(HostPackages.target(context), 0);
-            ApplicationInfo application = info.applicationInfo;
-            if (application == null || application.sourceDir == null) {
-                return null;
-            }
-            long versionCode = android.os.Build.VERSION.SDK_INT >= 28
-                    ? info.getLongVersionCode() : info.versionCode;
-            long apkSize = new File(application.sourceDir).length();
-            return new HostIdentity(versionCode, info.lastUpdateTime, application.sourceDir,
-                    apkSize, context.getClassLoader());
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * Reads the cache entry plus the scan budget. Returns null when neither the provider
-     * nor the property mirror is reachable, which the policy treats as DexKit-unavailable
-     * (neighbouring fallback) rather than as a pending scan. Provider first (Fold3 /
-     * shell path), mirror second (devices where the Zalo process cannot resolve the
-     * module provider, observed on HyperOS / Android 16).
-     */
-    static CacheRead readCache(Context context, HostIdentity host) {
-        if (HostPackages.renamed(context)) return readProviderCache(context);
-        if (HookConfig.hasAuthoritativeSnapshot()) return readMirrorCache(host);
-        CacheRead provider = readProviderCache(context);
-        if (provider != null) {
-            return provider;
-        }
-        return readMirrorCache(host);
-    }
-
-    static CacheRead readProviderCache(Context context) {
-        try (Cursor cursor = context.getContentResolver().query(CACHE_URI, null, null, null,
-                null)) {
-            if (cursor == null || !cursor.moveToFirst()) {
-                return null;
-            }
-            CacheRead read = new CacheRead();
-            int jsonIndex = cursor.getColumnIndex("json");
-            int validIndex = cursor.getColumnIndex("valid");
-            int allowedIndex = cursor.getColumnIndex("scan_allowed");
-            int failuresIndex = cursor.getColumnIndex("scan_failures");
-            int reasonIndex = cursor.getColumnIndex("scan_reason");
-            String json = jsonIndex < 0 ? "" : cursor.getString(jsonIndex);
-            boolean valid = validIndex >= 0 && cursor.getInt(validIndex) == 1;
-            if (valid && json != null && !json.isEmpty()) {
-                try {
-                    read.entry = DexKitCache.parse(json);
-                } catch (Throwable ignored) {
-                }
-            }
-            read.scanAllowed = allowedIndex >= 0 && cursor.getInt(allowedIndex) == 1;
-            read.scanFailures = failuresIndex < 0 ? 0 : cursor.getInt(failuresIndex);
-            read.scanReason = reasonIndex < 0 ? "" : cursor.getString(reasonIndex);
-            if (read.scanReason == null) {
-                read.scanReason = "";
-            }
-            return read;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * Mirror fallback for {@link #readProviderCache}. Returns null when the mirror was
-     * never seeded (no transport at all); otherwise the mirrored entry is accepted only
-     * when its cheap host-identity fields match, and the scan budget comes from the
-     * mirrored counters. Fail-closed: an empty mirror never authorizes a scan.
-     */
-    static CacheRead readMirrorCache(HostIdentity host) {
-        try {
-            if (host == null) {
-                return null;
-            }
-            DexKitCache.Entry entry = DexKitMirror.readCacheEntry();
-            DexKitMirror.Budget budget = DexKitMirror.readBudget();
-            if (entry == null && budget == null) {
-                return null;
-            }
-            String scope = mirrorScope(host);
-            DexKitMirror.Claim claim = DexKitMirror.claimFromMirror(
-                    budget, scope, System.currentTimeMillis());
-            CacheRead read = new CacheRead();
-            if (entry != null && DexKitMirror.mirrorBinds(entry, host.versionCode,
-                    host.lastUpdateTime, host.apkSize,
-                    DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
-                    BuildConfig.VERSION_CODE)) {
-                read.entry = entry;
-            }
-            read.scanAllowed = claim.allowed;
-            read.scanFailures = claim.failures;
-            read.scanReason = claim.reason;
-            return read;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    static String mirrorScope(HostIdentity host) {
-        return DexKitPilotPolicy.budgetScope(host.versionCode, host.lastUpdateTime,
-                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
-                BuildConfig.VERSION_CODE);
-    }
-
-    static final class HostIdentity {
-        final long versionCode;
-        final long lastUpdateTime;
-        final String sourceDir;
-        final long apkSize;
-        final ClassLoader loader;
-
-        HostIdentity(long versionCode, long lastUpdateTime, String sourceDir, long apkSize,
-                     ClassLoader loader) {
-            this.versionCode = versionCode;
-            this.lastUpdateTime = lastUpdateTime;
-            this.sourceDir = sourceDir == null ? "" : sourceDir;
-            this.apkSize = apkSize;
-            this.loader = loader;
-        }
-    }
-
-    static final class CacheRead {
-        DexKitCache.Entry entry;
-        boolean scanAllowed = true;
-        int scanFailures;
-        String scanReason = "";
     }
 }

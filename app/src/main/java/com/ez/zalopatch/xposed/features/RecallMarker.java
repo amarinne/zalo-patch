@@ -14,7 +14,7 @@ import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.R;
 import com.ez.zalopatch.RecallIdentity;
 import com.ez.zalopatch.RecallMarkerStore;
-import com.ez.zalopatch.SymbolSchema;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
 import com.ez.zalopatch.xposed.core.XpHooks;
 import java.lang.reflect.Method;
@@ -43,7 +43,7 @@ final class RecallMarker {
     private final AtomicBoolean rendered = new AtomicBoolean();
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    RecallMarker(ClassLoader loader, Class<?> model, SymbolSchema.Active schema,
+    RecallMarker(ClassLoader loader, Class<?> model, SymbolProfile schema,
                  IdentityReader identities, List<XpHooks.Handle> handles) throws Exception {
         this.identities = identities;
         Context context = HookConfig.resolveFallbackContextForHooks();

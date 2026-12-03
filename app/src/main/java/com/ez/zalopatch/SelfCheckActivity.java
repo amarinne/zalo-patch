@@ -37,7 +37,7 @@ public final class SelfCheckActivity {
             Context target = targetContext();
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
 
-            SymbolSchema.Active schema = SymbolSchema.active(target);
+            SymbolProfile schema = SymbolSchema.active(target);
             screen.addPreference(PreferenceUi.info(context,
                     getString(R.string.zp_about_version, BuildConfig.VERSION_NAME),
                     getString(R.string.zp_about_meta, BuildConfig.VERSION_CODE,
@@ -162,10 +162,6 @@ public final class SelfCheckActivity {
                     .setMessage(row.debugDetails(requireContext()))
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
-        }
-
-        private Context targetContext() {
-            return ((StatusActivity) requireActivity()).settingsContext();
         }
     }
 }

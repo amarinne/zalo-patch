@@ -8,6 +8,11 @@ public final class ZaloPackageReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || intent.getData() == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_PACKAGE_ADDED.equals(action)
+                && !Intent.ACTION_PACKAGE_REPLACED.equals(action)) {
+            return;
+        }
         String changed = intent.getData().getSchemeSpecificPart();
         Context appContext = context.getApplicationContext();
         // Route the changed package to its own scope. An unregistered rename is ignored; it is
@@ -21,7 +26,7 @@ public final class ZaloPackageReceiver extends BroadcastReceiver {
         final PendingResult result = goAsync();
         new Thread(() -> {
             try {
-                DexKitMirror.sync(scoped);
+                FrameworkConfig.syncDexKitMirror(scoped);
             } finally {
                 result.finish();
             }

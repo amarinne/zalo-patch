@@ -17,10 +17,14 @@ import java.util.List;
  */
 public final class DexKitMeFingerprint {
     public static final String ANCHOR_BUILDER = "symbols.me.current_builder_method";
+    public static final String ANCHOR_FULL_ZINSTANT_PREDICATE =
+            "symbols.me.full_zinstant_predicate_method";
 
     public static final String QUERY_BUILDERS = "me.builders";
+    public static final String QUERY_FULL_ZINSTANT_PREDICATE = "me.full_zinstant_predicate";
 
     public static final String OWNER_TAB_ME = "com.zing.zalo.ui.maintab.me.TabMeView";
+    public static final String FULL_ZINSTANT_CONFIG_KEY = "features@tabme@fullzins@enable";
 
     private DexKitMeFingerprint() {
     }
@@ -91,6 +95,36 @@ public final class DexKitMeFingerprint {
         }
         if (ambiguous) {
             return new Resolution("", "ambiguous");
+        }
+        if (match == null || match.isEmpty()) {
+            return new Resolution("", "no_candidates");
+        }
+        return new Resolution(match, "resolved");
+    }
+
+    /**
+     * Resolves the TabMe full-Zinstant layout predicate: the unique zero-arg boolean
+     * method on {@code TabMeView} matching the config key query.
+     */
+    public static Resolution evaluateFullZinstantPredicate(List<MethodHit> hits) {
+        if (hits == null) {
+            return new Resolution("", "no_candidates");
+        }
+        String match = null;
+        for (MethodHit hit : hits) {
+            if (hit == null || !OWNER_TAB_ME.equals(hit.owner) || hit.paramCount != 0) {
+                continue;
+            }
+            if (!"boolean".equals(DexKitTelemetryFingerprint.normalize(hit.returnType))) {
+                continue;
+            }
+            if (match != null) {
+                if (!match.equals(hit.name)) {
+                    return new Resolution("", "ambiguous");
+                }
+                continue;
+            }
+            match = hit.name;
         }
         if (match == null || match.isEmpty()) {
             return new Resolution("", "no_candidates");

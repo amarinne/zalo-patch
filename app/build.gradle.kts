@@ -116,22 +116,25 @@ android {
         // supported by the legacy API 82 entry ends with this migration.
         minSdk = 26
         targetSdk = 34
-        versionCode = 387
-        versionName = "0.5.3"
+        versionCode = 395
+        versionName = "0.5.9"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         buildConfigField("String", "DIAGNOSTIC_INTAKE_URL", "\"$diagnosticIntakeUri\"")
         buildConfigField("String", "SYMBOL_CATALOG_URL", "\"$symbolCatalogUri\"")
-        testInstrumentationRunnerArguments["class"] = listOf(
-            "com.ez.zalopatch.SettingsBackupTest",
-            "com.ez.zalopatch.FrameworkConfigTest",
-            "com.ez.zalopatch.NotificationHistoryStoreTest",
-            "com.ez.zalopatch.CallRecordingTranscoderTest",
-            "com.ez.zalopatch.SymbolSchemaProfileTest",
-            "com.ez.zalopatch.DiagnosticReportingTest",
-            "com.ez.zalopatch.SettingsUiSmokeTest",
-            "com.ez.zalopatch.InstanceUiTest",
-            "com.ez.zalopatch.TweakHookInfoCoverageTest"
-        ).joinToString(",")
+        val instrumentationManifestJson = providers
+            .fileContents(layout.projectDirectory.file("instrumentation-tests.json"))
+            .asText
+            .get()
+        val instrumentationManifest =
+            JsonSlurper().parseText(instrumentationManifestJson) as Map<*, *>
+        val instrumentationClasses = (
+            (instrumentationManifest["headless"] as List<*>) +
+                (instrumentationManifest["ui"] as List<*>)
+            ).map { it.toString() }
+        require(instrumentationClasses.isNotEmpty()) {
+            "instrumentation-tests.json must declare instrumentation test classes"
+        }
+        testInstrumentationRunnerArguments["class"] = instrumentationClasses.joinToString(",")
     }
 
     buildFeatures {
@@ -163,6 +166,16 @@ android {
         // values-vi intentionally translates only ordinary user-facing copy; developer and
         // diagnostic surfaces fall back to English by contract.
         disable += "MissingTranslation"
+        error += setOf(
+            "DefaultLocale",
+            "UnusedResources",
+            "UnusedQuantity",
+            "ObsoleteSdkInt",
+            "UnsafeProtectedBroadcastReceiver",
+            "InlinedApi",
+            "ClickableViewAccessibility",
+            "DuplicateCreateDexKit"
+        )
     }
 
     compileOptions {

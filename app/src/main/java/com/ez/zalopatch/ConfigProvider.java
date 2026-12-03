@@ -14,10 +14,10 @@ import android.os.Process;
 import java.util.Map;
 
 public final class ConfigProvider extends ContentProvider {
-    public static final String AUTHORITY = "com.ez.zalopatch.config";
-    public static final Uri URI = Uri.parse("content://" + AUTHORITY + "/prefs");
-    public static final Uri NOTIFICATION_HISTORY_URI = Uri.parse("content://" + AUTHORITY + "/notification_history");
-    private static final String HOST_PACKAGE = "host_package";
+    public static final String AUTHORITY = ModuleIpcContract.AUTHORITY;
+    public static final Uri URI = ModuleIpcContract.prefsUri();
+    public static final Uri NOTIFICATION_HISTORY_URI = ModuleIpcContract.notificationHistoryUri();
+    private static final String HOST_PACKAGE = ModuleIpcContract.PARAM_HOST_PACKAGE;
     private static final String SELF_CHECK_PREFIX = "selfcheck.";
     private static final String KEY_SELF_CHECK_GENERATION = "internal.selfcheck_generation";
     private static final String KEY_SELF_CHECK_RUN_ID = "internal.selfcheck_run_id";
@@ -109,7 +109,7 @@ public final class ConfigProvider extends ContentProvider {
                 "artifact_status", "artifact_generation", "artifact_verification",
                 "artifact_compatible", "catalog_status", "catalog_sequence", "catalog_digest"
         });
-        SymbolSchema.Active active = SymbolSchema.active(context);
+        SymbolProfile active = SymbolSchema.active(context);
         ZaloArtifactState.Compatibility compatibility = ZaloArtifactState.currentCompatibility(context);
         cursor.addRow(new Object[]{
                 active.source,
@@ -143,7 +143,7 @@ public final class ConfigProvider extends ContentProvider {
                 "scan_allowed", "scan_failures", "scan_reason"
         });
         DexKitCache.Entry entry = DexKitStore.load(context);
-        DexKitStore.ScanState state = DexKitStore.scanState(
+        DexKitPilotPolicy.ScanState state = DexKitStore.scanState(
                 context, System.currentTimeMillis(), dexkitScope(context));
         if (entry == null) {
             cursor.addRow(new Object[]{"", "DexKit pilot cache", 0, "no cache",
@@ -241,20 +241,20 @@ public final class ConfigProvider extends ContentProvider {
         if (getContext() == null) {
             return null;
         }
-        if (CallRecordingStore.REPORT_FINALIZATION.equals(method)) {
+        if (ModuleIpcContract.METHOD_REPORT_CALL_FINALIZATION.equals(method)) {
             if (Binder.getCallingUid() != Process.myUid() || extras == null
                     || !CallRecordingStore.isPendingName(arg)) return null;
             CallRecordingStore.reportFinalization(getContext(), arg, extras.getLong("size"),
                     extras.getString("error", ""));
             return Bundle.EMPTY;
         }
-        if ("is_host_allowed".equals(method)) {
+        if (ModuleIpcContract.METHOD_IS_HOST_ALLOWED.equals(method)) {
             Bundle result = new Bundle();
             result.putBoolean("allowed", arg != null
                     && arg.equals(HostPackages.callerPackage(getContext(), Binder.getCallingUid())));
             return result;
         }
-        if ("set_host_packages".equals(method)) {
+        if (ModuleIpcContract.METHOD_SET_HOST_PACKAGES.equals(method)) {
             if (Binder.getCallingUid() != Process.myUid() && !uidOwnsPackage("com.android.shell")) return null;
             Bundle result = new Bundle();
             try {
@@ -264,7 +264,7 @@ public final class ConfigProvider extends ContentProvider {
             }
             return result;
         }
-        if ("record_self_check".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECORD_SELF_CHECK.equals(method)) {
             if (!callerAllowed() || extras == null) return null;
             ContentValues values = extras.getParcelable("values");
             String feature = extras.getString("feature", "");
@@ -275,7 +275,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putInt("recorded", recorded);
             return result;
         }
-        if ("record_notification_history".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECORD_NOTIFICATION_HISTORY.equals(method)) {
             android.content.Context host = callerContext(null);
             if (!callerAllowed() || extras == null || host == null
                     || !SettingsChanges.runtimeBoolean(host, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY)) {
@@ -288,7 +288,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putLong("id", id);
             return result;
         }
-        if ("reconcile_zalo_artifact".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECONCILE_ZALO_ARTIFACT.equals(method)) {
             if (!syncCallerAllowed()) return null;
             Bundle result = new Bundle();
             android.content.Context host = callerContext(requestedHost(extras));
@@ -296,7 +296,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putBoolean("scheduled", ZaloArtifactState.schedule(host));
             return result;
         }
-        if ("record_runtime_discovery_evidence".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECORD_RUNTIME_DISCOVERY_EVIDENCE.equals(method)) {
             android.content.Context host = callerContext(null);
             if (!callerAllowed() || extras == null || host == null) return null;
             long versionCode = extras.getLong("version_code", -1L);
@@ -306,7 +306,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putBoolean("recorded", recorded);
             return result;
         }
-        if ("record_runtime_environment".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECORD_RUNTIME_ENVIRONMENT.equals(method)) {
             if (!callerAllowed() || extras == null) return null;
             android.content.Context host = callerContext(null);
             if (host == null) return null;
@@ -314,7 +314,7 @@ public final class ConfigProvider extends ContentProvider {
             // evidence for a newer installed version. The caller UID already selects the host.
             long zaloVersion = extras.getLong("zalo_version_code", -1L);
             if (zaloVersion <= 0L
-                    || zaloVersion != SymbolSchema.installedZaloVersionCode(host)) return null;
+                    || zaloVersion != HostPackages.installedTargetVersionCode(host)) return null;
             boolean recorded = RuntimeEnvironment.record(host,
                     extras.getString("framework", "unknown"),
                     extras.getString("resource_hooks_status",
@@ -326,7 +326,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putBoolean("recorded", recorded);
             return result;
         }
-        if ("complete_runtime_discovery".equals(method)) {
+        if (ModuleIpcContract.METHOD_COMPLETE_RUNTIME_DISCOVERY.equals(method)) {
             if (!callerAllowed()) return null;
             long versionCode;
             try {
@@ -337,25 +337,26 @@ public final class ConfigProvider extends ContentProvider {
             android.content.Context host = callerContext(null);
             if (host == null) return null;
             DiagnosticsState.completeRuntimeDiscovery(host, versionCode);
+            ZaloArtifactState.requestRemapUpload(host);
             Bundle result = new Bundle();
             result.putBoolean("completed", true);
             return result;
         }
-        if ("record_dexkit_cache".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECORD_DEXKIT_CACHE.equals(method)) {
             if (!callerAllowed() || extras == null) return null;
             android.content.Context host = callerContext(null);
             if (host == null) return null;
             boolean recorded = DexKitStore.save(host, extras.getString("json", ""));
             android.util.Log.i("ZaloPatch", "DexKit cache record recorded=" + recorded);
             if (recorded) {
-                DexKitMirror.sync(host);
+                FrameworkConfig.syncDexKitMirror(host);
                 if (!HostPackages.renamed(host)) ZaloArtifactState.requestRemapUpload(getContext());
             }
             Bundle result = new Bundle();
             result.putBoolean("recorded", recorded);
             return result;
         }
-        if ("record_dexkit_scan_failure".equals(method)) {
+        if (ModuleIpcContract.METHOD_RECORD_DEXKIT_SCAN_FAILURE.equals(method)) {
             if (!callerAllowed() || extras == null) return null;
             String scope = dexkitScope(extras.getLong("version_code", -1L),
                     extras.getLong("last_update_time", -1L));
@@ -363,12 +364,12 @@ public final class ConfigProvider extends ContentProvider {
             android.content.Context host = callerContext(null);
             if (host == null) return null;
             DexKitStore.recordFailure(host, System.currentTimeMillis(), scope);
-            DexKitMirror.sync(host);
+            FrameworkConfig.syncDexKitMirror(host);
             Bundle result = new Bundle();
             result.putBoolean("recorded", true);
             return result;
         }
-        if ("clear_dexkit_cache".equals(method)) {
+        if (ModuleIpcContract.METHOD_CLEAR_DEXKIT_CACHE.equals(method)) {
             if (!callerAllowed()) return null;
             android.content.Context context = callerContext(null);
             if (context == null) return null;
@@ -376,20 +377,20 @@ public final class ConfigProvider extends ContentProvider {
             // Clear the property mirror too, so a mirror-backed process cannot keep
             // reusing the entry this call was meant to invalidate. Report the mirror
             // state instead of claiming success from the store delete alone.
-            DexKitMirror.sync(context);
+            FrameworkConfig.syncDexKitMirror(context);
             Bundle result = new Bundle();
             result.putBoolean("cleared", cleared);
             result.putBoolean("mirror_cleared", DexKitMirror.cacheMirrorEmpty(context));
             return result;
         }
-        if ("claim_dexkit_scan".equals(method)) {
+        if (ModuleIpcContract.METHOD_CLAIM_DEXKIT_SCAN.equals(method)) {
             if (!callerAllowed()) return null;
             String scope = extras == null ? "" : dexkitScope(
                     extras.getLong("version_code", -1L),
                     extras.getLong("last_update_time", -1L));
             android.content.Context host = callerContext(null);
             if (host == null) return null;
-            DexKitStore.ScanState state = DexKitStore.claimScanSlot(
+            DexKitPilotPolicy.ScanState state = DexKitStore.claimScanSlot(
                     host, System.currentTimeMillis(), scope);
             Bundle result = new Bundle();
             result.putBoolean("allowed", state.allowed);
@@ -397,7 +398,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putInt("failures", state.failures);
             return result;
         }
-        if ("settings_state".equals(method)) {
+        if (ModuleIpcContract.METHOD_SETTINGS_STATE.equals(method)) {
             if (!syncCallerAllowed()) return null;
             android.content.Context host = callerContext(requestedHost(extras));
             if (host == null) return null;
@@ -409,7 +410,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putLong("saved_revision", SettingsChanges.generation(host));
             return result;
         }
-        if ("save_settings".equals(method)) {
+        if (ModuleIpcContract.METHOD_SAVE_SETTINGS.equals(method)) {
             if (Binder.getCallingUid() != Process.myUid() && !uidOwnsPackage("com.android.shell")) return null;
             android.content.Context host = callerContext(requestedHost(extras));
             if (host == null) return null;
@@ -437,7 +438,7 @@ public final class ConfigProvider extends ContentProvider {
             result.putBoolean("activation_known", SettingsChanges.active(host) != null);
             return result;
         }
-        if ("restart_zalo".equals(method)) {
+        if (ModuleIpcContract.METHOD_RESTART_ZALO.equals(method)) {
             if (Binder.getCallingUid() != Process.myUid() && !uidOwnsPackage("com.android.shell")) return null;
             if (extras != null && extras.containsKey(HOST_PACKAGE)) {
                 // Selected-package path: explicit registered same-user target, validated before
@@ -466,7 +467,8 @@ public final class ConfigProvider extends ContentProvider {
             result.putBoolean("requested", true);
             return result;
         }
-        if (!"sync_properties".equals(method) && !"apply_config".equals(method)) {
+        if (!ModuleIpcContract.METHOD_SYNC_PROPERTIES.equals(method)
+                && !ModuleIpcContract.METHOD_APPLY_CONFIG.equals(method)) {
             return null;
         }
         if (!syncCallerAllowed()) return null;
@@ -551,7 +553,7 @@ public final class ConfigProvider extends ContentProvider {
         TweakStore.initialize(context);
         SharedPreferences preferences = TweakStore.preferences(context);
         ArtifactEvidenceIdentity identity = ZaloArtifactState.evidenceIdentity(context);
-        String currentEpoch = ZaloArtifactIdentity.sha256(identity.epochMaterial());
+        String currentEpoch = HashUtils.sha256(identity.epochMaterial());
         if (!identity.matches(values.getAsString("artifact_lightweight"),
                 values.getAsString("artifact_generation"),
                 values.getAsInteger("module_version_code"),

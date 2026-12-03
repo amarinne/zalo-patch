@@ -41,9 +41,6 @@
     <string name="zp_capability_unavailable">unavailable</string>
     <string name="zp_section_status">Status</string>
     <string name="zp_section_tweaks">Tweaks</string>
-    <string name="zp_section_interface">Zalo interface</string>
-    <string name="zp_section_ads_notifications">Ads &amp; notifications</string>
-    <string name="zp_section_privacy">Privacy</string>
     <string name="zp_section_module">Module</string>
     <plurals name="zp_pending_changes">
         <item quantity="one">%1$d saved change · restart to activate</item>
@@ -85,9 +82,7 @@
     <string name="zp_calls_title">Calls</string>
     <string name="zp_backup_push_title">Message backup</string>
     <string name="zp_security_title">App lock</string>
-    <string name="zp_security_summary">Passcode grace period</string>
     <string name="zp_developer_tools_title">Developer tools</string>
-    <string name="zp_developer_tools_summary">Runtime status, version maps, diagnostics, and compatibility remap.</string>
     <string name="zp_telemetry_title">Telemetry</string>
     <string name="zp_telemetry_master_title">Enable all listed telemetry blocks</string>
     <string name="zp_hook_path">Hook: %1$s</string>
@@ -147,7 +142,9 @@
     <string name="zp_reaction_setting_blocked">Turn off %1$s to enable this setting.</string>
     <string name="zp_tweak_custom_reaction_summary">Adds a + button to the reaction bar that opens an emoji picker, so a native Unicode emoji can be sent as a reaction. Only plain emoji, sent when you tap one. Not available while Hide reaction row is on.</string>
     <string name="zp_tweak_open_links_externally">Open links in system browser</string>
-    <string name="zp_tweak_open_links_externally_summary">Tapped chat and feed links open in your default browser or app, skipping Zalo’s in-app browser and its redirect server. Zalo-owned links, including payment and bank-card actions, stay in-app.</string>
+    <string name="zp_tweak_open_links_externally_summary">Tapped chat and feed links open in your default browser or app, skipping Zalo’s in-app browser and its redirect server. Long-tapping a link adds Open with other app and keeps Open link with Zalo in-app. Zalo-owned links, including payment and bank-card actions, stay in-app.</string>
+    <string name="zp_tweak_ask_link_handler">Ask every time</string>
+    <string name="zp_tweak_ask_link_handler_summary">Opens Android’s app picker on tapped links instead of your default browser.</string>
     <string name="zp_tweak_block_seen_status">Block seen status</string>
     <string name="zp_tweak_block_seen_status_summary">Blocks outgoing read receipts while preserving delivery receipts. Incoming read receipts still depend on Zalo’s settings.</string>
     <string name="zp_tweak_block_typing_status">Block typing status</string>
@@ -246,7 +243,6 @@
     <string name="zp_diagnostic_category_crash">Crash or restart</string>
     <string name="zp_diagnostic_category_configuration">Configuration</string>
     <string name="zp_diagnostic_category_other">Other</string>
-    <string name="zp_diagnostic_description">Description</string>
     <string name="zp_diagnostic_description_hint">What happened, what you expected, and how to reproduce it</string>
     <string name="zp_diagnostic_prepare_report">Prepare metadata-only report</string>
     <string name="zp_diagnostic_prepare_report_summary">Uses current package, symbol, self-check, and safe setting state. No root commands.</string>
@@ -398,7 +394,6 @@
     <string name="zp_history_messages">Messages</string>
     <string name="zp_history_suppressed">Suppressed</string>
     <string name="zp_history_allowed">Allowed</string>
-    <string name="zp_history_filter">Filter</string>
     <string name="zp_history_filter_value">Filter: %1$s</string>
     <string name="zp_history_empty_all">No stored notifications. Turn on recording, then wait for a Zalo notification.</string>
     <string name="zp_history_empty_filtered">No stored notification matches this filter.</string>
@@ -475,10 +470,8 @@
     <string name="zp_call_recording_notification_failed_text">Open Zalo Patch for status.</string>
     <string name="zp_cancel">Cancel</string>
     <string name="zp_delete">Delete</string>
-    <string name="zp_export">Export</string>
     <string name="zp_config_prepare_required">Settings saved. Restart Zalo to activate.</string>
     <string name="zp_config_manual_restart">Settings saved. Force stop Zalo in App info, then open it to activate.</string>
-    <string name="zp_config_provider_restart">Settings prepared through the provider fallback. Force stop Zalo and open it again. This transport may be unavailable on your framework.</string>
     <string name="zp_settings_save_failed">Could not save this change. Try again. Restart Zalo only after saving succeeds.</string>
     <string name="zp_tweak_prefer_original_photo">Prefer Original photos</string>
     <string name="zp_tweak_prefer_original_photo_summary">Use Zalo’s Original quality for selected photos and supported incoming photo shares. Camera and video keep their normal quality.</string>

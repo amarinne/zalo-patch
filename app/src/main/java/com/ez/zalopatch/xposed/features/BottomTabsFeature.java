@@ -14,6 +14,7 @@ import android.os.Looper;
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.MessagesHomeLaunch;
 import com.ez.zalopatch.BottomTabsArrays;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -58,6 +59,8 @@ public final class BottomTabsFeature extends Feature {
     }
     private final AtomicBoolean loggedOnce = new AtomicBoolean(false);
     private final AtomicBoolean currentConsumersLoggedOnce = new AtomicBoolean(false);
+    private final Set<String> hookedConsumerAdapters = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private final CopyOnWriteArrayList<XpHooks.Handle> classLoadUnhooks = new CopyOnWriteArrayList<>();
     private static final java.util.Set<String> schemaSourceChecks = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private static final java.util.Set<String> schemaFallbackPaths = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
@@ -373,7 +376,7 @@ public final class BottomTabsFeature extends Feature {
         }
     }
 
-    /** Package co-location plus icon/preloaded array shape, minus the state class. */
+    /** Package co-location (including default package) plus icon/preloaded array shape, minus the state class. */
     static boolean looksLikeConsumerAdapter(Class<?> type, String stateClassName) {
         if (type == null || type.isPrimitive() || type.isArray()
                 || type.isInterface() || type.isEnum()) {
@@ -385,29 +388,18 @@ public final class BottomTabsFeature extends Feature {
                 || name.startsWith("kotlin.")) {
             return false;
         }
-        if (name.equals(stateClassName)) {
+        if (stateClassName == null || stateClassName.isEmpty() || name.equals(stateClassName)) {
             return false;
         }
-        if (stateClassName == null || !stateClassName.contains(".")) {
+        if (!packageOf(name).equals(packageOf(stateClassName))) {
             return false;
         }
-        String statePackage = stateClassName.substring(0, stateClassName.lastIndexOf('.') + 1);
-        if (!name.startsWith(statePackage)) {
-            return false;
-        }
-        boolean ints = false;
-        boolean bools = false;
-        for (Field field : type.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers())) {
-                continue;
-            }
-            if (field.getType() == int[].class) {
-                ints = true;
-            } else if (field.getType() == boolean[].class) {
-                bools = true;
-            }
-        }
-        return ints && bools;
+        return BottomTabsArrays.hasTabArrayFields(type);
+    }
+
+    private static String packageOf(String className) {
+        int lastDot = className.lastIndexOf('.');
+        return lastDot < 0 ? "" : className.substring(0, lastDot);
     }
 
     private void hookCurrentForceMessagesAsHome(Class<?> mainTabClass) {
@@ -576,7 +568,10 @@ public final class BottomTabsFeature extends Feature {
 
     private void hookCurrentPagerAdapter(Class<?> mainTabClass, String adapterClassName, String iconsField, String preloadedField) {
         Class<?> adapterClass = findClassIfExists(adapterClassName);
-        if (adapterClass == null) {
+        if (adapterClass == null || !BottomTabsArrays.hasTabArrayFields(adapterClass)) {
+            return;
+        }
+        if (!hookedConsumerAdapters.add(adapterClass.getName())) {
             return;
         }
         XpHooks.Before pagerBefore = new XpHooks.Before() {
@@ -785,7 +780,17 @@ public final class BottomTabsFeature extends Feature {
     private void applyCurrentTabState(Object mainTabState) {
         try {
             List<Object> tabs = getOriginalTabs(mainTabState);
-            if (keepGroupTab && !currentSymbols.preserveIconArrays) {
+            int[] hostIcons = (int[]) getObjectFieldOrFirstArray(
+                    mainTabState, currentSymbols.iconsField, int[].class);
+            boolean[] hostPreloaded = (boolean[]) getObjectFieldOrFirstArray(
+                    mainTabState, currentSymbols.preloadedField, boolean[].class);
+            boolean preserveArrays = shouldPreserveHostIcons(mainTabState, tabs, hostIcons, hostPreloaded);
+            if (preserveArrays
+                    && (hostIcons == null || hostPreloaded == null
+                    || (!tabs.isEmpty() && (hostIcons.length == 0 || hostPreloaded.length == 0)))) {
+                return;
+            }
+            if (keepGroupTab && !preserveArrays) {
                 Object groupTab = getCurrentTab(currentSymbols.groupTabField);
                 if (groupTab != null && !containsTab(tabs, "GROUP")) {
                     tabs.add(Math.min(2, tabs.size()), groupTab);
@@ -794,13 +799,11 @@ public final class BottomTabsFeature extends Feature {
             List<Object> filteredTabs = getFilteredTabs(mainTabState);
             int[] filteredIcons;
             boolean[] filteredPreloaded;
-            if (currentSymbols.preserveIconArrays) {
-                // The surviving enum-to-int method returns labels, not icons. Keep
+            if (preserveArrays) {
+                // The surviving enum-to-int method returns labels/ids, not icons. Keep
                 // the host's actual icon and preload values paired with each enum.
-                int[] icons = (int[]) XpReflect.getObjectField(mainTabState, currentSymbols.iconsField);
-                boolean[] preloaded = (boolean[]) XpReflect.getObjectField(mainTabState, currentSymbols.preloadedField);
                 boolean restoreGroup = keepGroupTab && !containsTab(tabs, "GROUP");
-                BottomTabsArrays.Result arrays = BottomTabsArrays.configure(tabs, icons, preloaded,
+                BottomTabsArrays.Result arrays = BottomTabsArrays.configure(tabs, hostIcons, hostPreloaded,
                         hideDiscovery, hideTimeline, keepGroupTab,
                         restoreGroup ? getCurrentTab(currentSymbols.groupTabField) : null,
                         restoreGroup ? nativeGroupIcon() : 0);
@@ -895,6 +898,69 @@ public final class BottomTabsFeature extends Feature {
         android.content.Context context = HookConfig.resolveFallbackContextForHooks();
         return context == null ? 0 : context.getResources().getIdentifier(
                 "stencils_ic_tab_groups", "drawable", "com.zing.zalo");
+    }
+
+    private boolean shouldPreserveHostIcons(Object mainTabState, List<Object> tabs,
+                                            int[] hostIcons, boolean[] hostPreloaded) {
+        if (currentSymbols.preserveIconArrays) {
+            return true;
+        }
+        if (tabs == null || tabs.isEmpty()) {
+            return true;
+        }
+        boolean hostArraysReady = hostIcons != null && hostPreloaded != null
+                && hostIcons.length == tabs.size() && hostPreloaded.length == tabs.size();
+        int firstHostIcon = hostArraysReady ? hostIcons[0] : 0;
+        String iconResolver = currentMethod("icon_resolver");
+        if (iconResolver == null || iconResolver.isEmpty()) {
+            return true;
+        }
+        try {
+            int resolved = (Integer) XpReflect.callStaticMethod(
+                    mainTabState.getClass(), iconResolver, tabs.get(0));
+            String resourceType = resolveResourceTypeName(resolved);
+            return !shouldUseIconResolver(false, hostArraysReady, firstHostIcon, resolved, resourceType);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private String resolveResourceTypeName(int resId) {
+        if (resId == 0) {
+            return null;
+        }
+        try {
+            android.content.Context context = HookConfig.resolveFallbackContextForHooks();
+            return context == null || context.getResources() == null
+                    ? null : context.getResources().getResourceTypeName(resId);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /**
+     * Decides whether {@code icon_resolver} is safe to rebuild the host icon array.
+     * Returns {@code false} whenever the profile requests array preservation, the
+     * resolver returns zero or a non-drawable resource (e.g. {@code R.id} on 26.12+),
+     * or a populated host icon disagrees with the resolver.
+     */
+    static boolean shouldUseIconResolver(boolean preserveConfigured, boolean hostArraysReady,
+                                         int firstHostIcon, int resolved,
+                                         String resolvedResourceType) {
+        if (preserveConfigured || resolved == 0) {
+            return false;
+        }
+        if (resolvedResourceType != null) {
+            if (!"drawable".equals(resolvedResourceType)) {
+                return false;
+            }
+        } else if (!hostArraysReady || firstHostIcon == 0) {
+            return false;
+        }
+        if (hostArraysReady && firstHostIcon != 0 && resolved != firstHostIcon) {
+            return false;
+        }
+        return true;
     }
 
     private int[] buildCurrentIconArray(Object mainTabState, List<Object> tabs) {
@@ -1057,7 +1123,7 @@ public final class BottomTabsFeature extends Feature {
 
     private static List<CurrentTabSymbols> currentTabSymbols() {
         try {
-            SymbolSchema.Active active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
+            SymbolProfile active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
             JSONObject root = active.root;
             JSONObject symbols = root.optJSONObject("symbols");
             JSONObject bottomTabs = symbols == null ? null : symbols.optJSONObject("bottom_tabs");
@@ -1113,7 +1179,7 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private static String currentMethod(String role) {
-        SymbolSchema.Active active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
+        SymbolProfile active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
         JSONObject symbols = active == null || active.root == null ? null : active.root.optJSONObject("symbols");
         JSONObject bottom = symbols == null ? null : symbols.optJSONObject("bottom_tabs");
         JSONObject methods = bottom == null ? null : bottom.optJSONObject("current_methods");
@@ -1128,10 +1194,10 @@ public final class BottomTabsFeature extends Feature {
             // through to neighbouring names or report intentional absence as stale.
             return "";
         }
-        return schemaString("symbols.bottom_tabs.current_methods." + role, "");
+        return trackedSchemaString("symbols.bottom_tabs.current_methods." + role, "");
     }
 
-    private static String schemaString(String path, String fallback) {
+    private static String trackedSchemaString(String path, String fallback) {
         SymbolSchema.ResolvedString resolved = SymbolSchema.stringForHooks(
                 HookConfig.resolveModuleContextForHooks(), path, fallback);
         recordSchemaSource(path, resolved.source, resolved.value, resolved.fallback);

@@ -246,7 +246,7 @@ final class ZaloRestart {
 
     private static Result restartBlocking(Context context, Target target) {
         try {
-            if (!TweakStore.syncProperties(context)) return Result.FAILED;
+            if (!FrameworkConfig.syncProperties(context)) return Result.FAILED;
             String command = target == null ? legacyCommand()
                     : target.isSingle() ? ZaloInstance.commandForUser(target.singleUserId())
                     : ZaloInstance.commandForAll(target.userIds());
@@ -259,7 +259,7 @@ final class ZaloRestart {
     private static Result restartScopedBlocking(InstanceTarget target) {
         try {
             if (!target.valid()) return Result.FAILED;
-            if (!TweakStore.syncProperties(target.context())) return Result.FAILED;
+            if (!FrameworkConfig.syncProperties(target.context())) return Result.FAILED;
             // Registration or the process user may change while publication runs. Never build
             // the shell command from the earlier check alone.
             if (!target.valid()) return Result.FAILED;

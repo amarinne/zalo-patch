@@ -153,7 +153,7 @@ public final class CallRecordingsActivity {
         }
 
         private android.content.Context targetContext() {
-            return ((StatusActivity) requireActivity()).settingsContext();
+            return ((SettingsHost) requireActivity()).settingsContext();
         }
     }
 

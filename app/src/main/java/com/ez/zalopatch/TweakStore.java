@@ -74,11 +74,7 @@ public final class TweakStore {
     }
 
     public static SharedPreferences preferences(Context context) {
-        try {
-            return context.getSharedPreferences(Tweaks.PREFS_NAME, Context.MODE_WORLD_READABLE);
-        } catch (SecurityException ignored) {
-            return context.getSharedPreferences(Tweaks.PREFS_NAME, Context.MODE_PRIVATE);
-        }
+        return ModulePreferences.open(context);
     }
 
     public static boolean isEnabled(Context context, String key) {
@@ -87,88 +83,6 @@ public final class TweakStore {
 
     public static boolean setEnabled(Context context, String key, boolean enabled) {
         return SettingsStore.putBoolean(context, key, enabled);
-    }
-
-    public static boolean syncProperties(Context context) {
-        synchronized (FrameworkConfig.class) {
-            if (!FrameworkConfig.apply(context)) return false;
-            return FrameworkConfig.usesRemoteTransport() || syncLegacyProperties(context);
-        }
-    }
-
-    private static boolean syncLegacyProperties(Context context) {
-        ConfigSnapshot published = ConfigSnapshot.decode(preferences(context).getString(
-                ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
-        if (published == null) return false;
-        String hostPackage = HostPackages.transportHost(context);
-        boolean success = true;
-        for (Settings.Setting<?> setting : Settings.all()) {
-            String value = published.values.get(setting.key);
-            if (setting.type == Settings.Type.BOOLEAN) {
-                if (!SettingsPropertyMirror.writeBoolean(hostPackage, setting.key,
-                        Boolean.parseBoolean(value))) return false;
-            } else if (setting.type == Settings.Type.INT) {
-                if (!SettingsPropertyMirror.writeInt(hostPackage, setting.key,
-                        Integer.parseInt(value))) return false;
-            }
-        }
-        // Hook authorization runs inside Zalo, where the module provider and shared preferences
-        // may both be unavailable. Mirror the small artifact identity state needed to authorize
-        // the bundled schema through the same root-readable property channel.
-        // Best-effort only: genuine root loss already fails the settings writes above, while
-        // artifact strings such as the error text are free-form human sentences that can never
-        // satisfy the shell-safe alphabet. Letting them veto the sync misreports a healthy root
-        // as denied and makes Restart Zalo impossible.
-        mirrorArtifactStateLegacy(hostPackage, preferences(context));
-        try {
-            success &= SettingsPropertyMirror.writeBlob(hostPackage, NotificationRuleStore.MIRROR_KEY,
-                    published.values.get(NotificationRuleStore.MIRROR_KEY));
-        } catch (Exception ignored) {
-            success = false;
-        }
-        // DexKit pilot transport: the Zalo process may be unable to reach the module
-        // provider (observed on HyperOS / Android 16), so the validated cache entry and
-        // scan budget ride the same root-gated mirror. Best-effort; never fails settings.
-        DexKitMirror.syncLegacy(context);
-        SymbolCatalogMirror.syncLegacy(context, SymbolSchema.installedZaloVersionCode(context));
-        try {
-            // This compact, checksummed snapshot binds legacy settings to their startup ack.
-            // Publish it last; never tag a mixture of independently written properties as active.
-            success &= SettingsPropertyMirror.writeBlob(hostPackage, ConfigSnapshot.LEGACY_KEY,
-                    published.propertySnapshot().encode());
-        } catch (Exception invalid) { success = false; }
-        return success;
-    }
-
-    /**
-     * Keys {@link com.ez.zalopatch.ZaloArtifactState#forHooks} reads through {@link HookConfig},
-     * which freezes the authoritative snapshot at startup. Reconcile must refresh these whenever
-     * it rewrites the preferences, or the hook process keeps authorizing against the previous
-     * profile hash after the next restart. The current process retains its startup snapshot.
-     */
-    static final String[] ARTIFACT_MIRROR_KEYS = {
-            ZaloArtifactState.KEY_STATUS,
-            ZaloArtifactState.KEY_LIGHTWEIGHT,
-            ZaloArtifactState.KEY_GENERATION,
-            ZaloArtifactState.KEY_PROFILE_SHA256,
-            ZaloArtifactState.KEY_EVIDENCE,
-            ZaloArtifactState.KEY_ERROR
-    };
-
-    /** Best-effort, change-detected mirror refresh of the hook-authorization artifact keys. */
-    static void mirrorArtifactStateLegacy(SharedPreferences preferences) {
-        mirrorArtifactStateLegacy(null, preferences);
-    }
-
-    static void mirrorArtifactStateLegacy(String hostPackage, SharedPreferences preferences) {
-        for (String key : ARTIFACT_MIRROR_KEYS) {
-            String value = preferences.getString(key, "");
-            String mirrored = SettingsPropertyMirror.read(hostPackage, key);
-            if (value.equals(mirrored == null ? "" : mirrored)) {
-                continue;
-            }
-            SettingsPropertyMirror.writeOptional(hostPackage, key, value);
-        }
     }
 
     private static void removeRetiredKeys(SharedPreferences.Editor editor) {

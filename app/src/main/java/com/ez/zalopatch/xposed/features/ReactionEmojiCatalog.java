@@ -1,9 +1,10 @@
 package com.ez.zalopatch.xposed.features;
 
+import com.ez.zalopatch.ByteStreams;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -74,22 +75,16 @@ final class ReactionEmojiCatalog {
             report(failure, "catalog_stream_missing", null);
             return null;
         }
-        try (InputStream input = stream;
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = input.read(buffer)) > 0) {
-                if (out.size() + read > MAX_CATALOG_BYTES) {
-                    report(failure, "catalog_too_large", null);
-                    return null;
-                }
-                out.write(buffer, 0, read);
-            }
-            if (out.size() == 0) {
+        try {
+            byte[] bytes = ByteStreams.readBounded(stream, MAX_CATALOG_BYTES, "catalog_too_large");
+            if (bytes.length == 0) {
                 report(failure, "catalog_read_empty", null);
                 return null;
             }
-            return out.toString(StandardCharsets.UTF_8.name());
+            return new String(bytes, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException tooLarge) {
+            report(failure, "catalog_too_large", null);
+            return null;
         } catch (Throwable throwable) {
             report(failure, "catalog_read", throwable);
             return null;

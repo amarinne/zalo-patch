@@ -319,7 +319,7 @@ public final class SettingsUiSmokeTest
         Map<String, ?> original = new HashMap<>(prefs.getAll());
         Map<String, ?> originalUi = new HashMap<>(ui.getAll());
         try {
-            assertTrue(prefs.edit().remove(SettingsStore.PENDING).putString(ConfigSnapshot.KEY, new ConfigSnapshot(
+            assertTrue(prefs.edit().remove(ModulePreferences.KEY_SETTINGS_PENDING).putString(ConfigSnapshot.KEY, new ConfigSnapshot(
                     java.util.Collections.emptyMap(), "future", 0, BuildConfig.VERSION_CODE + 1).encode()).commit());
             assertTrue(ui.edit().clear().commit());
             getInstrumentation().runOnMainSync(() -> {
@@ -352,7 +352,7 @@ public final class SettingsUiSmokeTest
                                 android.app.Activity.RESULT_OK, null), true);
         try {
             assertTrue(ui.edit().clear().commit());
-            assertTrue(tweaks.edit().remove(SettingsStore.PENDING).commit());
+            assertTrue(tweaks.edit().remove(ModulePreferences.KEY_SETTINGS_PENDING).commit());
             SettingsChanges.markChanged(activity, "test.pending.a");
             SettingsChanges.markChanged(activity, "test.pending.b");
             long generation = SettingsChanges.generation(activity);
@@ -603,7 +603,7 @@ public final class SettingsUiSmokeTest
             assertNotNull(child);
             assertNotNull(child.getOnPreferenceChangeListener());
             String renderedSummary = String.valueOf(child.getSummary());
-            SymbolSchema.Active schema = SymbolSchema.active(activity);
+            SymbolProfile schema = SymbolSchema.active(activity);
             if (schema.valid) {
                 String accessor = schema.string("symbols.telemetry.analytics_event_accessor", "");
                 String databaseClass = schema.string("symbols.telemetry.analytics_db_class", "");

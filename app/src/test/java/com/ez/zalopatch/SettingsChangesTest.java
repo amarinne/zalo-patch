@@ -41,7 +41,7 @@ public final class SettingsChangesTest {
         assertTrue(SettingsStore.putBoolean(context, A, true));
         assertEquals(1, file.commits);
         assertEquals(Boolean.TRUE, file.values.get(A));
-        assertEquals(1L, file.values.get(SettingsStore.GENERATION));
+        assertEquals(1L, file.values.get(ModulePreferences.KEY_SETTINGS_GENERATION));
         assertFalse(file.values.containsKey(ConfigSnapshot.KEY));
         assertTrue(SettingsStore.putBoolean(context, A, true));
         assertEquals(1, file.commits);

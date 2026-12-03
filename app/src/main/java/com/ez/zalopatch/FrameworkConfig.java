@@ -55,7 +55,7 @@ final class FrameworkConfig {
     static boolean usesRemoteTransport() { return remoteExpected || service != null; }
 
     static boolean hasPublishedSnapshot(Context context) {
-        return ConfigSnapshot.decode(TweakStore.preferences(context).getString(ConfigSnapshot.KEY, null),
+        return ConfigSnapshot.decode(ModulePreferences.open(context).getString(ConfigSnapshot.KEY, null),
                 BuildConfig.VERSION_CODE) != null;
     }
 
@@ -67,17 +67,78 @@ final class FrameworkConfig {
         return publish(context, false);
     }
 
+    static void syncDexKitMirror(Context context) {
+        if (HostPackages.renamed(context)) return;
+        refreshState(context);
+    }
+
+    public static boolean syncProperties(Context context) {
+        synchronized (FrameworkConfig.class) {
+            if (!apply(context)) return false;
+            return usesRemoteTransport() || syncLegacyProperties(context);
+        }
+    }
+
+    private static boolean syncLegacyProperties(Context context) {
+        SharedPreferences prefs = ModulePreferences.open(context);
+        ConfigSnapshot published = ConfigSnapshot.decode(prefs.getString(
+                ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
+        if (published == null) return false;
+        String hostPackage = HostPackages.transportHost(context);
+        boolean success = true;
+        for (Settings.Setting<?> setting : Settings.all()) {
+            String value = published.values.get(setting.key);
+            if (setting.type == Settings.Type.BOOLEAN) {
+                if (!SettingsPropertyMirror.writeBoolean(hostPackage, setting.key,
+                        Boolean.parseBoolean(value))) return false;
+            } else if (setting.type == Settings.Type.INT) {
+                if (!SettingsPropertyMirror.writeInt(hostPackage, setting.key,
+                        Integer.parseInt(value))) return false;
+            }
+        }
+        mirrorArtifactStateLegacy(hostPackage, prefs);
+        try {
+            success &= SettingsPropertyMirror.writeBlob(hostPackage,
+                    ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
+                    published.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
+        } catch (Exception ignored) {
+            success = false;
+        }
+        DexKitMirror.syncLegacy(context);
+        SymbolCatalogMirror.syncLegacy(context, HostPackages.installedTargetVersionCode(context));
+        try {
+            success &= SettingsPropertyMirror.writeBlob(hostPackage, ConfigSnapshot.LEGACY_KEY,
+                    published.propertySnapshot().encode());
+        } catch (Exception invalid) { success = false; }
+        return success;
+    }
+
+    static void mirrorArtifactStateLegacy(SharedPreferences preferences) {
+        mirrorArtifactStateLegacy(null, preferences);
+    }
+
+    static void mirrorArtifactStateLegacy(String hostPackage, SharedPreferences preferences) {
+        for (String key : ZaloArtifactKeys.ARTIFACT_MIRROR_KEYS) {
+            String value = preferences.getString(key, "");
+            String mirrored = SettingsPropertyMirror.read(hostPackage, key);
+            if (value.equals(mirrored == null ? "" : mirrored)) {
+                continue;
+            }
+            SettingsPropertyMirror.writeOptional(hostPackage, key, value);
+        }
+    }
+
     private static boolean publish(Context context, boolean applySettings) {
         try {
             if (applySettings) TweakStore.initialize(context);
             long generation;
             Map<String, ?> persisted;
-            synchronized (SettingsStore.LOCK) {
+            synchronized (ModulePreferences.SETTINGS_LOCK) {
                 if (!SettingsStore.canPublish(context)) return false;
                 generation = SettingsChanges.generation(context);
-                persisted = TweakStore.preferences(context).getAll();
+                persisted = ModulePreferences.open(context).getAll();
             }
-            SharedPreferences local = TweakStore.preferences(context);
+            SharedPreferences local = ModulePreferences.open(context);
             String encoded = local.getString(ConfigSnapshot.KEY, null);
             ConfigSnapshot previous = ConfigSnapshot.decode(encoded, BuildConfig.VERSION_CODE);
             if (previous == null) previous = ConfigSnapshot.previous(encoded, BuildConfig.VERSION_CODE);
@@ -92,18 +153,18 @@ final class FrameworkConfig {
                     Object value = persisted.get(setting.key);
                     values.put(setting.key, String.valueOf(value == null ? setting.defaultValue : value));
                 }
-                values.put(NotificationRuleStore.MIRROR_KEY,
+                values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
                         NotificationRuleStore.encode(NotificationRuleStore.resolve(null,
-                                (String) persisted.get(NotificationRuleStore.PREF_KEY))));
+                                (String) persisted.get(ModulePreferences.KEY_NOTIFICATION_RULES_PREF))));
             } else {
                 values.putAll(previous.values);
             }
-            values.put(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED,
-                    String.valueOf(Boolean.TRUE.equals(persisted.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED))));
-            values.put(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE,
-                    String.valueOf(persisted.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE) == null
-                            ? -1L : persisted.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE)));
-            for (String key : TweakStore.ARTIFACT_MIRROR_KEYS) {
+            values.put(ModulePreferences.KEY_RUNTIME_DISCOVERY_REQUESTED,
+                    String.valueOf(Boolean.TRUE.equals(persisted.get(ModulePreferences.KEY_RUNTIME_DISCOVERY_REQUESTED))));
+            values.put(ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE,
+                    String.valueOf(persisted.get(ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE) == null
+                            ? -1L : persisted.get(ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE)));
+            for (String key : ZaloArtifactKeys.ARTIFACT_MIRROR_KEYS) {
                 Object value = persisted.get(key);
                 values.put(key, value instanceof String ? (String) value : "");
             }
@@ -111,7 +172,7 @@ final class FrameworkConfig {
             // Signed catalog content stays shared under the existing policy; only mutable target
             // state (settings, rules, artifact, DexKit budget) follows the scoped context.
             values.put(SymbolCatalogMirror.MIRROR_KEY, SymbolCatalogMirror.snapshot(
-                    HostPackages.base(context), SymbolSchema.installedZaloVersionCode(context)));
+                    HostPackages.base(context), HostPackages.installedTargetVersionCode(context)));
             ConfigSnapshot snapshot = new ConfigSnapshot(values,
                     applySettings || previous.moduleVersion != BuildConfig.VERSION_CODE
                             ? UUID.randomUUID().toString() : previous.id,
@@ -150,7 +211,7 @@ final class FrameworkConfig {
     }
 
     static synchronized void acknowledge(Context context, String snapshotId) {
-        ConfigSnapshot published = ConfigSnapshot.decode(TweakStore.preferences(context)
+        ConfigSnapshot published = ConfigSnapshot.decode(ModulePreferences.open(context)
                 .getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
         if (published != null && published.id.equals(snapshotId)) {
             // Newer edits do not invalidate evidence of what this process loaded.

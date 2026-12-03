@@ -6,7 +6,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import android.os.PersistableBundle;
 
 import java.util.Map;
@@ -14,56 +13,35 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ZaloArtifactState {
-    public static final String KEY_STATUS = "internal.zalo_artifact.status";
-    public static final String KEY_LIGHTWEIGHT = "internal.zalo_artifact.lightweight";
-    public static final String KEY_GENERATION = "internal.zalo_artifact.generation";
-    public static final String KEY_VERSION_CODE = "internal.zalo_artifact.version_code";
-    public static final String KEY_BASE_SHA256 = "internal.zalo_artifact.base_sha256";
-    public static final String KEY_SIGNER_SHA256 = "internal.zalo_artifact.signer_sha256";
-    public static final String KEY_PROFILE_REVISION = "internal.zalo_artifact.profile_revision";
-    public static final String KEY_PROFILE_SHA256 = "internal.zalo_artifact.profile_sha256";
-    public static final String KEY_PROFILE_SOURCE = "internal.zalo_artifact.profile_source";
-    public static final String KEY_VERIFICATION = "internal.zalo_artifact.verification";
-    public static final String KEY_EVIDENCE = "internal.zalo_artifact.evidence";
-    public static final String KEY_ERROR = "internal.zalo_artifact.error";
-    public static final String KEY_CHECKED_AT = "internal.zalo_artifact.checked_at";
-    public static final String KEY_CATALOG_STATUS = "internal.zalo_catalog.status";
-    public static final String KEY_CATALOG_SEQUENCE = "internal.zalo_catalog.sequence";
-    public static final String KEY_CATALOG_DIGEST = "internal.zalo_catalog.digest";
-    public static final String KEY_CATALOG_ERROR = "internal.zalo_catalog.error";
-    public static final String KEY_CATALOG_CHECKED_AT = "internal.zalo_catalog.checked_at";
-    public static final String KEY_CATALOG_MODULE_VERSION = "internal.zalo_catalog.module_version";
-    /** Absolute deadline after a 426/module_too_old answer, keyed to the artifact below. */
-    static final String KEY_CATALOG_RETRY_AT = "internal.zalo_catalog.module_too_old_retry_at";
-    static final String KEY_CATALOG_RETRY_KEY = "internal.zalo_catalog.module_too_old_retry_key";
-    /** True while an unknown exact artifact has remap evidence waiting for upload. */
-    public static final String KEY_REMAP_UPLOAD_PENDING =
-            "internal.zalo_catalog.remap_upload_pending";
-    /** The installed base APK is byte-identical to the one the profile was mapped from. */
-    public static final String EVIDENCE_EXACT_APK = "exact_apk";
-    /**
-     * The installed artifact carries the profile's exact versionCode and Zalo signing certificate,
-     * but a different base APK container. Play re-stamps its signing block per download and serves
-     * per-device bundle variants, so one release has many base APK hashes with identical code.
-     * Symbols are accepted; per-anchor structural preflight remains the load-bearing check.
-     */
-    public static final String EVIDENCE_VERSION_SIGNER = "version_signer";
-    /**
-     * The installed artifact carries the profile's exact versionCode, but neither the mapped base
-     * APK container nor the Zalo signing certificate. Re-signing rezips without rebuilding dex, and
-     * a repacker has no source to re-obfuscate with, so the mapped symbol names normally survive.
-     * Symbols are accepted and every anchor is left to structural preflight. Provenance is
-     * unverified at this tier, so it is always surfaced rather than folded into a plain ready.
-     */
-    public static final String EVIDENCE_VERSION_ONLY = "version_only";
-    public static final String EVIDENCE_NONE = "none";
-    /**
-     * Authorized, but the stored state predates the match tier or has not been reconciled since.
-     * Never report this as an exact match; a re-check is requested instead.
-     */
-    public static final String EVIDENCE_UNKNOWN = "unknown";
+    public static final String KEY_STATUS = ZaloArtifactKeys.KEY_STATUS;
+    public static final String KEY_LIGHTWEIGHT = ZaloArtifactKeys.KEY_LIGHTWEIGHT;
+    public static final String KEY_GENERATION = ZaloArtifactKeys.KEY_GENERATION;
+    public static final String KEY_VERSION_CODE = ZaloArtifactKeys.KEY_VERSION_CODE;
+    public static final String KEY_BASE_SHA256 = ZaloArtifactKeys.KEY_BASE_SHA256;
+    public static final String KEY_SIGNER_SHA256 = ZaloArtifactKeys.KEY_SIGNER_SHA256;
+    public static final String KEY_PROFILE_REVISION = ZaloArtifactKeys.KEY_PROFILE_REVISION;
+    public static final String KEY_PROFILE_SHA256 = ZaloArtifactKeys.KEY_PROFILE_SHA256;
+    public static final String KEY_PROFILE_SOURCE = ZaloArtifactKeys.KEY_PROFILE_SOURCE;
+    public static final String KEY_VERIFICATION = ZaloArtifactKeys.KEY_VERIFICATION;
+    public static final String KEY_EVIDENCE = ZaloArtifactKeys.KEY_EVIDENCE;
+    public static final String KEY_ERROR = ZaloArtifactKeys.KEY_ERROR;
+    public static final String KEY_CHECKED_AT = ZaloArtifactKeys.KEY_CHECKED_AT;
+    public static final String KEY_CATALOG_STATUS = ZaloArtifactKeys.KEY_CATALOG_STATUS;
+    public static final String KEY_CATALOG_SEQUENCE = ZaloArtifactKeys.KEY_CATALOG_SEQUENCE;
+    public static final String KEY_CATALOG_DIGEST = ZaloArtifactKeys.KEY_CATALOG_DIGEST;
+    public static final String KEY_CATALOG_ERROR = ZaloArtifactKeys.KEY_CATALOG_ERROR;
+    public static final String KEY_CATALOG_CHECKED_AT = ZaloArtifactKeys.KEY_CATALOG_CHECKED_AT;
+    public static final String KEY_CATALOG_MODULE_VERSION = ZaloArtifactKeys.KEY_CATALOG_MODULE_VERSION;
+    static final String KEY_CATALOG_RETRY_AT = ZaloArtifactKeys.KEY_CATALOG_RETRY_AT;
+    static final String KEY_CATALOG_RETRY_KEY = ZaloArtifactKeys.KEY_CATALOG_RETRY_KEY;
+    public static final String KEY_REMAP_UPLOAD_PENDING = ZaloArtifactKeys.KEY_REMAP_UPLOAD_PENDING;
+    public static final String EVIDENCE_EXACT_APK = ZaloArtifactKeys.EVIDENCE_EXACT_APK;
+    public static final String EVIDENCE_VERSION_SIGNER = ZaloArtifactKeys.EVIDENCE_VERSION_SIGNER;
+    public static final String EVIDENCE_VERSION_ONLY = ZaloArtifactKeys.EVIDENCE_VERSION_ONLY;
+    public static final String EVIDENCE_NONE = ZaloArtifactKeys.EVIDENCE_NONE;
+    public static final String EVIDENCE_UNKNOWN = ZaloArtifactKeys.EVIDENCE_UNKNOWN;
     private static final int JOB_ID_BASE = 0x5a100000;
-    static final String JOB_HOST_PACKAGE = "host_package";
+    static final String JOB_HOST_PACKAGE = ZaloArtifactKeys.JOB_HOST_PACKAGE;
     private static final long CATALOG_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final AtomicBoolean REQUESTED_FROM_HOOK = new AtomicBoolean(false);
     /** Installed-lightweight cache scoped by target package, never a process-global original. */
@@ -98,7 +76,7 @@ public final class ZaloArtifactState {
         PersistableBundle extras = new PersistableBundle();
         extras.putString(JOB_HOST_PACKAGE, target);
         JobInfo job = new JobInfo.Builder(jobId(target),
-                new ComponentName(base, ZaloArtifactJobService.class))
+                new ComponentName(base, ModuleIpcContract.MODULE_PACKAGE + ".ZaloArtifactJobService"))
                 .setMinimumLatency(0L)
                 .setOverrideDeadline(5_000L)
                 .setExtras(extras)
@@ -142,7 +120,7 @@ public final class ZaloArtifactState {
     static int jobId(String packageName) {
         int hash = 0;
         try {
-            hash = Integer.parseInt(ZaloArtifactIdentity.sha256(
+            hash = Integer.parseInt(HashUtils.sha256(
                     packageName == null ? "" : packageName).substring(0, 7), 16);
         } catch (RuntimeException ignored) {
         }
@@ -287,16 +265,16 @@ public final class ZaloArtifactState {
                 // IO. Clone evidence is never uploaded as canonical-family evidence.
                 SymbolResourceUploader.uploadIfPending(context, identity);
             }
-            SymbolSchema.Active bundled = SymbolSchema.selectBundledForVersion(
+            SymbolProfile bundled = SymbolSchema.selectBundledForVersion(
                     context, identity.versionCode);
-            SymbolSchema.Active remote = SymbolSchema.selectRemoteEntry(
+            SymbolProfile remote = SymbolSchema.selectRemoteEntry(
                     catalogEntry, identity.versionCode);
             // One shared policy: a signed remote profile replaces the bundled exact profile only
             // when it names the bundled schema revision and carries a newer one.
-            SymbolSchema.Active profile = SymbolProfileSelection.select(bundled, remote);
+            SymbolProfile profile = SymbolProfileSelection.select(bundled, remote);
             if (profile == null) profile = bundled;
             String verification = profile.string("artifact.verification", "unverified");
-            String profileHash = profile.valid ? ZaloArtifactIdentity.sha256(profile.json) : "";
+            String profileHash = profile.valid ? HashUtils.sha256(profile.json) : "";
             Decision decision;
             if (renamed) {
                 // Renamed installations keep the existing version-only policy: the shared
@@ -503,9 +481,9 @@ public final class ZaloArtifactState {
             String storedProfileHash = HookConfig.getRawString(KEY_PROFILE_SHA256, "");
             String evidence = HookConfig.getRawString(KEY_EVIDENCE, EVIDENCE_UNKNOWN);
             String error = HookConfig.getRawString(KEY_ERROR, "");
-            SymbolSchema.Active profile = SymbolSchema.activeForHooks(context);
+            SymbolProfile profile = SymbolSchema.activeForHooks(context);
             String currentProfileHash = profile.valid
-                    ? ZaloArtifactIdentity.sha256(profile.json) : "";
+                    ? HashUtils.sha256(profile.json) : "";
             boolean installChanged = !current.lightweightKey.equals(storedLightweight);
             // The install identity covers split set, install path and install time, none of which
             // say anything about the symbols. It triggers a re-check; it does not withhold hooks.
@@ -544,7 +522,7 @@ public final class ZaloArtifactState {
     private static Compatibility renamedCompatibility(Context context) {
         try {
             ZaloArtifactIdentity current = ZaloArtifactIdentity.capture(context, false);
-            SymbolSchema.Active profile = SymbolSchema.exactForProcess(context);
+            SymbolProfile profile = SymbolSchema.exactForProcess(context);
             Decision decision = decideRenamed(profile.valid, profile.validation, "local");
             return new Compatibility("ready".equals(decision.status), decision.status,
                     current.lightweightKey, current.lightweightKey, decision.error, decision.evidence);
@@ -565,9 +543,9 @@ public final class ZaloArtifactState {
             String status = preferences.getString(KEY_STATUS, "pending");
             String generation = preferences.getString(KEY_GENERATION, "");
             String storedLightweight = preferences.getString(KEY_LIGHTWEIGHT, "");
-            SymbolSchema.Active profile = SymbolSchema.active(context);
+            SymbolProfile profile = SymbolSchema.active(context);
             String profileHash = profile.valid
-                    ? ZaloArtifactIdentity.sha256(profile.json) : "";
+                    ? HashUtils.sha256(profile.json) : "";
             boolean installCurrent = current.lightweightKey.equals(storedLightweight);
             boolean authorized = installCurrent
                     && authorizes(status, profile.valid, profileHash,
@@ -595,8 +573,8 @@ public final class ZaloArtifactState {
             SharedPreferences preferences = TweakStore.preferences(context);
             String status = preferences.getString(KEY_STATUS, "pending");
             String generation = preferences.getString(KEY_GENERATION, "");
-            SymbolSchema.Active profile = SymbolSchema.active(context);
-            String profileHash = profile.valid ? ZaloArtifactIdentity.sha256(profile.json) : "";
+            SymbolProfile profile = SymbolSchema.active(context);
+            String profileHash = profile.valid ? HashUtils.sha256(profile.json) : "";
             boolean authorized = authorizes(status, profile.valid,
                     profileHash, preferences.getString(KEY_PROFILE_SHA256, ""));
             String reason = authorized ? "" : preferences.getString(KEY_ERROR, "");
@@ -668,17 +646,17 @@ public final class ZaloArtifactState {
     }
 
     public static String currentEvidenceEpoch(Context context) {
-        return ZaloArtifactIdentity.sha256(evidenceIdentity(context).epochMaterial());
+        return HashUtils.sha256(evidenceIdentity(context).epochMaterial());
     }
 
     static ArtifactEvidenceIdentity evidenceIdentity(Context context) {
         if (HostPackages.renamed(context)) {
             String lightweight = currentLightweight(context);
-            SymbolSchema.Active profile = SymbolSchema.exactForProcess(context);
+            SymbolProfile profile = SymbolSchema.exactForProcess(context);
             return new ArtifactEvidenceIdentity(lightweight, lightweight, BuildConfig.VERSION_CODE,
-                    profile.valid ? ZaloArtifactIdentity.sha256(profile.json) : "");
+                    profile.valid ? HashUtils.sha256(profile.json) : "");
         }
-        boolean moduleProcess = SymbolSchema.isModuleProcess(context);
+        boolean moduleProcess = HostPackages.isModuleProcess(context);
         SharedPreferences preferences = moduleProcess ? TweakStore.preferences(context) : null;
         String generation = moduleProcess ? preferences.getString(KEY_GENERATION, "")
                 : HookConfig.getRawString(KEY_GENERATION, "");
@@ -695,9 +673,9 @@ public final class ZaloArtifactState {
         intent.putExtra("module_version_code", identity.moduleVersion);
         intent.putExtra("profile_sha256", identity.profileHash);
         // These describe the hook process route. They never participate in artifact admission.
-        SymbolSchema.Active route = SymbolSchema.activeForProcess(context);
+        SymbolProfile route = SymbolSchema.activeForProcess(context);
         intent.putExtra("route_profile_sha256", route.valid
-                ? ZaloArtifactIdentity.sha256(route.json) : "");
+                ? HashUtils.sha256(route.json) : "");
         intent.putExtra("route_profile_source", route.source);
     }
 
@@ -707,8 +685,8 @@ public final class ZaloArtifactState {
         }
         try {
             context.getContentResolver().call(
-                    Uri.parse("content://com.ez.zalopatch.config"),
-                    "reconcile_zalo_artifact", null, null);
+                    ModuleIpcContract.providerUri(),
+                    ModuleIpcContract.METHOD_RECONCILE_ZALO_ARTIFACT, null, null);
         } catch (Throwable ignored) {
         }
     }
@@ -780,6 +758,49 @@ public final class ZaloArtifactState {
             this.generation = generation;
             this.error = error;
             this.evidence = evidence;
+        }
+    }
+
+    public static SchemaHealth schemaHealth(Context context) {
+        Context resolved = context != null ? context : HookProcessContext.resolve();
+        SymbolProfile active = SymbolSchema.activeForProcess(resolved);
+        long installedVersionCode = HostPackages.installedTargetVersionCode(resolved);
+        if (!active.valid) {
+            String status = active.bundleValid ? "stale" : "failed";
+            return new SchemaHealth(installedVersionCode, active, status, active.validation);
+        }
+        if (installedVersionCode <= 0L) {
+            return new SchemaHealth(installedVersionCode, active, "stale",
+                    "Installed Zalo version unavailable; no profile selected.");
+        }
+        Compatibility artifact = HostPackages.isModuleProcess(resolved)
+                ? currentCompatibility(resolved)
+                : forHooks(resolved);
+        if (!artifact.compatible) {
+            return new SchemaHealth(installedVersionCode, active,
+                    "failed".equals(artifact.status) ? "failed" : "stale", artifact.reason);
+        }
+        return new SchemaHealth(installedVersionCode, active, "ok",
+                "Exact symbol profile selected from " + active.source + " for Zalo "
+                        + installedVersionCode
+                        + " (schema v" + active.schemaVersion + "." + active.schemaRevision + ")."
+                        + (artifact.containerUnverified()
+                                ? " Matched on versionCode and signer; base APK container differs"
+                                        + " from the mapped one."
+                                : ""));
+    }
+
+    public static final class SchemaHealth {
+        public final long installedVersionCode;
+        public final SymbolProfile schema;
+        public final String status;
+        public final String message;
+
+        SchemaHealth(long installedVersionCode, SymbolProfile schema, String status, String message) {
+            this.installedVersionCode = installedVersionCode;
+            this.schema = schema;
+            this.status = status;
+            this.message = message;
         }
     }
 

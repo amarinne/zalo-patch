@@ -13,8 +13,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.function.Supplier;
 
 /** Reads the native adapter's displayed items; it never runs the module classifier. */
@@ -118,18 +116,10 @@ final class InboxE2eProbe {
         method.setAccessible(true);
         String uid = (String) method.invoke(row);
         if (uid == null || uid.isEmpty()) throw new IllegalStateException("empty_row_identity");
-        byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest((salt + ":" + uid).getBytes(StandardCharsets.UTF_8));
-        StringBuilder hex = new StringBuilder(64);
-        for (byte value : digest) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
-        return hex.toString();
+        return com.ez.zalopatch.HashUtils.sha256(salt + ":" + uid);
     }
 
     private static boolean debugEnabled() {
-        try {
-            Class<?> properties = Class.forName("android.os.SystemProperties");
-            return "1".equals(properties.getMethod("get", String.class, String.class)
-                    .invoke(null, "debug.zalopatch", "0"));
-        } catch (ReflectiveOperationException ignored) { return false; }
+        return "1".equals(com.ez.zalopatch.SystemProps.get("debug.zalopatch", "0"));
     }
 }

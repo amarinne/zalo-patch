@@ -45,24 +45,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-public final class StatusActivity extends ZpSettingsActivity {
+public final class StatusActivity extends ZpSettingsActivity implements SettingsHost {
     private static final String TAG = "ZaloPatch";
-    static final String EXTRA_ROUTE = "settings.route";
-    static final String ROUTE_DASHBOARD = "dashboard";
-    static final String ROUTE_SECTION = "section";
-    static final String ROUTE_SELF_CHECK = "self_check";
-    static final String ROUTE_FILTER = "notification_filter";
-    static final String ROUTE_HISTORY = "notification_history";
-    static final String ROUTE_RULES = "notification_rules";
-    static final String ROUTE_RECORDINGS = "call_recordings";
-    static final String ROUTE_BACKUP = "settings_backup";
-    static final String ROUTE_DIAGNOSTICS = "diagnostics";
-    static final String INTERNAL_RESTART = "internal.restart_zalo";
-    static final String INTERNAL_ROOT_ACCESS = "internal.root_access";
-    static final String INTERNAL_IDENTITY = "internal.dashboard_identity";
-    static final String INTERNAL_INSTANCE = "internal.dashboard_instance";
-    static final String INTERNAL_RUNTIME_STATUS = "internal.dashboard_runtime_status";
-    static final String INTERNAL_SEARCH = "internal.dashboard_search";
+    static final String EXTRA_ROUTE = SettingsRoutes.EXTRA_ROUTE;
+    static final String ROUTE_DASHBOARD = SettingsRoutes.ROUTE_DASHBOARD;
+    static final String ROUTE_SECTION = SettingsRoutes.ROUTE_SECTION;
+    static final String ROUTE_SELF_CHECK = SettingsRoutes.ROUTE_SELF_CHECK;
+    static final String ROUTE_FILTER = SettingsRoutes.ROUTE_FILTER;
+    static final String ROUTE_HISTORY = SettingsRoutes.ROUTE_HISTORY;
+    static final String ROUTE_RULES = SettingsRoutes.ROUTE_RULES;
+    static final String ROUTE_RECORDINGS = SettingsRoutes.ROUTE_RECORDINGS;
+    static final String ROUTE_BACKUP = SettingsRoutes.ROUTE_BACKUP;
+    static final String ROUTE_DIAGNOSTICS = SettingsRoutes.ROUTE_DIAGNOSTICS;
+    static final String INTERNAL_RESTART = SettingsRoutes.INTERNAL_RESTART;
+    static final String INTERNAL_ROOT_ACCESS = SettingsRoutes.INTERNAL_ROOT_ACCESS;
+    static final String INTERNAL_IDENTITY = SettingsRoutes.INTERNAL_IDENTITY;
+    static final String INTERNAL_INSTANCE = SettingsRoutes.INTERNAL_INSTANCE;
+    static final String INTERNAL_RUNTIME_STATUS = SettingsRoutes.INTERNAL_RUNTIME_STATUS;
+    static final String INTERNAL_SEARCH = SettingsRoutes.INTERNAL_SEARCH;
     private static final String ARG_PAGE_TITLE = "settings.page_title";
     private static final String STATE_SELECTED_PACKAGE = "settings.selected_package";
     private static final String STATE_DOCUMENT_PACKAGE = "settings.document_package";
@@ -110,12 +110,12 @@ public final class StatusActivity extends ZpSettingsActivity {
     }
 
     @Override
-    Context settingsContext() {
+    public Context settingsContext() {
         return HostPackages.scoped(moduleContext(), selectedPackage);
     }
 
     @Override
-    String selectedPackageName() {
+    public String selectedPackageName() {
         return selectedPackage;
     }
 
@@ -123,8 +123,8 @@ public final class StatusActivity extends ZpSettingsActivity {
         return selectedPackage;
     }
 
-    /** One scoped context captured before work; null when the package is no longer registered. */
-    Context targetContext(String packageName) {
+    @Override
+    public Context targetContext(String packageName) {
         return InstanceSelection.valid(packageName, HostPackages.additional(moduleContext()))
                 ? HostPackages.scoped(moduleContext(), packageName) : null;
     }
@@ -139,7 +139,8 @@ public final class StatusActivity extends ZpSettingsActivity {
         rebuildSelectedTarget();
     }
 
-    void onRegistrationChanged() {
+    @Override
+    public void onRegistrationChanged() {
         if (!InstanceSelection.valid(selectedPackage, HostPackages.additional(moduleContext()))) {
             selectedPackage = HostPackages.ZALO;
             rebuildSelectedTarget();
@@ -214,16 +215,16 @@ public final class StatusActivity extends ZpSettingsActivity {
     }
 
     static Intent routeIntent(Context context, String route) {
-        return new Intent(context, StatusActivity.class)
-                .putExtra(EXTRA_ROUTE, route)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return SettingsRoutes.routeIntent(context, route);
     }
 
-    void openPage(Fragment fragment, String title) {
+    @Override
+    public void openPage(Fragment fragment, String title) {
         openPage(fragment, title, null);
     }
 
-    void openPage(Fragment fragment, String title, String focusKey) {
+    @Override
+    public void openPage(Fragment fragment, String title, String focusKey) {
         Bundle args = fragment.getArguments() == null
                 ? new Bundle() : new Bundle(fragment.getArguments());
         args.putString(ARG_PAGE_TITLE, title);
@@ -259,13 +260,15 @@ public final class StatusActivity extends ZpSettingsActivity {
         return slide;
     }
 
-    void exportSettings() {
+    @Override
+    public void exportSettings() {
         captureDocumentTarget();
         Intent intent = createJsonDocument("zalo-patch-settings.json");
         startActivityForResult(intent, REQUEST_SETTINGS_EXPORT);
     }
 
-    void importSettings() {
+    @Override
+    public void importSettings() {
         captureDocumentTarget();
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
@@ -273,7 +276,8 @@ public final class StatusActivity extends ZpSettingsActivity {
         startActivityForResult(intent, REQUEST_SETTINGS_IMPORT);
     }
 
-    void exportHistory() {
+    @Override
+    public void exportHistory() {
         captureDocumentTarget();
         String timestamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
                 .format(new Date());
@@ -976,16 +980,12 @@ public final class StatusActivity extends ZpSettingsActivity {
             }
             String sectionTitle = getString(sectionTitleRes(entry.section));
             if (Tweaks.SECTION_NOTIFICATIONS.equals(entry.section)) {
-                host().openPage(new NotificationFilterActivity.FilterFragment(),
+                settingsHost().openPage(new NotificationFilterActivity.FilterFragment(),
                         sectionTitle, entry.key);
             } else {
-                host().openPage(SectionActivity.SettingsFragment.forSection(entry.section),
+                settingsHost().openPage(SectionActivity.SettingsFragment.forSection(entry.section),
                         sectionTitle, entry.key);
             }
-        }
-
-        private StatusActivity host() {
-            return (StatusActivity) requireActivity();
         }
 
         private static int sectionTitleRes(String section) {

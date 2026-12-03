@@ -5,6 +5,7 @@ import android.os.Bundle;
 import com.ez.zalopatch.DexKitOriginalPhotoFingerprint;
 import com.ez.zalopatch.DexKitRemoteConfigFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -48,7 +49,7 @@ public final class OriginalPhotoFeature extends Feature {
             }
             return;
         }
-        SymbolSchema.Active schema;
+        SymbolProfile schema;
         DexKitOriginalPhotoFingerprint.Binding binding;
         try {
             schema = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
@@ -203,7 +204,7 @@ public final class OriginalPhotoFeature extends Feature {
     }
 
     /** Enable Zalo's own original-photo picker entitlement without a server round trip. */
-    private XpHooks.Handle installConfigOverride(SymbolSchema.Active schema) throws Exception {
+    private XpHooks.Handle installConfigOverride(SymbolProfile schema) throws Exception {
         String ownerName = schema.string(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, "");
         String methodName = schema.string(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD, "");
         if (ownerName.isEmpty() || methodName.isEmpty()) {

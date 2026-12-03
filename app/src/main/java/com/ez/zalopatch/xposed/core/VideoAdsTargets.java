@@ -5,7 +5,7 @@ import android.util.AttributeSet;
 import android.view.View;
 
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
-import com.ez.zalopatch.SymbolSchema;
+import com.ez.zalopatch.SymbolProfile;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -129,7 +129,7 @@ public final class VideoAdsTargets {
         return methods;
     }
 
-    public static Map<String, String> bindings(SymbolSchema.Active schema,
+    public static Map<String, String> bindings(SymbolProfile schema,
                                               DexKitVideoAdsFingerprint.Route route) {
         Map<String, String> descriptors = new java.util.LinkedHashMap<>();
         for (String key : route.anchors()) descriptors.put(key,

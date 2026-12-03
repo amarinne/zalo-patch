@@ -3,6 +3,8 @@ package com.ez.zalopatch.xposed.features;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.ez.zalopatch.CallRecordingLifecycle;
+
 import org.junit.Test;
 
 public final class CallRecordingLifecycleTest {

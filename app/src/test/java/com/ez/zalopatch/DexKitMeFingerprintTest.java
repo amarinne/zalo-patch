@@ -73,6 +73,27 @@ public final class DexKitMeFingerprintTest {
         assertEquals("z6", resolution.symbol);
     }
 
+    @Test
+    public void fullZinstantPredicateResolvesUniqueZeroArgBoolean() {
+        List<DexKitMeFingerprint.MethodHit> hits = Arrays.asList(
+                hit("k7", "boolean", 0),
+                hit("i7", "void", 1),
+                new DexKitMeFingerprint.MethodHit("com.other.View", "x", "boolean", 0));
+        DexKitMeFingerprint.Resolution ok =
+                DexKitMeFingerprint.evaluateFullZinstantPredicate(hits);
+        assertTrue(ok.resolved());
+        assertEquals("k7", ok.symbol);
+
+        DexKitMeFingerprint.Resolution ambiguous =
+                DexKitMeFingerprint.evaluateFullZinstantPredicate(Arrays.asList(
+                        hit("k7", "boolean", 0),
+                        hit("m7", "boolean", 0)));
+        assertFalse(ambiguous.resolved());
+        assertEquals("ambiguous", ambiguous.status);
+
+        assertFalse(DexKitMeFingerprint.evaluateFullZinstantPredicate(null).resolved());
+    }
+
     private DexKitMeFingerprint.MethodHit hit(String name, String returns, int params) {
         return new DexKitMeFingerprint.MethodHit(
                 DexKitMeFingerprint.OWNER_TAB_ME, name, returns, params);

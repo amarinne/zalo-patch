@@ -15,6 +15,15 @@ final class WebLinkExternalizeGate {
     static final String KEY_SOURCE_LINK = "EXTRA_SOURCE_LINK";
     static final String KEY_FROM_MINI_APP = "EXTRA_OPEN_FROM_MINI_APP";
     static final String KEY_OA_H5 = "extra_oa_id_open_h5";
+    static final String PREF_JUMP_LINK_MODE_PREFIX = "JUMP_LINK_MODE_SETTING_";
+    static final int JUMP_LINK_MODE_ZALO = 1;
+
+    private static final String[] JUMP_LINK_SETTINGS_UI_PREFIXES = {
+            "com.zing.zalo.ui.settings.SettingPrivateView",
+            "com.zing.zalo.ui.settings.subsettings.SettingUtilitiesView",
+            "com.zing.zalo.ui.zviews.JumpLinkListSettingView",
+            "com.zing.zalo.ui.zviews.JumpLinkSettingBottomView"
+    };
 
     enum Decision {
         EXTERNAL,
@@ -95,5 +104,78 @@ final class WebLinkExternalizeGate {
         String trimmed = url.trim();
         String lower = trimmed.toLowerCase(Locale.US);
         return lower.startsWith("http://") || lower.startsWith("https://");
+    }
+
+    static boolean shouldOverrideJumpLinkMode(String prefKey, int returnedMode,
+                                              String[] callerClassNames) {
+        if (prefKey == null || !prefKey.startsWith(PREF_JUMP_LINK_MODE_PREFIX)) {
+            return false;
+        }
+        if (returnedMode == JUMP_LINK_MODE_ZALO) {
+            return false;
+        }
+        if (callerClassNames != null) {
+            for (String className : callerClassNames) {
+                if (isJumpLinkSettingsUiClass(className)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static boolean isJumpLinkSettingsUiClass(String className) {
+        if (className == null || className.isEmpty()) {
+            return false;
+        }
+        for (String prefix : JUMP_LINK_SETTINGS_UI_PREFIXES) {
+            if (className.equals(prefix) || className.startsWith(prefix + "$")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String normalizeExternalMenuUrl(String rawUrl) {
+        if (rawUrl == null) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String candidate;
+        if (isWebUrl(trimmed)) {
+            candidate = trimmed;
+        } else {
+            int colon = trimmed.indexOf(':');
+            int slash = trimmed.indexOf('/');
+            if (colon >= 0 && (slash < 0 || colon < slash)) {
+                return null;
+            }
+            candidate = "http://" + trimmed;
+        }
+        if (!isWebUrl(candidate) || isZaloOwnedUrl(candidate)) {
+            return null;
+        }
+        return candidate;
+    }
+
+    static boolean shouldAugmentLinkContextMenu(boolean isLink, boolean isEmail,
+                                                boolean forceInApp, String rawUrl) {
+        return isLink && !isEmail && !forceInApp && normalizeExternalMenuUrl(rawUrl) != null;
+    }
+
+    static String openWithOtherAppLabel(String localeLanguage, CharSequence openWithBrowserLabel) {
+        if ("vi".equalsIgnoreCase(localeLanguage)) {
+            return "M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c";
+        }
+        if (openWithBrowserLabel != null) {
+            String browserText = openWithBrowserLabel.toString().trim();
+            if (browserText.startsWith("M\u1edf ")) {
+                return "M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c";
+            }
+        }
+        return "Open with other app";
     }
 }

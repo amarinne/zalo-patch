@@ -3,6 +3,7 @@ package com.ez.zalopatch.xposed.features;
 import android.content.Context;
 
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -43,7 +44,7 @@ public final class BackupPushFeature extends Feature {
             }
             return;
         }
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(
+        SymbolProfile schema = SymbolSchema.activeForHooks(
                 HookConfig.resolveModuleContextForHooks());
         String ownerName = schema.string("symbols.backup.interval_reader_class", "");
         String methodName = schema.string("symbols.backup.interval_reader_method", "");

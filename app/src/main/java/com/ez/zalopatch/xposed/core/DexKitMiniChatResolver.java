@@ -19,7 +19,7 @@ final class DexKitMiniChatResolver {
 
     private DexKitMiniChatResolver() { }
 
-    static Map<String, String> resolve(DexKitZinstantResolver.HostIdentity host,
+    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
             Map<String, String> diagnostics) throws Exception {
         Map<String, String> result = new LinkedHashMap<>();
         DexKitBridgeRunner.RawHit run = only(query(host, new DexKitBridgeRunner.MethodSpec(
@@ -77,7 +77,7 @@ final class DexKitMiniChatResolver {
         return result;
     }
 
-    private static List<DexKitBridgeRunner.RawHit> query(DexKitZinstantResolver.HostIdentity host,
+    private static List<DexKitBridgeRunner.RawHit> query(DexKitScanTransport.HostIdentity host,
             DexKitBridgeRunner.MethodSpec spec) {
         DexKitBridgeRunner.QueryResult result = DexKitBridgeRunner.scanMethods(host.sourceDir,
                 Collections.singletonList(spec)).get(spec.id);

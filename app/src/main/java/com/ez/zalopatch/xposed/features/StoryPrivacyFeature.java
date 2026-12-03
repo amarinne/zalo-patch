@@ -2,6 +2,7 @@ package com.ez.zalopatch.xposed.features;
 
 import com.ez.zalopatch.DexKitStoryFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -42,7 +43,7 @@ public final class StoryPrivacyFeature extends Feature {
             SelfCheckRegistry.markStale(feature, "structural preflight", error);
             return;
         }
-        SymbolSchema.Active schema = SymbolSchema.activeForHooks(
+        SymbolProfile schema = SymbolSchema.activeForHooks(
                 HookConfig.resolveModuleContextForHooks());
         String owner = schema.string(suggested ? DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS
                 : DexKitStoryFingerprint.ANCHOR_SEEN_CLASS, "");

@@ -4,7 +4,6 @@ import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
-import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
@@ -44,7 +43,7 @@ final class SymbolCatalogContract {
         }
         byte[] payload = decodeBase64(envelope.optString("payload", ""));
         byte[] signatureBytes = decodeBase64(envelope.optString("signature", ""));
-        String digest = sha256(payload);
+        String digest = HashUtils.sha256(payload);
         if (!digest.equals(envelope.optString("entryDigest", ""))) {
             throw new IllegalArgumentException("catalog digest mismatch");
         }
@@ -61,14 +60,14 @@ final class SymbolCatalogContract {
         JSONObject profile = root.optJSONObject("profile");
         if (root.optInt("protocolVersion", -1) != PROTOCOL_VERSION
                 || sequence <= 0
-                || !SymbolSchema.TARGET_PACKAGE.equals(root.optString("packageName", ""))
+                || !ModuleIpcContract.TARGET_PACKAGE.equals(root.optString("packageName", ""))
                 || root.optLong("versionCode", -1L) != versionCode
                 || minimumModule > moduleVersionCode
                 || profile == null) {
             throw new IllegalArgumentException("catalog artifact mismatch");
         }
         String profileJson = profile.toString();
-        if (!SymbolSchema.select(profileJson, "Remote catalog " + sequence, versionCode).valid) {
+        if (!SymbolProfile.select(profileJson, "Remote catalog " + sequence, versionCode).valid) {
             throw new IllegalArgumentException("catalog profile invalid");
         }
         return new Entry(sequence, digest, profileJson, envelopeBytes);
@@ -81,15 +80,6 @@ final class SymbolCatalogContract {
                 .replaceAll("\\s", "");
         return KeyFactory.getInstance("EC").generatePublic(
                 new X509EncodedKeySpec(decodeBase64(pem)));
-    }
-
-    private static String sha256(byte[] value) throws Exception {
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(value);
-        StringBuilder result = new StringBuilder(digest.length * 2);
-        for (byte item : digest) {
-            result.append(String.format(java.util.Locale.US, "%02x", item & 0xff));
-        }
-        return result.toString();
     }
 
     static byte[] decodeBase64(String value) {

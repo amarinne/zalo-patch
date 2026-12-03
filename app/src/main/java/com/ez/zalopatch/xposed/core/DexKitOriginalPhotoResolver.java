@@ -18,7 +18,7 @@ import java.util.Set;
 final class DexKitOriginalPhotoResolver {
     private DexKitOriginalPhotoResolver() { }
 
-    static Map<String, String> resolve(DexKitZinstantResolver.HostIdentity host,
+    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
             Map<String, String> diagnostics) throws Exception {
         Map<String, String> result = new LinkedHashMap<>();
         Map<String, DexKitBridgeRunner.QueryResult> strings = DexKitBridgeRunner.scanStrings(host.sourceDir,
@@ -194,7 +194,7 @@ final class DexKitOriginalPhotoResolver {
      * flags, then only the zero-argument {@code run()} of a {@link Runnable} owner. The
      * field query keeps the candidate set small, and a duplicate hit still fails closed.
      */
-    private static List<MethodShape> traceConversions(DexKitZinstantResolver.HostIdentity host,
+    private static List<MethodShape> traceConversions(DexKitScanTransport.HostIdentity host,
             String mediaItem, String flagOne, String flagTwo) throws Exception {
         Map<String, DexKitBridgeRunner.QueryResult> reads = DexKitBridgeRunner.scanFieldUses(
                 host.sourceDir, Arrays.asList(

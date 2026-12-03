@@ -24,7 +24,7 @@
 | Recalled messages | Keeps recalled 1-on-1 text, grayed and labeled. Server resync can still remove it. |
 | Native Mini Chat | Uses Zalo floating chat heads with keyboard layout fixes. |
 | Seen & typing status | Blocks outgoing read receipts and typing indicators. |
-| Links | Opens links in default browser. |
+| Links | Opens links in default browser or app picker; adds Open with other app on long-tap. |
 | Story views | Hides you from story viewer lists. |
 | Registered clones | Separate settings for each registered clone in the same Android user. |
 | Call recording | Records 1-on-1 calls to `.m4a`. |

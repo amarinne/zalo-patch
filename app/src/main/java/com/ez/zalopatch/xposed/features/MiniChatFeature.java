@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
 import com.ez.zalopatch.HookConfig;
+import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
@@ -62,7 +63,7 @@ public final class MiniChatFeature extends Feature {
         DexKitMiniChatFingerprint.Binding binding = null;
         boolean[] previous = null;
         try {
-            SymbolSchema.Active schema = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
+            SymbolProfile schema = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
             Map<String, String> symbols = new LinkedHashMap<>();
             for (String path : DexKitMiniChatFingerprint.paths()) symbols.put(path, schema.string(path, ""));
             binding = DexKitMiniChatFingerprint.bind(symbols, classLoader);

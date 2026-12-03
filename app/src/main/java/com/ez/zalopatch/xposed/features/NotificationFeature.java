@@ -8,7 +8,7 @@ import com.ez.zalopatch.CallRecordingMetadata;
 import com.ez.zalopatch.NotificationHistoryPayload;
 import com.ez.zalopatch.NotificationPromoClassifier;
 import com.ez.zalopatch.NotificationRuleStore;
-import com.ez.zalopatch.SelfCheckReceiver;
+import com.ez.zalopatch.ModuleIpcContract;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
@@ -218,8 +218,8 @@ public final class NotificationFeature extends Feature {
             android.os.Bundle request = new android.os.Bundle();
             request.putParcelable("values", values);
             android.os.Bundle response = context.getContentResolver().call(
-                    android.net.Uri.parse("content://com.ez.zalopatch.config"),
-                    "record_notification_history", null, request);
+                    ModuleIpcContract.providerUri(),
+                    ModuleIpcContract.METHOD_RECORD_NOTIFICATION_HISTORY, null, request);
             long id = response == null ? -1L : response.getLong("id", -1L);
             if (id < -2L || id == -1L) {
                 sendHistoryFallback(context, method, values, metadata);
@@ -245,17 +245,12 @@ public final class NotificationFeature extends Feature {
         if (android.os.Build.VERSION.SDK_INT < 34) {
             throw new IllegalStateException("notification history provider unavailable");
         }
-        android.content.Intent intent = new android.content.Intent(
-                SelfCheckReceiver.ACTION_RECORD_NOTIFICATION_HISTORY);
-        intent.setComponent(new android.content.ComponentName("com.ez.zalopatch",
-                "com.ez.zalopatch.SelfCheckReceiver"));
-        intent.addFlags(android.content.Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-        intent.putExtra(SelfCheckReceiver.EXTRA_VALUES, values);
+        android.content.Intent intent = ModuleIpcContract.moduleBroadcastIntent(
+                ModuleIpcContract.ACTION_RECORD_NOTIFICATION_HISTORY);
+        intent.putExtra(ModuleIpcContract.EXTRA_VALUES, values);
         intent.putExtra("target", "NotificationManager#" + method.getName());
         intent.putExtra("detail", metadata);
-        android.app.BroadcastOptions options = android.app.BroadcastOptions.makeBasic();
-        options.setShareIdentityEnabled(true);
-        context.sendBroadcast(intent, null, options.toBundle());
+        ModuleIpcContract.sendModuleBroadcast(context, intent);
     }
 
     private static String notificationKey(XpHooks.HookParam param) {

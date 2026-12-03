@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 public final class TweakStoreArtifactMirrorTest {
     @Test
     public void mirrorCoversEveryKeyForHooksReads() {
-        Set<String> mirrored = new HashSet<>(Arrays.asList(TweakStore.ARTIFACT_MIRROR_KEYS));
+        Set<String> mirrored = new HashSet<>(Arrays.asList(ZaloArtifactKeys.ARTIFACT_MIRROR_KEYS));
 
         assertTrue(mirrored.contains(ZaloArtifactState.KEY_STATUS));
         assertTrue(mirrored.contains(ZaloArtifactState.KEY_LIGHTWEIGHT));

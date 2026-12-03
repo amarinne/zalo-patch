@@ -4,10 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.AtomicFile;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 
 /**
  * Module-process persistence for the DexKit pilot cache.
@@ -34,9 +32,6 @@ final class DexKitStore {
     static final String KEY_SCAN_LAST_ATTEMPT_MS = "dexkit.scan_last_attempt_ms";
     static final String KEY_SCAN_SLOT_MS = "dexkit.scan_in_progress_ms";
     static final String KEY_SCAN_SCOPE = "dexkit.scan_scope";
-    static final int MAX_FAILURES = 3;
-    static final long FAILURE_BACKOFF_MS = 24L * 60L * 60L * 1000L;
-    static final long SCAN_MARKER_TTL_MS = 5L * 60L * 1000L;
     static final Object FILE_LOCK = new Object();
 
     private DexKitStore() {
@@ -137,7 +132,7 @@ final class DexKitStore {
             }
             io.write(json.getBytes("UTF-8"));
             if (context != null) {
-                TweakStore.preferences(context).edit()
+                ModulePreferences.open(context).edit()
                         .putString(KEY_SCAN_SCOPE, DexKitPilotPolicy.budgetScope(
                                 entry.versionCode, entry.lastUpdateTime, entry.queryRevision,
                                 entry.resolverFormat, entry.moduleVersion))
@@ -146,7 +141,7 @@ final class DexKitStore {
                         .putLong(KEY_SCAN_SLOT_MS, 0L)
                         .commit();
             }
-            SymbolSchema.invalidate();
+            SchemaCacheGeneration.invalidate();
             return true;
         } catch (Throwable throwable) {
             android.util.Log.i("ZaloPatch", "DexKit cache rejected: "
@@ -179,11 +174,11 @@ final class DexKitStore {
     }
 
     /** Read-only scan budget state for one scope. */
-    static ScanState scanState(Context context, long now, String scope) {
+    static DexKitPilotPolicy.ScanState scanState(Context context, long now, String scope) {
         if (context == null) {
-            return new ScanState(false, 0, "context unavailable");
+            return new DexKitPilotPolicy.ScanState(false, 0, "context unavailable");
         }
-        SharedPreferences preferences = TweakStore.preferences(context);
+        SharedPreferences preferences = ModulePreferences.open(context);
         return DexKitPilotPolicy.evaluateBudget(
                 preferences.getString(KEY_SCAN_SCOPE, ""),
                 preferences.getInt(KEY_SCAN_FAILURES, 0),
@@ -197,15 +192,15 @@ final class DexKitStore {
      * the counters first. The caller must record the outcome ({@link #save} /
      * {@link #recordFailure}) or let the TTL release the slot.
      */
-    static ScanState claimScanSlot(Context context, long now, String scope) {
+    static DexKitPilotPolicy.ScanState claimScanSlot(Context context, long now, String scope) {
         if (context == null) {
-            return new ScanState(false, 0, "context unavailable");
+            return new DexKitPilotPolicy.ScanState(false, 0, "context unavailable");
         }
         if (scope == null || scope.isEmpty()) {
-            return new ScanState(false, 0, "host identity unavailable");
+            return new DexKitPilotPolicy.ScanState(false, 0, "host identity unavailable");
         }
         synchronized (DexKitStore.class) {
-            SharedPreferences preferences = TweakStore.preferences(context);
+            SharedPreferences preferences = ModulePreferences.open(context);
             String storedScope = preferences.getString(KEY_SCAN_SCOPE, "");
             if (!scope.equals(storedScope)) {
                 // A new scope gets a fresh budget. Resetting the failure count alone is not
@@ -237,7 +232,7 @@ final class DexKitStore {
             if (dirty) {
                 normalized.commit();
             }
-            ScanState state = scanState(context, now, scope);
+            DexKitPilotPolicy.ScanState state = scanState(context, now, scope);
             if (!state.allowed) {
                 return state;
             }
@@ -245,7 +240,7 @@ final class DexKitStore {
                     .putLong(KEY_SCAN_LAST_ATTEMPT_MS, now)
                     .putLong(KEY_SCAN_SLOT_MS, now)
                     .commit();
-            return new ScanState(true, state.failures, "");
+            return new DexKitPilotPolicy.ScanState(true, state.failures, "");
         }
     }
 
@@ -253,7 +248,7 @@ final class DexKitStore {
         if (context == null) {
             return;
         }
-        TweakStore.preferences(context).edit().putLong(KEY_SCAN_SLOT_MS, 0L).commit();
+        ModulePreferences.open(context).edit().putLong(KEY_SCAN_SLOT_MS, 0L).commit();
     }
 
     static void recordFailure(Context context, long now, String scope) {
@@ -261,7 +256,7 @@ final class DexKitStore {
             return;
         }
         synchronized (DexKitStore.class) {
-            SharedPreferences preferences = TweakStore.preferences(context);
+            SharedPreferences preferences = ModulePreferences.open(context);
             int failures = preferences.getInt(KEY_SCAN_FAILURES, 0);
             if (scope != null && !scope.isEmpty()
                     && !scope.equals(preferences.getString(KEY_SCAN_SCOPE, ""))) {
@@ -299,7 +294,8 @@ final class DexKitStore {
         return new StoreIo() {
             @Override
             public byte[] read() throws Exception {
-                return readBounded(file.openRead(), DexKitCache.MAX_ENTRY_BYTES + 1);
+                return ByteStreams.readBounded(file.openRead(), DexKitCache.MAX_ENTRY_BYTES + 1,
+                "dexkit cache entry too large");
             }
 
             @Override
@@ -328,34 +324,5 @@ final class DexKitStore {
                 return file.getBaseFile().exists();
             }
         };
-    }
-
-    private static byte[] readBounded(InputStream input, int limit) throws Exception {
-        try (InputStream stream = input;
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8 * 1024];
-            int total = 0;
-            int count;
-            while ((count = stream.read(buffer)) != -1) {
-                total += count;
-                if (total > limit) {
-                    throw new IllegalArgumentException("dexkit cache entry too large");
-                }
-                output.write(buffer, 0, count);
-            }
-            return output.toByteArray();
-        }
-    }
-
-    static final class ScanState {
-        final boolean allowed;
-        final int failures;
-        final String reason;
-
-        ScanState(boolean allowed, int failures, String reason) {
-            this.allowed = allowed;
-            this.failures = failures;
-            this.reason = reason == null ? "" : reason;
-        }
     }
 }

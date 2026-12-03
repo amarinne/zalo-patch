@@ -427,10 +427,6 @@ public final class ZinstantFeature extends Feature {
                 "getScriptContent", "getEncryptedScriptContent");
     }
 
-    private static String schemaString(String path, String fallback) {
-        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(), path, fallback);
-    }
-
     private interface BooleanSupplier {
         boolean getAsBoolean();
     }
