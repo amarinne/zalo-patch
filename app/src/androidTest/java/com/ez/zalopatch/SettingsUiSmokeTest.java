@@ -157,7 +157,7 @@ public final class SettingsUiSmokeTest
     public void testLargeTextDoesNotClipRowValuesOrStatusChips() {
         StatusActivity activity = getActivity();
         getInstrumentation().runOnMainSync(() -> {
-            for (String language : new String[] {"en", "vi"}) {
+            for (String language : new String[] {"en", "vi", "zh"}) {
                 android.content.res.Configuration configuration =
                         new android.content.res.Configuration(
                                 activity.getResources().getConfiguration());
@@ -818,11 +818,13 @@ public final class SettingsUiSmokeTest
             Preference language = fragment.findPreference(UiSettings.KEY_LANGUAGE);
             assertNull(fragment.findPreference(UiSettings.KEY_DISPLAY_MODE));
             assertTrue(language instanceof ZpListPreference);
-            assertEquals(2, ((ZpListPreference) language).getEntries().length);
+            assertEquals(3, ((ZpListPreference) language).getEntries().length);
             assertEquals("Tiếng Việt", String.valueOf(
                     ((ZpListPreference) language).getEntries()[0]));
             assertEquals("English", String.valueOf(
                     ((ZpListPreference) language).getEntries()[1]));
+            assertEquals("简体中文", String.valueOf(
+                    ((ZpListPreference) language).getEntries()[2]));
             assertEquals(activity.getString(R.string.zp_language_title),
                     String.valueOf(language.getTitle()));
             assertEquals(UiSettings.language(activity), ((ZpListPreference) language).getValue());
@@ -863,6 +865,23 @@ public final class SettingsUiSmokeTest
         assertEquals("Cần quyền root.", vietnamese.getString(R.string.zp_requirement_root));
         assertEquals("Có root: tự khởi động lại Zalo. Không có root: buộc dừng rồi mở lại.",
                 vietnamese.getString(R.string.zp_restart_manual_fallback_summary));
+    }
+
+    public void testChineseSettingsResourcesArePackaged() {
+        android.content.res.Configuration configuration = new android.content.res.Configuration(
+                getActivity().getResources().getConfiguration());
+        configuration.setLocale(java.util.Locale.forLanguageTag("zh-CN"));
+        Context chinese = getActivity().createConfigurationContext(configuration);
+
+        assertEquals("显示 Hook 详情",
+                chinese.getString(R.string.zp_display_hook_detail_title));
+        assertEquals("界面语言", chinese.getString(R.string.zp_language_title));
+        assertEquals("遥测", chinese.getString(R.string.zp_telemetry_title));
+        assertEquals("自检", chinese.getString(R.string.zp_self_check_page_title));
+        assertEquals("运行环境", chinese.getString(R.string.zp_runtime_environment_title));
+        assertEquals("Root 权限", chinese.getString(R.string.zp_root_access_title));
+        assertEquals("需要 Root。", chinese.getString(R.string.zp_requirement_root));
+        assertEquals("功能", chinese.getString(R.string.zp_section_tweaks));
     }
 
     public void testApplicationColdStartUsesSelectedLanguage() {
