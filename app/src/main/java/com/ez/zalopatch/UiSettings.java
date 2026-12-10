@@ -20,6 +20,7 @@ final class UiSettings {
     static final String MODE_DETAILED = "detailed";
     static final String LANGUAGE_ENGLISH = "en";
     static final String LANGUAGE_VIETNAMESE = "vi";
+    static final String LANGUAGE_CHINESE = "zh";
 
     /**
      * Module-process only: presentation preferences for the settings app itself. Deliberately not
@@ -46,7 +47,7 @@ final class UiSettings {
 
     static String language(Context context) {
         String stored = preferences(context).getString(KEY_LANGUAGE, "");
-        if (LANGUAGE_ENGLISH.equals(stored) || LANGUAGE_VIETNAMESE.equals(stored)) {
+        if (isSupportedLanguage(stored)) {
             return stored;
         }
         String tags;
@@ -67,16 +68,14 @@ final class UiSettings {
         if (LANGUAGE_VIETNAMESE.equalsIgnoreCase(language)) {
             return LANGUAGE_VIETNAMESE;
         }
+        if (LANGUAGE_CHINESE.equalsIgnoreCase(language)) {
+            return LANGUAGE_CHINESE;
+        }
         return LANGUAGE_ENGLISH;
     }
 
     static void setLanguage(Context context, String value) {
-        String tags;
-        if (LANGUAGE_VIETNAMESE.equals(value)) {
-            tags = LANGUAGE_VIETNAMESE;
-        } else {
-            tags = LANGUAGE_ENGLISH;
-        }
+        String tags = isSupportedLanguage(value) ? value : LANGUAGE_ENGLISH;
         preferences(context).edit().putString(KEY_LANGUAGE, tags).commit();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             LocaleManager manager = context.getSystemService(LocaleManager.class);
@@ -121,10 +120,16 @@ final class UiSettings {
     }
 
     static String languageForInitialization(String stored, String activeTags) {
-        if (LANGUAGE_VIETNAMESE.equals(stored) || LANGUAGE_ENGLISH.equals(stored)) {
+        if (isSupportedLanguage(stored)) {
             return stored;
         }
         return languageForTags(activeTags == null ? "" : activeTags);
+    }
+
+    private static boolean isSupportedLanguage(String value) {
+        return LANGUAGE_ENGLISH.equals(value)
+                || LANGUAGE_VIETNAMESE.equals(value)
+                || LANGUAGE_CHINESE.equals(value);
     }
 
     private static SharedPreferences preferences(Context context) {
