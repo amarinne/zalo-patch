@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zp_dexkit_cached">Đã lưu đệm</string>
+    <string name="zp_reset">Đặt lại</string>
+    <string name="zp_translate_api_endpoint_empty">Cần nhập URL</string>
+    <string name="zp_translate_api_endpoint_query_fragment">Bỏ ? hoặc #</string>
+    <string name="zp_translate_api_endpoint_malformed">URL không hợp lệ</string>
+    <string name="zp_translate_api_endpoint_credentials">Bỏ thông tin đăng nhập khỏi URL</string>
+    <string name="zp_translate_api_endpoint_insecure">Cần dùng HTTPS</string>
+</resources>

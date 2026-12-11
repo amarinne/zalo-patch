@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zp_dexkit_cached">已缓存</string>
+    <string name="zp_reset">重置</string>
+    <string name="zp_translate_api_endpoint_empty">需要填写地址</string>
+    <string name="zp_translate_api_endpoint_query_fragment">移除 ? 或 #</string>
+    <string name="zp_translate_api_endpoint_malformed">地址格式错误</string>
+    <string name="zp_translate_api_endpoint_credentials">移除地址中的凭据</string>
+    <string name="zp_translate_api_endpoint_insecure">需要使用 HTTPS</string>
+</resources>

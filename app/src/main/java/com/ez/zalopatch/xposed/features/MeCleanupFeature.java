@@ -38,7 +38,6 @@ public final class MeCleanupFeature extends Feature {
     private static final String FEATURE_E2E = "me_cleanup.e2e";
     static final String E2E_ACTION = "com.ez.zalopatch.behave.ME_E2E";
     private static final String TAB_ME_CLASS = "com.zing.zalo.ui.maintab.me.TabMeView";
-    private static final String CURRENT_TAB_ME_ZINSTANT_VIEW_CLASS = "com.zing.zalo.ui.maintab.me.TabMeZinstantView";
     private final AtomicBoolean loggedOnce = new AtomicBoolean(false);
     private final AtomicBoolean debugLoggedOnce = new AtomicBoolean(false);
     private final AtomicBoolean reportedQrWallet = new AtomicBoolean(false);
@@ -981,43 +980,6 @@ public final class MeCleanupFeature extends Feature {
         }
     }
 
-    private boolean filterListField(Object owner) throws Throwable {
-        for (Class<?> current = owner.getClass(); current != null; current = current.getSuperclass()) {
-            for (Field field : current.getDeclaredFields()) {
-                if (!List.class.isAssignableFrom(field.getType())) {
-                    continue;
-                }
-                field.setAccessible(true);
-                Object value = field.get(owner);
-                if (!looksLikeTabMeItemList(value)) {
-                    continue;
-                }
-                Object filtered = filterIfNeeded(value);
-                if (filtered != value) {
-                    field.set(owner, filtered);
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean looksLikeTabMeItemList(Object value) {
-        if (!(value instanceof List)) {
-            return false;
-        }
-        List<?> list = (List<?>) value;
-        for (Object item : list) {
-            if (item == null) {
-                continue;
-            }
-            if (isObservedOrShapedItem(item)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * Item identity without a mapped item class: classes observed as products of the
      * hooked builder are exact; otherwise an item-shape predicate (Zalo class with a
@@ -1316,44 +1278,6 @@ public final class MeCleanupFeature extends Feature {
         return null;
     }
 
-    private VisibleRemoval hideVisibleRows(View root) {
-        VisibleRemoval removal = new VisibleRemoval();
-        hideVisibleRows(root, removal);
-        return removal;
-    }
-
-    private void hideVisibleRows(View view, VisibleRemoval removal) {
-        if (!(view instanceof ViewGroup)) {
-            return;
-        }
-        ViewGroup group = (ViewGroup) view;
-        int reason = visibleRowHideReason(group);
-        if (reason != HIDE_NONE) {
-            collapseView(group);
-            removal.removed++;
-            if (reason == HIDE_QR_WALLET) {
-                removal.qrWallet++;
-            } else if (reason == HIDE_ZCLOUD) {
-                removal.zCloud++;
-            } else if (reason == HIDE_ZSTYLE) {
-                removal.zStyle++;
-            } else if (reason == HIDE_ZBUSINESS) {
-                removal.zBusiness++;
-            }
-            return;
-        }
-        for (int i = 0; i < group.getChildCount(); i++) {
-            hideVisibleRows(group.getChildAt(i), removal);
-        }
-    }
-
-    private int visibleRowHideReason(ViewGroup group) {
-        if (group.getVisibility() == View.GONE || !group.isClickable()) {
-            return HIDE_NONE;
-        }
-        return visibleTextHideReason(visibleText(group));
-    }
-
     private int visibleTextHideReason(String text) {
         return MeItemClassifier.classifyVisibleText(
                 meAnchors().rules, text, hideQrWallet, hideZCloud, hideZStyle, hideZBusiness);
@@ -1527,14 +1451,6 @@ public final class MeCleanupFeature extends Feature {
         }
     }
 
-    private static final class VisibleRemoval {
-        int removed;
-        int qrWallet;
-        int zCloud;
-        int zStyle;
-        int zBusiness;
-    }
-
     private static int getCurrentSettingId(Object item) throws Throwable {
         MeAnchors anchors = meAnchors();
         Object idEnum = objectField(item, anchors.idField);
@@ -1575,10 +1491,6 @@ public final class MeCleanupFeature extends Feature {
 
     private static String tabMeClass() {
         return schemaString("symbols.me.tab_me_class", TAB_ME_CLASS);
-    }
-
-    private static String zinstantViewClass() {
-        return schemaString("symbols.me.zinstant_view_class", CURRENT_TAB_ME_ZINSTANT_VIEW_CLASS);
     }
 
     private static String zStyleViewClass() {

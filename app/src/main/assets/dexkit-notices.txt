@@ -1,4 +1,4 @@
-DexKit notices for the Zalo Patch pilot (Zinstant ad-bind resolution only)
+DexKit notices for Zalo Patch
 =============================================================================
 
 Dependency: org.luckypray:dexkit:2.2.0 (AAR, Maven Central, published 2026-04-11)
@@ -18,11 +18,11 @@ Core/, the library remains replaceable (it is a standard shared object inside
 the module APK), and its complete corresponding source is available from the
 upstream repository above.
 
-Pilot scope: DexKit is used only to resolve the two Zinstant advertisement
-bind-method names against the installed Zalo base APK, with results cached
-locally and gated by structural preflight. It supplies local symbol
-descriptors only: no executable code, no feature-setting changes. Existing
-feature defaults are unchanged.
+Scope: DexKit resolves obfuscated class, method, and field descriptors on-device
+against the installed Zalo base APK for unmapped Zalo builds and dynamic
+fingerprint anchors, with results cached locally and gated by structural
+preflight. It supplies local symbol descriptors only: no executable code and no
+feature-setting changes. Existing feature defaults are unchanged.
 
 Full provenance, fingerprint specification, and verification status are recorded
 in the module project's internal development documentation.

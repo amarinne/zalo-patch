@@ -66,6 +66,17 @@ public final class XpHooks {
         }
     }
 
+    /** Runtime framework name, or empty string when unavailable. */
+    public static String frameworkName() {
+        try {
+            XposedInterface framework = api;
+            String name = framework == null ? null : framework.getFrameworkName();
+            return name == null ? "" : name;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     /** Before-callback: runs before the original call; {@code setResult} or {@code setThrowable} skips it. */
     public interface Before {
         void before(HookParam param) throws Throwable;

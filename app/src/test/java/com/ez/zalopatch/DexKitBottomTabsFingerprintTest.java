@@ -53,6 +53,19 @@ public final class DexKitBottomTabsFingerprintTest {
     }
 
     @Test
+    public void fullShapeWithListFieldEmitsTabsFieldAndPassesComplete() {
+        DexKitBottomTabsFingerprint.FieldLayout withList = new DexKitBottomTabsFingerprint.FieldLayout(
+                Arrays.asList("b", "c", "d", "e", "f", "g", "h", "i"),
+                Arrays.asList("j", "k", "l", "m", "n", "q"), "p", "o", "a");
+        DexKitBottomTabsFingerprint.Resolution resolution =
+                DexKitBottomTabsFingerprint.resolve(STATE, stateMethods(), withList);
+        assertTrue(resolution.status, resolution.resolved());
+        assertEquals("a", resolution.anchors.get(DexKitBottomTabsFingerprint.ANCHOR_LIST));
+        assertEquals("q", resolution.anchors.get(DexKitBottomTabsFingerprint.ANCHOR_REFRESH));
+        assertTrue(DexKitBottomTabsFingerprint.complete(resolution.anchors));
+    }
+
+    @Test
     public void selectStateClassRequiresFullShape() {
         Map<String, List<DexKitBottomTabsFingerprint.MethodHit>> dumps = new LinkedHashMap<>();
         dumps.put("other.State", stateMethods(STATE));

@@ -29,6 +29,8 @@ public final class ConfigProvider extends ContentProvider {
     private static final int SYMBOL_SCHEMA = 5;
     private static final int NOTIFICATION_HISTORY = 6;
     private static final int DEXKIT_CACHE = 7;
+    private static final int RUNTIME_ENVIRONMENT = 8;
+    private static final int MODULE_UPDATE = 9;
 
     static {
         MATCHER.addURI(AUTHORITY, "prefs", ALL_PREFS);
@@ -38,6 +40,8 @@ public final class ConfigProvider extends ContentProvider {
         MATCHER.addURI(AUTHORITY, "symbol_schema", SYMBOL_SCHEMA);
         MATCHER.addURI(AUTHORITY, "notification_history", NOTIFICATION_HISTORY);
         MATCHER.addURI(AUTHORITY, "dexkit_cache", DEXKIT_CACHE);
+        MATCHER.addURI(AUTHORITY, "runtime_environment", RUNTIME_ENVIRONMENT);
+        MATCHER.addURI(AUTHORITY, "module_update", MODULE_UPDATE);
     }
 
     @Override
@@ -68,6 +72,12 @@ public final class ConfigProvider extends ContentProvider {
         if (match == DEXKIT_CACHE) {
             return queryDexkitCache(host);
         }
+        if (match == RUNTIME_ENVIRONMENT) {
+            return queryRuntimeEnvironment(host);
+        }
+        if (match == MODULE_UPDATE) {
+            return queryModuleUpdate(getContext(), host);
+        }
         if (match == NOTIFICATION_HISTORY) {
             return null;
         }
@@ -78,25 +88,28 @@ public final class ConfigProvider extends ContentProvider {
         }
 
         if (targetKey != null) {
-            Settings.Setting<?> setting = Settings.find(targetKey);
+            Tweaks.SettingDef setting = Tweaks.find(targetKey);
             if (setting != null) {
                 addSettingRow(cursor, host, setting);
                 return cursor;
             }
-            Object value = prefs.getAll().get(targetKey);
-            if (value != null) {
-                addRawRow(cursor, targetKey, value);
+            if (ConfigSnapshot.TRANSLATION_KEY.equals(targetKey)) {
+                String live = callerAllowed() ? prefs.getString(targetKey, null) : null;
+                if (live != null) addRawRow(cursor, targetKey, live);
+                return cursor;
             }
+            Object value = ConfigSnapshot.KEY.equals(targetKey)
+                    ? prefs.getString(targetKey, null)
+                    : (prefs.contains(targetKey) ? prefs.getAll().get(targetKey) : null);
+            if (value != null) addRawRow(cursor, targetKey, TranslationApiConfig.redactPreferenceValue(targetKey, value));
             return cursor;
         }
-
-        for (Settings.Setting<?> setting : Settings.all()) {
-            addSettingRow(cursor, host, setting);
-        }
-        Map<String, ?> all = prefs.getAll();
-        for (Map.Entry<String, ?> entry : all.entrySet()) {
-            if (Settings.find(entry.getKey()) == null) {
-                addRawRow(cursor, entry.getKey(), entry.getValue());
+        for (Tweaks.SettingDef setting : Tweaks.ALL) addSettingRow(cursor, host, setting);
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            String key = entry.getKey();
+            if (Tweaks.find(key) == null && !ConfigSnapshot.KEY.equals(key)
+                    && !ConfigSnapshot.TRANSLATION_KEY.equals(key)) {
+                addRawRow(cursor, key, TranslationApiConfig.redactPreferenceValue(key, entry.getValue()));
             }
         }
         return cursor;
@@ -133,6 +146,56 @@ public final class ConfigProvider extends ContentProvider {
                         ZaloArtifactState.KEY_CATALOG_SEQUENCE, 0),
                 TweakStore.preferences(context).getString(
                         ZaloArtifactState.KEY_CATALOG_DIGEST, "")
+        });
+        return cursor;
+    }
+
+    private static Cursor queryRuntimeEnvironment(android.content.Context context) {
+        MatrixCursor cursor = new MatrixCursor(new String[]{
+                "reported", "framework", "framework_name", "runtime_mode", "config_owner",
+                "runtime_evidence", "module_version", "zalo_version", "updated_at"
+        });
+        RuntimeEnvironment.Snapshot snapshot = RuntimeEnvironment.current(context);
+        cursor.addRow(new Object[]{
+                snapshot.reported ? 1 : 0,
+                snapshot.framework.value(),
+                snapshot.frameworkName,
+                snapshot.loader.wireValue,
+                snapshot.owner.wireValue,
+                snapshot.evidence,
+                snapshot.moduleVersionCode,
+                snapshot.zaloVersionCode,
+                snapshot.updatedAtMs
+        });
+        return cursor;
+    }
+
+    private static Cursor queryModuleUpdate(
+            android.content.Context moduleContext, android.content.Context host) {
+        MatrixCursor cursor = new MatrixCursor(new String[]{
+                "current_version_code", "current_version_name", "running_mode",
+                "detected_framework", "install_strategy", "auto_check_enabled",
+                "status", "error", "update_available", "latest_version_name",
+                "latest_version_code", "asset_name", "checked_at"
+        });
+        ModuleUpdatePolicy.ModeInfo mode = ModuleUpdateStore.resolveCompanionMode(
+                host, FrameworkConfig.serviceFrameworkName(moduleContext));
+        ModuleUpdateStore.Snapshot snapshot = ModuleUpdateStore.load(moduleContext);
+        ModuleUpdatePolicy.ReleaseInfo release = snapshot.release;
+        cursor.addRow(new Object[]{
+                BuildConfig.VERSION_CODE,
+                BuildConfig.VERSION_NAME,
+                mode.mode.wireValue,
+                mode.detectedFrameworkName,
+                mode.installStrategy().wireValue,
+                UiSettings.autoUpdateCheckEnabled(moduleContext) ? 1 : 0,
+                snapshot.status,
+                snapshot.error,
+                snapshot.isUpdateAvailable() ? 1 : 0,
+                release == null ? "" : release.versionName,
+                release == null ? 0 : release.versionCode,
+                release == null ? "" : release.assetName,
+                snapshot.checkedAtMs
         });
         return cursor;
     }
@@ -216,13 +279,16 @@ public final class ConfigProvider extends ContentProvider {
         });
     }
 
-    private static void addSettingRow(MatrixCursor cursor, android.content.Context context, Settings.Setting<?> setting) {
-        if (setting.type == Settings.Type.BOOLEAN) {
-            boolean value = SettingsStore.getBoolean(context, setting.key);
-            cursor.addRow(new Object[]{setting.key, Boolean.class.getSimpleName(), String.valueOf(value)});
-        } else if (setting.type == Settings.Type.INT) {
-            int value = SettingsStore.getInt(context, setting.key);
-            cursor.addRow(new Object[]{setting.key, Integer.class.getSimpleName(), String.valueOf(value)});
+    private static void addSettingRow(MatrixCursor cursor, android.content.Context context, Tweaks.SettingDef setting) {
+        if (setting instanceof Tweaks.Toggle) {
+            boolean value = SettingsStore.getBoolean(context, setting.key());
+            cursor.addRow(new Object[]{setting.key(), Boolean.class.getSimpleName(), String.valueOf(value)});
+        } else if (setting instanceof Tweaks.StringSetting) {
+            String value = SettingsStore.getString(context, setting.key());
+            cursor.addRow(new Object[]{setting.key(), String.class.getSimpleName(), value});
+        } else {
+            int value = SettingsStore.getInt(context, setting.key());
+            cursor.addRow(new Object[]{setting.key(), Integer.class.getSimpleName(), String.valueOf(value)});
         }
     }
 
@@ -317,9 +383,10 @@ public final class ConfigProvider extends ContentProvider {
                     || zaloVersion != HostPackages.installedTargetVersionCode(host)) return null;
             boolean recorded = RuntimeEnvironment.record(host,
                     extras.getString("framework", "unknown"),
-                    extras.getString("resource_hooks_status",
-                            extras.getBoolean("resource_hooks_observed", false)
-                                    ? "observed" : "pending"),
+                    extras.getString("framework_name", ""),
+                    extras.getString("runtime_mode", "unknown"),
+                    extras.getString("config_owner", "companion"),
+                    extras.getString("runtime_evidence", ""),
                     extras.getInt("module_version_code", -1),
                     zaloVersion);
             Bundle result = new Bundle();
@@ -422,13 +489,14 @@ public final class ConfigProvider extends ContentProvider {
                 for (String key : extras.keySet()) {
                     if (HOST_PACKAGE.equals(key)) continue;
                     Object value = extras.get(key);
-                    Settings.Setting<?> setting = Settings.find(key);
+                    Tweaks.SettingDef setting = Tweaks.find(key);
                     if (NotificationRuleStore.MIRROR_KEY.equals(key) && value instanceof String) {
                         changes.put(NotificationRuleStore.PREF_KEY,
                                 NotificationRuleStore.encode(NotificationRuleStore.decode((String) value)));
-                    } else if (setting != null && setting.visible) {
-                        if (setting.type == Settings.Type.BOOLEAN && value instanceof Boolean) changes.put(key, value);
-                        else if (setting.type == Settings.Type.INT && value instanceof Integer) changes.put(key, Settings.coerceInt(key, (Integer) value));
+                    } else if (setting != null && setting.visible()) {
+                        if (setting instanceof Tweaks.Toggle && value instanceof Boolean) changes.put(key, value);
+                        else if (setting instanceof Tweaks.IntChoice && value instanceof Integer) changes.put(key, Tweaks.coerceInt(key, (Integer) value));
+                        else if (setting instanceof Tweaks.StringSetting && value instanceof String) changes.put(key, Tweaks.normalizeString(key, (String) value));
                         else throw new IllegalArgumentException("Wrong setting type");
                     } else throw new IllegalArgumentException("Unknown setting");
                 }
@@ -465,6 +533,29 @@ public final class ConfigProvider extends ContentProvider {
             ZaloRestart.run(getContext(), userId < 0 ? null : ZaloRestart.Target.single(userId), ignored -> {});
             Bundle result = new Bundle();
             result.putBoolean("requested", true);
+            return result;
+        }
+        if (ModuleIpcContract.METHOD_CHECK_MODULE_UPDATE.equals(method)) {
+            if (!syncCallerAllowed() || getContext() == null) return null;
+            android.content.Context host = callerContext(requestedHost(extras));
+            if (host == null) return null;
+            ModuleUpdateStore.Snapshot snapshot = ModuleUpdateStore.checkNow(getContext());
+            ModuleUpdatePolicy.ModeInfo mode = ModuleUpdateStore.resolveCompanionMode(
+                    host, FrameworkConfig.serviceFrameworkName(getContext()));
+            Bundle result = new Bundle();
+            result.putString("status", snapshot.status);
+            result.putString("error", snapshot.error);
+            result.putBoolean("update_available", snapshot.isUpdateAvailable());
+            result.putString("running_mode", mode.mode.wireValue);
+            result.putString("detected_framework", mode.detectedFrameworkName);
+            result.putString("install_strategy", mode.installStrategy().wireValue);
+            if (snapshot.release != null) {
+                result.putString("latest_version_name", snapshot.release.versionName);
+                result.putInt("latest_version_code", snapshot.release.versionCode);
+                result.putString("asset_name", snapshot.release.assetName);
+                result.putBoolean("can_direct_install",
+                        ModuleUpdatePolicy.canDirectInstall(mode, snapshot.release));
+            }
             return result;
         }
         if (!ModuleIpcContract.METHOD_SYNC_PROPERTIES.equals(method)

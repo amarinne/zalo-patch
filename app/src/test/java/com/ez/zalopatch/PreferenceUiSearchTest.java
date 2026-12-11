@@ -20,6 +20,12 @@ public final class PreferenceUiSearchTest {
     }
 
     @Test
+    public void matchesChineseQueries() {
+        assertTrue(PreferenceUi.matchesSearch("隐藏 发现", "隐藏“发现”标签", "标签栏与启动"));
+        assertFalse(PreferenceUi.matchesSearch("隐藏 动态", "隐藏“发现”标签", "标签栏与启动"));
+    }
+
+    @Test
     public void requiresEveryQueryTermToMatchSomeField() {
         assertTrue(PreferenceUi.matchesSearch("call audio", "Record call audio automatically",
                 "Calls"));

@@ -8,13 +8,14 @@ public final class TweakHookInfoCoverageTest extends AndroidTestCase {
     public void testEveryTweakHasRuntimeHookMetadata() {
         SymbolProfile schema = SymbolSchema.active(getContext());
 
-        for (Tweaks.Item item : Tweaks.ITEMS) {
-            TweakHookInfo.Info info = TweakHookInfo.forKey(item.key, schema);
-            assertNotNull("Missing hook metadata for " + item.key, info);
-            assertNotNull("Missing hook path for " + item.key, info.path);
-            assertFalse("Empty hook path for " + item.key, info.path.isEmpty());
-            assertFalse("Default hook path for " + item.key,
-                    NO_RUNTIME_HOOK.equals(info.path));
+        for (Tweaks.SettingDef def : Tweaks.ALL) {
+            if (!(def instanceof Tweaks.Toggle item)) continue;
+            Tweaks.HookPath info = item.hookPath(schema);
+            assertNotNull("Missing hook metadata for " + item.key(), info);
+            assertNotNull("Missing hook path for " + item.key(), info.path());
+            assertFalse("Empty hook path for " + item.key(), info.path().isEmpty());
+            assertFalse("Default hook path for " + item.key(),
+                    NO_RUNTIME_HOOK.equals(info.path()));
         }
     }
 }

@@ -36,7 +36,6 @@ public final class InboxFeature extends Feature {
     private static final String CONVERSATION_CLASS =
             "com.zing.zalo.data.chat.model.tabmessage.Conversation";
     // Native category integers. Field name is schema-provided and drifts between Zalo builds.
-    private static final int CAT_NORMAL = 1;
     private static final int CAT_OA = 4;
 
     private static final String CATEGORY_FOCUSED = "focused";
@@ -672,7 +671,24 @@ public final class InboxFeature extends Feature {
     private static final String FILTER_BAR_TAG = "zp_filter_bar";
     private static final String CHIP_ALL = "all";
     private static final int FILTER_BAR_ELEVATION_DP = 8;
+    static final int LIGHT_BAR_BG = 0xFFFFFFFF;
+    static final int LIGHT_CHIP_BG = 0xFFF0F2F5;
+    static final int LIGHT_CHIP_TEXT = 0xFF333333;
+    static final int DARK_BAR_BG = 0xFF191919;
+    static final int DARK_CHIP_BG = 0xFF2C2C2E;
+    static final int DARK_CHIP_TEXT = 0xFFC8C8CC;
+    static final int SELECTED_CHIP_BG = 0xFF0068FF;
+    static final int SELECTED_CHIP_TEXT = 0xFFFFFFFF;
+    private static final String[] DEFAULT_CHIP_LABELS = {"All", "Chats", "Groups", "OA", "Strangers"};
+    private static final ChipBarPalette LIGHT_PALETTE = new ChipBarPalette(
+            false, LIGHT_BAR_BG, LIGHT_CHIP_BG, LIGHT_CHIP_TEXT, SELECTED_CHIP_BG, SELECTED_CHIP_TEXT);
+    private static final ChipBarPalette DARK_PALETTE = new ChipBarPalette(
+            true, DARK_BAR_BG, DARK_CHIP_BG, DARK_CHIP_TEXT, SELECTED_CHIP_BG, SELECTED_CHIP_TEXT);
     private final java.util.List<android.widget.TextView> filterChips = new ArrayList<>();
+    private ChipBarPalette chipBarPalette = LIGHT_PALETTE;
+
+    record ChipBarPalette(boolean dark, int barBackground, int chipUnselectedBackground,
+            int chipUnselectedText, int chipSelectedBackground, int chipSelectedText) {}
 
     /**
      * Module-owned UI surface: a horizontal chip bar inserted above the inbox list. Unlike the
@@ -717,14 +733,8 @@ public final class InboxFeature extends Feature {
         log("Inbox filter bar hooked on RecyclerView.setAdapter");
     }
 
-    private boolean hierarchyDumped;
-
     private void injectFilterBar(android.view.View recyclerView) {
         try {
-            if (HookConfig.isDebugEnabled() && !hierarchyDumped) {
-                hierarchyDumped = true;
-                dumpAncestry(recyclerView);
-            }
             // Walk up to the nearest vertical LinearLayout and insert the bar just above the
             // subtree containing the list, so it stacks above the list instead of hiding behind it.
             android.view.View child = recyclerView;
@@ -749,7 +759,7 @@ public final class InboxFeature extends Feature {
                 return; // already present
             }
             android.content.Context ctx = recyclerView.getContext();
-            android.view.View bar = buildFilterBar(ctx);
+            android.view.View bar = buildFilterBar(ctx, recyclerView);
             bar.setTag(FILTER_BAR_TAG);
             int idx = verticalParent.indexOfChild(child);
             verticalParent.addView(bar, idx);
@@ -773,10 +783,10 @@ public final class InboxFeature extends Feature {
             return;
         }
         android.content.Context ctx = recyclerView.getContext();
-        android.view.View bar = buildFilterBar(ctx);
+        android.view.View bar = buildFilterBar(ctx, recyclerView);
         bar.setTag(FILTER_BAR_TAG);
         bar.setElevation(dp(ctx, FILTER_BAR_ELEVATION_DP));
-        android.view.ViewGroup.LayoutParams params = overlayParams(parent, recyclerView);
+        android.view.ViewGroup.LayoutParams params = overlayParams(parent);
         parent.addView(bar, params);
         SelfCheckRegistry.markSuppressed(FEATURE_FILTER_BAR, "module chip bar overlay",
                 "parent=" + parent.getClass().getName());
@@ -800,7 +810,7 @@ public final class InboxFeature extends Feature {
         return root instanceof android.view.ViewGroup ? (android.view.ViewGroup) root : null;
     }
 
-    private android.view.ViewGroup.LayoutParams overlayParams(android.view.ViewGroup parent, android.view.View recyclerView) {
+    private android.view.ViewGroup.LayoutParams overlayParams(android.view.ViewGroup parent) {
         int height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
         if (parent instanceof android.widget.FrameLayout) {
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
@@ -818,60 +828,91 @@ public final class InboxFeature extends Feature {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, height);
     }
 
-    /** TEMP(verify): log the RecyclerView's ancestor chain to pick a good anchor for the bar. */
-    private void dumpAncestry(android.view.View view) {
-        StringBuilder sb = new StringBuilder("ancestry:");
-        android.view.ViewParent v = view.getParent();
-        int level = 0;
-        while (v instanceof android.view.ViewGroup && level < 6) {
-            android.view.ViewGroup vg = (android.view.ViewGroup) v;
-            String orient = "";
-            if (vg instanceof android.widget.LinearLayout) {
-                orient = ((android.widget.LinearLayout) vg).getOrientation()
-                        == android.widget.LinearLayout.VERTICAL ? "(V)" : "(H)";
-            }
-            sb.append("\n  L").append(level).append(' ').append(vg.getClass().getName())
-                    .append(orient).append(" children=").append(vg.getChildCount())
-                    .append(" h=").append(vg.getHeight());
-            v = vg.getParent();
-            level++;
-        }
-        log(sb.toString());
+    static ChipBarPalette resolveChipBarPalette(Integer opaqueContainerBg, boolean systemNight) {
+        boolean dark = opaqueContainerBg != null ? isDarkColor(opaqueContainerBg) : systemNight;
+        ChipBarPalette base = dark ? DARK_PALETTE : LIGHT_PALETTE;
+        int barBg = java.util.Objects.requireNonNullElse(opaqueContainerBg, base.barBackground);
+        return new ChipBarPalette(dark, barBg, base.chipUnselectedBackground,
+                base.chipUnselectedText, base.chipSelectedBackground, base.chipSelectedText);
     }
 
-    private android.view.View buildFilterBar(android.content.Context ctx) {
+    static boolean isDarkColor(int argb) {
+        int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+        return (r * 299 + g * 587 + b * 114) < 128_000;
+    }
+
+    static String[] resolveChipLabels(String[] entries) {
+        String[] labels = DEFAULT_CHIP_LABELS.clone();
+        for (int i = 0; entries != null && i < Math.min(labels.length, entries.length); i++) {
+            if (entries[i] != null && !entries[i].trim().isEmpty()) labels[i] = entries[i];
+        }
+        return labels;
+    }
+
+    private static Integer resolveOpaqueBackground(android.view.View anchor) {
+        for (Object cur = anchor; cur instanceof android.view.View v; cur = v.getParent()) {
+            if (v.getBackground() instanceof android.graphics.drawable.ColorDrawable cd
+                    && (cd.getColor() >>> 24) == 0xFF) {
+                return cd.getColor();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSystemNight(android.content.Context ctx) {
+        return (ctx.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static String[] loadChipLabels(android.content.Context ctx) {
+        try {
+            java.util.Locale override = HookConfig.isStandaloneEmbedded()
+                    ? com.ez.zalopatch.EmbeddedConfig.localeForLanguage(
+                            com.ez.zalopatch.EmbeddedConfig.language(ctx))
+                    : null;
+            android.content.res.Resources res = ReactionEmojiResources.load(ctx, override);
+            return res == null ? DEFAULT_CHIP_LABELS
+                    : resolveChipLabels(res.getStringArray(com.ez.zalopatch.R.array.zp_inbox_filter_entries));
+        } catch (Throwable ignored) {
+            return DEFAULT_CHIP_LABELS;
+        }
+    }
+
+    private android.view.View buildFilterBar(android.content.Context ctx, android.view.View anchor) {
+        chipBarPalette = resolveChipBarPalette(resolveOpaqueBackground(anchor), isSystemNight(ctx));
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(ctx);
         scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setBackgroundColor(0xFF121212);
+        scroll.setBackgroundColor(chipBarPalette.barBackground);
         scroll.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
 
         android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        int pad = dp(ctx, 8);
-        row.setPadding(pad, pad, pad, pad);
+        row.setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8));
         scroll.addView(row);
 
         filterChips.clear();
-        addAllChip(ctx, row);
-        addCategoryChip(ctx, row, "Chats", CATEGORY_NORMAL);
+        String[] labels = loadChipLabels(ctx);
+        addAllChip(ctx, row, labels[0]);
+        addCategoryChip(ctx, row, labels[1], CATEGORY_NORMAL);
         if (HookConfig.isEnabled(Tweaks.KEY_CATEGORY_GROUPS)) {
-            addCategoryChip(ctx, row, "Groups", CATEGORY_GROUPS);
+            addCategoryChip(ctx, row, labels[2], CATEGORY_GROUPS);
         }
         if (categoriesEnabled && HookConfig.isEnabled(Tweaks.KEY_CATEGORY_OA)) {
-            addCategoryChip(ctx, row, "OA", CATEGORY_OA);
+            addCategoryChip(ctx, row, labels[3], CATEGORY_OA);
         }
         if (strangerRoute != null && liveMessagesView != null
                 && HookConfig.isEnabled(Tweaks.KEY_CATEGORY_STRANGERS)) {
-            addCategoryChip(ctx, row, "Strangers", CATEGORY_STRANGERS);
+            addCategoryChip(ctx, row, labels[4], CATEGORY_STRANGERS);
         }
+        ((android.widget.LinearLayout.LayoutParams) filterChips.get(filterChips.size() - 1)
+                .getLayoutParams()).setMarginEnd(0);
         restyleChips();
         if (defaultStrangersPending) {
-            scroll.post(new Runnable() {
-                @Override public void run() {
-                    if (defaultStrangersPending) openStrangers();
-                }
+            scroll.post(() -> {
+                if (defaultStrangersPending) openStrangers();
             });
         }
         return scroll;
@@ -894,14 +935,9 @@ public final class InboxFeature extends Feature {
         }
     }
 
-    private void addAllChip(android.content.Context ctx, android.widget.LinearLayout row) {
-        android.widget.TextView chip = buildChip(ctx, "All", CHIP_ALL);
-        chip.setOnClickListener(new android.view.View.OnClickListener() {
-            @Override
-            public void onClick(android.view.View v) {
-                showAllInbox();
-            }
-        });
+    private void addAllChip(android.content.Context ctx, android.widget.LinearLayout row, String label) {
+        android.widget.TextView chip = buildChip(ctx, label, CHIP_ALL);
+        chip.setOnClickListener(v -> showAllInbox());
         filterChips.add(chip);
         row.addView(chip);
     }
@@ -909,23 +945,20 @@ public final class InboxFeature extends Feature {
     private void addCategoryChip(android.content.Context ctx, android.widget.LinearLayout row,
                                  String label, final String category) {
         android.widget.TextView chip = buildChip(ctx, label, category);
-        chip.setOnClickListener(new android.view.View.OnClickListener() {
-            @Override
-            public void onClick(android.view.View v) {
-                if (CATEGORY_STRANGERS.equals(category)) {
-                    openStrangers();
-                    return;
-                }
-                if (CATEGORY_OA.equals(category) && !categoriesEnabled) {
-                    showAllInbox();
-                    return;
-                }
-                sessionSelectedCategory = category;
-                log("Filter bar -> " + category);
-                SelfCheckRegistry.markSuppressed(FEATURE_FILTER_BAR, "chip:" + category, "selected");
-                restyleChips();
-                refreshInbox();
+        chip.setOnClickListener(v -> {
+            if (CATEGORY_STRANGERS.equals(category)) {
+                openStrangers();
+                return;
             }
+            if (CATEGORY_OA.equals(category) && !categoriesEnabled) {
+                showAllInbox();
+                return;
+            }
+            sessionSelectedCategory = category;
+            log("Filter bar -> " + category);
+            SelfCheckRegistry.markSuppressed(FEATURE_FILTER_BAR, "chip:" + category, "selected");
+            restyleChips();
+            refreshInbox();
         });
         filterChips.add(chip);
         row.addView(chip);
@@ -942,7 +975,7 @@ public final class InboxFeature extends Feature {
         android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(ctx, 8);
+        lp.setMarginEnd(dp(ctx, 8));
         chip.setLayoutParams(lp);
         return chip;
     }
@@ -956,15 +989,16 @@ public final class InboxFeature extends Feature {
     }
 
     private void restyleChips() {
+        ChipBarPalette palette = chipBarPalette;
         for (android.widget.TextView chip : filterChips) {
             String tag = String.valueOf(chip.getTag());
             boolean selected = isChipSelected(tag);
             chip.setSelected(selected);
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(chip.getContext(), 16));
-            bg.setColor(selected ? 0xFF0068FF : 0xFF2A2A2A);
+            bg.setColor(selected ? palette.chipSelectedBackground : palette.chipUnselectedBackground);
             chip.setBackground(bg);
-            chip.setTextColor(selected ? 0xFFFFFFFF : 0xFFBBBBBB);
+            chip.setTextColor(selected ? palette.chipSelectedText : palette.chipUnselectedText);
         }
     }
 

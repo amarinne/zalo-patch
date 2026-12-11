@@ -12,5 +12,11 @@
     "com.ez.zalopatch.SettingsUiSmokeTest",
     "com.ez.zalopatch.InstanceUiTest",
     "com.ez.zalopatch.xposed.features.ReactionEmojiUiTest"
+  ],
+  "opt_in": [
+    "com.ez.zalopatch.HostPackagesAndroidTest",
+    "com.ez.zalopatch.HostUiAcceptanceTest",
+    "com.ez.zalopatch.RemoteCatalogActivationTest",
+    "com.ez.zalopatch.SymbolCatalogCacheStorageTest"
   ]
 }

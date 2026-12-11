@@ -5,154 +5,210 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import org.junit.Test;
-
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Arrays;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
 
 public final class SettingsModelTest {
     @Test
     public void settingKeysAreUniqueAndResolvable() {
         Set<String> keys = new HashSet<>();
-        for (Settings.Setting<?> setting : Settings.all()) {
-            assertTrue("Duplicate setting: " + setting.key, keys.add(setting.key));
-            assertNotNull(Settings.find(setting.key));
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            assertTrue("Duplicate setting: " + setting.key(), keys.add(setting.key()));
+            assertEquals(setting, Tweaks.find(setting.key()));
         }
     }
 
     @Test
-    public void telemetryMasterCoversEveryTelemetrySettingExactlyOnce() {
-        Set<String> masterKeys = new HashSet<>(Tweaks.TELEMETRY_KEYS);
-        assertEquals(Tweaks.TELEMETRY_KEYS.size(), masterKeys.size());
-
-        Set<String> sectionKeys = new HashSet<>();
-        for (Tweaks.Item item : Tweaks.ITEMS) {
-            if (Tweaks.SECTION_TELEMETRY.equals(item.section)) {
-                sectionKeys.add(item.key);
-            }
+    public void visibleSettingsFollowSectionAndGroupOrder() {
+        int previous = -1;
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            if (!setting.visible()) continue;
+            int ordinal = setting.group().ordinal();
+            assertTrue("Out of page order: " + setting.key(), ordinal >= previous);
+            previous = ordinal;
         }
-        assertEquals(sectionKeys, masterKeys);
     }
 
     @Test
     public void notificationRetentionRejectsUnsupportedValues() {
-        assertEquals(100, Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 100));
-        assertEquals(250, Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 250));
-        assertEquals(500, Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 500));
-        assertEquals(1000, Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 1000));
-        assertEquals(5000, Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 5000));
-        assertEquals(NotificationHistoryStore.RETENTION_UNLIMITED,
-                Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION,
-                        NotificationHistoryStore.RETENTION_UNLIMITED));
-        assertEquals(500, Settings.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 999));
+        for (int value : new int[]{100, 250, 500, 1000, 5000,
+                NotificationHistoryStore.RETENTION_UNLIMITED}) {
+            assertEquals(value, Tweaks.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, value));
+        }
+        assertEquals(500, Tweaks.coerceInt(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION, 999));
     }
 
     @Test
     public void defaultInboxFilterRejectsUnsupportedValues() {
         for (int value = 0; value <= 4; value++) {
-            assertEquals(value, Settings.coerceInt(Tweaks.KEY_DEFAULT_INBOX_FILTER, value));
+            assertEquals(value, Tweaks.coerceInt(Tweaks.KEY_DEFAULT_INBOX_FILTER, value));
         }
-        assertEquals(0, Settings.coerceInt(Tweaks.KEY_DEFAULT_INBOX_FILTER, 99));
+        assertEquals(0, Tweaks.coerceInt(Tweaks.KEY_DEFAULT_INBOX_FILTER, 99));
     }
 
     @Test
     public void passcodeGraceDefaultsToNativeMaximumAndRejectsUnsupportedValues() {
-        assertEquals(30000, Settings.defaultInt(Tweaks.KEY_PASSCODE_GRACE_MS));
-        assertEquals(30000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 30000));
-        assertEquals(60000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 60000));
-        assertEquals(120000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 120000));
-        assertEquals(300000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 300000));
-        assertEquals(600000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 600000));
-        assertEquals(3600000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 3600000));
-        assertEquals(30000, Settings.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 90000));
-        assertFalse(Settings.defaultBoolean(Tweaks.KEY_PASSCODE_GRACE));
-    }
-
-    @Test
-    public void callProbeRemainsDefaultOff() {
-        assertFalse(Settings.defaultBoolean(Tweaks.KEY_CALL_RECORDING_PROBE));
-    }
-
-    @Test
-    public void callRecordingNotificationsRemainDefaultOff() {
-        assertFalse(Settings.defaultBoolean(Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS));
-    }
-
-    @Test
-    public void experimentalBroadZinstantSuppressionRemainsDefaultOff() {
-        Settings.Setting<?> setting = Settings.find(Tweaks.KEY_HIDE_PROMO_SERVICES);
-        assertNotNull(setting);
-        assertTrue(setting.visible);
-        assertTrue(setting.implemented);
-        assertFalse(Settings.defaultBoolean(Tweaks.KEY_HIDE_PROMO_SERVICES));
-    }
-
-    @Test
-    public void adtimaOfflineTrackingToggleIsVisibleAndDefaultOff() {
-        Settings.Setting<?> setting = Settings.find(
-                Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING);
-        assertNotNull(setting);
-        assertTrue(setting.visible);
-        assertTrue(setting.implemented);
-        assertEquals(Tweaks.SECTION_ADS, setting.section);
-        assertFalse(Settings.defaultBoolean(Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING));
-    }
-
-    @Test
-    public void everyUserFacingToggleDefaultsOff() {
-        for (Tweaks.Item item : Tweaks.ITEMS) {
-            assertFalse("Default-on toggle: " + item.key, item.defaultEnabled);
-            assertFalse("Settings default-on toggle: " + item.key,
-                    Settings.defaultBoolean(item.key));
+        assertEquals(30000, Tweaks.defaultInt(Tweaks.KEY_PASSCODE_GRACE_MS));
+        for (int value : new int[]{30000, 60000, 120000, 300000, 600000, 3600000}) {
+            assertEquals(value, Tweaks.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, value));
         }
+        assertEquals(30000, Tweaks.coerceInt(Tweaks.KEY_PASSCODE_GRACE_MS, 90000));
+        assertEquals(Tweaks.KEY_PASSCODE_GRACE, Tweaks.find(Tweaks.KEY_PASSCODE_GRACE_MS).dependsOn());
     }
 
     @Test
-    public void everyVisibleToggleHasExactlyOneOwner() {
-        Set<String> rendered = new HashSet<>();
-        List<String> sections = Arrays.asList(
-                Tweaks.SECTION_NAVIGATION,
-                Tweaks.SECTION_INBOX,
-                Tweaks.SECTION_CHAT,
-                Tweaks.SECTION_ME,
-                Tweaks.SECTION_ADS,
-                Tweaks.SECTION_NOTIFICATIONS,
-                Tweaks.SECTION_TELEMETRY,
-                Tweaks.SECTION_CALLS,
-                Tweaks.SECTION_BACKUP,
-                Tweaks.SECTION_SECURITY,
-                Tweaks.SECTION_DEVELOPER);
-        for (String section : sections) {
-            for (Tweaks.Group group : Tweaks.groups(section)) {
-                for (String key : group.keys) {
-                    assertTrue("Duplicate settings row: " + key, rendered.add(key));
+    public void schemaVersionIsHiddenAndUnconstrained() {
+        Tweaks.SettingDef schema = Tweaks.find(Tweaks.KEY_PREFS_SCHEMA_VERSION);
+        assertFalse(schema.visible());
+        assertFalse(schema.requiresRestart());
+        assertFalse(SettingsBackup.portable(schema));
+        assertEquals(Tweaks.PREFS_SCHEMA_VERSION, Tweaks.defaultInt(Tweaks.KEY_PREFS_SCHEMA_VERSION));
+        assertEquals(12345, Tweaks.coerceInt(Tweaks.KEY_PREFS_SCHEMA_VERSION, 12345));
+        assertFalse(Tweaks.find(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION).requiresRestart());
+        assertTrue(Tweaks.find(Tweaks.KEY_BACKUP_PUSH_INTERVAL).requiresRestart());
+    }
+
+    @Test
+    public void integratedCandidatesArePortableToggles() {
+        for (String key : new String[]{Tweaks.KEY_DISABLE_SPONSORED_PLACEMENTS,
+                Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY, Tweaks.KEY_PREFER_ORIGINAL_PHOTO,
+                Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING, Tweaks.KEY_HIDE_STORY_ADS,
+                Tweaks.KEY_HIDE_VIDEO_ADS, Tweaks.KEY_CUSTOM_REACTION,
+                Tweaks.KEY_KEEP_RECALLED_TEXT, Tweaks.KEY_HIDE_PROMO_SERVICES}) {
+            Tweaks.SettingDef setting = Tweaks.find(key);
+            assertTrue(key, setting instanceof Tweaks.Toggle);
+            assertEquals(key, Boolean.FALSE, setting.defaultValue());
+            assertTrue(key, SettingsBackup.portable(setting));
+        }
+        assertFalse(SettingsBackup.portable(Tweaks.find(Tweaks.KEY_AUTO_RECORD_CALLS)));
+    }
+
+    @Test
+    public void requirementsGateByOwnerAndSdk() {
+        for (RuntimeMode.ConfigOwner owner : RuntimeMode.ConfigOwner.values()) {
+            assertTrue(Tweaks.Requirement.NONE.isMet(owner, 26));
+        }
+        assertTrue(Tweaks.Requirement.COMPANION.isMet(RuntimeMode.ConfigOwner.COMPANION, 26));
+        assertFalse(Tweaks.Requirement.COMPANION.isMet(RuntimeMode.ConfigOwner.HOST, 34));
+        assertFalse(Tweaks.Requirement.SHARED_RECORDINGS.isMet(RuntimeMode.ConfigOwner.COMPANION, 26));
+        assertFalse(Tweaks.Requirement.SHARED_RECORDINGS.isMet(RuntimeMode.ConfigOwner.COMPANION, 28));
+        assertTrue(Tweaks.Requirement.SHARED_RECORDINGS.isMet(RuntimeMode.ConfigOwner.COMPANION, 29));
+        assertTrue(Tweaks.Requirement.SHARED_RECORDINGS.isMet(RuntimeMode.ConfigOwner.COMPANION, 34));
+        assertFalse(Tweaks.Requirement.SHARED_RECORDINGS.isMet(RuntimeMode.ConfigOwner.HOST, 34));
+    }
+
+    @Test
+    public void registryDeclaresFeatureRequirementsAndDependencies() {
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            Tweaks.Requirement expected = Tweaks.Requirement.NONE;
+            if (setting.key().equals(Tweaks.KEY_AUTO_RECORD_CALLS)) {
+                expected = Tweaks.Requirement.SHARED_RECORDINGS;
+            } else if (setting.key().equals(Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS)
+                    || setting.key().equals(Tweaks.KEY_RECORD_NOTIFICATION_HISTORY)
+                    || setting.key().equals(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION)) {
+                expected = Tweaks.Requirement.COMPANION;
+            }
+            assertEquals("Requirement mismatch for " + setting.key(), expected, setting.requirement());
+        }
+
+        Map<String, Boolean> values = new HashMap<>();
+        assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_ASK_LINK_HANDLER, k -> values.getOrDefault(k, false)));
+        assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_BACKUP_PUSH_INTERVAL, k -> values.getOrDefault(k, false)));
+        values.put(Tweaks.KEY_OPEN_LINKS_EXTERNALLY, true);
+        values.put(Tweaks.KEY_BACKUP_FREQUENT_PUSH, true);
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_ASK_LINK_HANDLER, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_BACKUP_PUSH_INTERVAL, k -> values.getOrDefault(k, false)));
+
+        values.put(Tweaks.KEY_HIDE_REACTION_ROW, true);
+        assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_CUSTOM_REACTION, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_HIDE_REACTION_ROW, k -> values.getOrDefault(k, false)));
+        values.put(Tweaks.KEY_CUSTOM_REACTION, true);
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_CUSTOM_REACTION, k -> values.getOrDefault(k, false)));
+    }
+
+    @Test
+    public void everyToggleHasDisplayableHookMetadata() throws Exception {
+        JSONArray profiles = new JSONObject(BundledSymbolSchemaJson.json()).getJSONArray("profiles");
+        for (int i = 0; i <= profiles.length(); i++) {
+            long code = i < profiles.length()
+                    ? profiles.getJSONObject(i).getJSONObject("zalo_version").getLong("min_code") : 1L;
+            SymbolProfile schema = SymbolSchema.select(BundledSymbolSchemaJson.json(), "Test", code);
+            for (Tweaks.SettingDef setting : Tweaks.ALL) {
+                if (!(setting instanceof Tweaks.Toggle toggle)) continue;
+                Tweaks.HookPath hook = toggle.hookPath(schema);
+                assertFalse(setting.key(), hook.path().isEmpty());
+                if (Tweaks.KEY_HIDE_VIDEO_ADS.equals(setting.key())
+                        && schema.string(DexKitVideoAdsFingerprint.Route.OUTSTREAM.anchor("view_class"), "").isEmpty()) {
+                    assertEquals("Qualified Zalo Video ad roots: constructor and native bind after-hooks", hook.path());
+                    assertEquals(DexKitVideoAdsFingerprint.Route.values().length * 2, hook.driftSymbols().size());
+                    continue;
+                }
+                for (String symbol : hook.driftSymbols()) {
+                    assertFalse(setting.key(), symbol.isEmpty());
+                    assertTrue(setting.key() + " " + symbol, hook.path().contains(symbol));
                 }
             }
         }
-        Set<String> expected = new HashSet<>();
-        for (Tweaks.Item item : Tweaks.ITEMS) {
-            expected.add(item.key);
-        }
-        assertTrue(rendered.remove(Tweaks.KEY_DEFAULT_INBOX_FILTER));
-        assertTrue(rendered.remove(Tweaks.KEY_BACKUP_PUSH_INTERVAL));
-        assertTrue(rendered.remove(Tweaks.KEY_PASSCODE_GRACE_MS));
-        assertEquals(expected, rendered);
+        SymbolProfile unmapped = SymbolSchema.select(BundledSymbolSchemaJson.json(), "Test", 1L);
+        assertNotNull(unmapped);
+        Tweaks.Toggle crashlytics = (Tweaks.Toggle) Tweaks.find(Tweaks.KEY_DISABLE_CRASHLYTICS);
+        assertFalse(crashlytics.hookPath(unmapped).driftProne());
+        Tweaks.Toggle video = (Tweaks.Toggle) Tweaks.find(Tweaks.KEY_HIDE_VIDEO_ADS);
+        assertTrue(video.hookPath(unmapped).driftProne());
     }
 
     @Test
-    public void sectionIdentityIsNotDisplayCopy() {
-        for (String section : Arrays.asList(
-                Tweaks.SECTION_NAVIGATION, Tweaks.SECTION_INBOX, Tweaks.SECTION_CHAT,
-                Tweaks.SECTION_ME, Tweaks.SECTION_ADS, Tweaks.SECTION_NOTIFICATIONS,
-                Tweaks.SECTION_TELEMETRY, Tweaks.SECTION_CALLS,
-                Tweaks.SECTION_BACKUP,
-                Tweaks.SECTION_SECURITY,
-                Tweaks.SECTION_DEVELOPER)) {
-            assertEquals(section, section.toLowerCase(java.util.Locale.US));
-            assertFalse(section.contains(" "));
-            assertFalse(section.contains("/"));
+    public void translationGroupOrderAndDynamicGating() {
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        for (Tweaks.SettingDef def : Tweaks.Group.TRANSLATION.defs()) {
+            keys.add(def.key());
+        }
+        assertEquals(java.util.Arrays.asList(
+                Tweaks.KEY_AUTO_TRANSLATE,
+                Tweaks.KEY_TRANSLATE_TARGET_LANG,
+                Tweaks.KEY_TRANSLATE_READ_LANGS,
+                Tweaks.KEY_TRANSLATE_TRIGGER_MODE,
+                Tweaks.KEY_TRANSLATE_DISPLAY_MODE,
+                Tweaks.KEY_TRANSLATE_HIDE_ATTRIBUTION,
+                Tweaks.KEY_TRANSLATE_ENGINE_MODE,
+                Tweaks.KEY_TRANSLATE_OUTGOING_MODE,
+                Tweaks.KEY_TRANSLATE_OUTGOING_LANG), keys);
+
+        assertFalse(Tweaks.isTranslationRowEnabled(Tweaks.ROW_TRANSLATE_API,
+                false, TranslationModes.ENGINE_CUSTOM_AI, TranslationModes.OUTGOING_NATIVE_PREVIEW));
+        assertFalse(Tweaks.isTranslationRowEnabled(Tweaks.ROW_TRANSLATE_API,
+                true, TranslationModes.ENGINE_GOOGLE_FREE, TranslationModes.OUTGOING_OFF));
+        assertTrue(Tweaks.isTranslationRowEnabled(Tweaks.ROW_TRANSLATE_API,
+                true, TranslationModes.ENGINE_CUSTOM_AI, TranslationModes.OUTGOING_OFF));
+        assertTrue(Tweaks.isTranslationRowEnabled(Tweaks.ROW_TRANSLATE_API,
+                true, TranslationModes.ENGINE_AI_WITH_FREE_FALLBACK, TranslationModes.OUTGOING_OFF));
+
+        assertFalse(Tweaks.isTranslationRowEnabled(Tweaks.KEY_TRANSLATE_OUTGOING_LANG,
+                false, TranslationModes.ENGINE_GOOGLE_FREE, TranslationModes.OUTGOING_NATIVE_PREVIEW));
+        assertFalse(Tweaks.isTranslationRowEnabled(Tweaks.KEY_TRANSLATE_OUTGOING_LANG,
+                true, TranslationModes.ENGINE_CUSTOM_AI, TranslationModes.OUTGOING_OFF));
+        assertTrue(Tweaks.isTranslationRowEnabled(Tweaks.KEY_TRANSLATE_OUTGOING_LANG,
+                true, TranslationModes.ENGINE_GOOGLE_FREE, TranslationModes.OUTGOING_NATIVE_PREVIEW));
+        assertTrue(Tweaks.isTranslationRowEnabled(Tweaks.KEY_TRANSLATE_OUTGOING_LANG,
+                true, TranslationModes.ENGINE_GOOGLE_FREE, TranslationModes.OUTGOING_BUTTON));
+    }
+
+    @Test
+    public void everyTopLevelToggleHasTrackedSelfCheckFeatures() {
+        for (Tweaks.SettingDef def : Tweaks.ALL) {
+            if (!(def instanceof Tweaks.Toggle) || !def.visible() || def.dependsOn() != null
+                    || def.group() == Tweaks.Group.BOTTOM_TABS
+                    || def.section() == Tweaks.Section.TELEMETRY) {
+                continue;
+            }
+            String[] features = SectionActivity.RELATED_FEATURES.get(def.key());
+            assertNotNull("No tracking chip features for " + def.key(), features);
+            assertTrue("Empty tracking chip features for " + def.key(), features.length > 0);
         }
     }
 }

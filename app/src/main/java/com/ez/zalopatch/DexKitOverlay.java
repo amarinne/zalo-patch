@@ -105,6 +105,7 @@ public final class DexKitOverlay {
         // the coordinator gate may suppress a destructive transition. Never inherit it;
         // descriptors discovered against this host are re-applied right below.
         merged.remove("recall");
+        merged.remove("translation");
         // Never inherit a neighbour's Me full-Zinstant boolean predicate; its hook only
         // checks `()Z` and could force an unrelated TabMeView boolean to false on drift.
         // Likewise never inherit constructor-wide zStyle view collapse from a neighbour;
@@ -118,6 +119,12 @@ public final class DexKitOverlay {
             mergedMe.remove("zstyle_view_class");
             mergedMe.remove("zstyle_view_exclusive");
         }
+        JSONObject mergedInbox = merged.optJSONObject("inbox");
+        if (mergedInbox != null) {
+            mergedInbox.remove("message_adapter_class");
+            mergedInbox.remove("normal_item_class");
+            mergedInbox.remove("normal_item_classes");
+        }
         // An exact legacy chat profile omits send_typing_class because typing lives on
         // message_repository_class; clear any split typing class inherited from a newer neighbour.
         JSONObject exactChat = exactSymbols == null ? null : exactSymbols.optJSONObject("chat");
@@ -130,6 +137,7 @@ public final class DexKitOverlay {
         injectZinstantBinds(merged, adBind, feedBind);
         try {
             putStrings(merged, discoveredRecall(dexkit), true);
+            putStrings(merged, discoveredPrefix(dexkit, DexKitTranslationFingerprint.PREFIX), true);
             copyExactLeaves(merged, exactSymbols);
             return merged;
         } catch (org.json.JSONException exception) {
@@ -144,16 +152,20 @@ public final class DexKitOverlay {
 
     /** Only this host's discovered recall leaves, so a removed neighbour can never return. */
     private static Map<String, String> discoveredRecall(Map<String, String> dexkit) {
+        return discoveredPrefix(dexkit, DexKitRecallFingerprint.PREFIX);
+    }
+
+    private static Map<String, String> discoveredPrefix(Map<String, String> dexkit, String prefix) {
         if (dexkit == null || dexkit.isEmpty()) {
             return Collections.emptyMap();
         }
-        Map<String, String> recall = new LinkedHashMap<>();
+        Map<String, String> filtered = new LinkedHashMap<>();
         for (Map.Entry<String, String> item : dexkit.entrySet()) {
-            if (item.getKey().startsWith(DexKitRecallFingerprint.PREFIX)) {
-                recall.put(item.getKey(), item.getValue());
+            if (item.getKey().startsWith(prefix)) {
+                filtered.put(item.getKey(), item.getValue());
             }
         }
-        return recall;
+        return filtered;
     }
 
     /** A composition base must supply a populated leaf that the exact profile lacks. */
@@ -265,7 +277,6 @@ public final class DexKitOverlay {
             return;
         }
         if (!DexKitBottomTabsFingerprint.complete(dexkit)) return;
-        boolean compact = dexkit.containsKey(DexKitBottomTabsFingerprint.ANCHOR_LIST);
         String[] methods = {"singleton", "icon_resolver", "rebuild", "refresh",
                 "hide_discovery", "group_flag", "message_index", "phonebook_index",
                 "group_index", "discovery_index", "timeline_index", "more_index",
@@ -314,9 +325,18 @@ public final class DexKitOverlay {
             index.put(role, leaves.get("symbols.bottom_tabs." + role + "_index_field"));
         }
         JSONObject definition = new JSONObject();
-        if (compact) {
-            definition.put("tabs_field", dexkit.get(DexKitBottomTabsFingerprint.ANCHOR_LIST));
+        String tabsField = dexkit.get(DexKitBottomTabsFingerprint.ANCHOR_LIST);
+        if (tabsField != null && !tabsField.isEmpty()) {
+            definition.put("tabs_field", tabsField);
             bottom.remove("tabs_field");
+        }
+        String consumers = dexkit.get(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS);
+        if (consumers != null && !consumers.isEmpty()) {
+            JSONArray consumerArray = new JSONArray();
+            for (String item : consumers.split(",")) {
+                if (!item.isEmpty()) consumerArray.put(item);
+            }
+            bottom.put("consumer_adapter_classes", consumerArray);
         }
         definition.put("preserve_icon_arrays", true);
         definition.put("state_class", leaves.get("symbols.bottom_tabs.state_class"));
@@ -351,25 +371,13 @@ public final class DexKitOverlay {
 
     private static void removeLeaf(JSONObject root, String path) {
         String[] parts = path.split("\\.");
-        if (parts.length < 2 || !"symbols".equals(parts[0])) {
-            return;
-        }
-        JSONObject node = root;
-        for (int index = 1; index < parts.length - 1; index++) {
-            node = node.optJSONObject(parts[index]);
-            if (node == null) {
-                return;
-            }
-        }
-        node.remove(parts[parts.length - 1]);
+        JSONObject node = parentNode(root, parts, false);
+        if (node != null) node.remove(parts[parts.length - 1]);
     }
 
     /**
      * Builds an exact-profile JSON for the installed version carrying the merged
-     * symbols. The artifact block records the scanned host identity. Verification
-     * is caller-supplied and must describe the actual proof: DexKit overlays are
-     * static resolution plus structural preflight, so {@code static-verified} is the
-     * honest label until named behavior is exercised on the build and device.
+     * symbols.
      */
     public static String buildProfile(long versionCode, String baseApkSha256,
                                       String signerSha256, JSONObject symbols,
@@ -409,9 +417,7 @@ public final class DexKitOverlay {
 
     /** Counts resolved DexKit string anchors present in the merged tree. */
     public static int countResolved(JSONObject merged, Map<String, String> dexkit) {
-        if (merged == null || dexkit == null) {
-            return 0;
-        }
+        if (merged == null || dexkit == null) return 0;
         int count = 0;
         for (Map.Entry<String, String> item : dexkit.entrySet()) {
             if (item.getValue() != null && !item.getValue().isEmpty()
@@ -438,19 +444,13 @@ public final class DexKitOverlay {
     }
 
     static String stringAt(JSONObject root, String path) {
-        if (root == null || path == null) {
-            return "";
-        }
+        if (root == null || path == null) return "";
         String[] parts = path.split("\\.");
-        // Trees built by putLeaf store the symbols content without the leading
-        // "symbols" root; skip the prefix when present.
         int start = parts.length > 1 && "symbols".equals(parts[0]) ? 1 : 0;
         JSONObject node = root;
         for (int index = start; index < parts.length - 1; index++) {
             node = node.optJSONObject(parts[index]);
-            if (node == null) {
-                return "";
-            }
+            if (node == null) return "";
         }
         Object leaf = node.opt(parts[parts.length - 1]);
         return leaf instanceof String ? (String) leaf : "";
@@ -458,85 +458,63 @@ public final class DexKitOverlay {
 
     private static void putStrings(JSONObject symbols, Map<String, String> values,
                                    boolean override) throws org.json.JSONException {
-        if (values == null) {
-            return;
-        }
+        if (values == null) return;
         for (Map.Entry<String, String> item : values.entrySet()) {
-            if (item.getValue() == null || item.getValue().isEmpty()) {
-                continue;
-            }
-            if (!override && !stringAt(symbols, item.getKey()).isEmpty()) {
-                continue;
-            }
+            if (item.getValue() == null || item.getValue().isEmpty()) continue;
+            if (!override && !stringAt(symbols, item.getKey()).isEmpty()) continue;
             putLeaf(symbols, item.getKey(), item.getValue());
         }
     }
 
     private static void putLists(JSONObject symbols, Map<String, List<String>> values,
                                  boolean override) throws org.json.JSONException {
-        if (values == null) {
-            return;
-        }
+        if (values == null) return;
         for (Map.Entry<String, List<String>> item : values.entrySet()) {
-            if (item.getValue() == null || item.getValue().isEmpty()) {
-                continue;
-            }
-            if (!override && symbolsHas(symbols, item.getKey())) {
-                continue;
-            }
-            JSONArray array = new JSONArray();
-            for (String value : item.getValue()) {
-                array.put(value);
-            }
-            putLeaf(symbols, item.getKey(), array);
+            if (item.getValue() == null || item.getValue().isEmpty()) continue;
+            if (!override && symbolsHas(symbols, item.getKey())) continue;
+            putLeaf(symbols, item.getKey(), new JSONArray(item.getValue()));
         }
     }
 
     private static void putIntegers(JSONObject symbols, Map<String, Integer> values,
                                     boolean override) throws org.json.JSONException {
-        if (values == null) {
-            return;
-        }
+        if (values == null) return;
         for (Map.Entry<String, Integer> item : values.entrySet()) {
-            if (item.getValue() == null) {
-                continue;
-            }
-            if (!override && symbolsHas(symbols, item.getKey())) {
-                continue;
-            }
+            if (item.getValue() == null) continue;
+            if (!override && symbolsHas(symbols, item.getKey())) continue;
             putLeaf(symbols, item.getKey(), item.getValue());
         }
     }
 
     private static boolean symbolsHas(JSONObject symbols, String path) {
         String[] parts = path.split("\\.");
-        if (parts.length < 2 || !"symbols".equals(parts[0])) {
-            return false;
-        }
-        JSONObject node = symbols;
-        for (int index = 1; index < parts.length - 1; index++) {
-            node = node.optJSONObject(parts[index]);
-            if (node == null) {
-                return false;
-            }
-        }
-        return node.has(parts[parts.length - 1]);
+        JSONObject node = parentNode(symbols, parts, false);
+        return node != null && node.has(parts[parts.length - 1]);
     }
 
-    private static void putLeaf(JSONObject symbols, String path, Object value) throws org.json.JSONException {
+    private static void putLeaf(JSONObject symbols, String path, Object value)
+            throws org.json.JSONException {
         String[] parts = path.split("\\.");
-        if (parts.length < 2 || !"symbols".equals(parts[0])) {
-            return;
-        }
+        JSONObject node = parentNode(symbols, parts, true);
+        if (node != null) node.put(parts[parts.length - 1], value);
+    }
+
+    private static JSONObject parentNode(JSONObject symbols, String[] parts, boolean create) {
+        if (parts.length < 2 || !"symbols".equals(parts[0])) return null;
         JSONObject node = symbols;
         for (int index = 1; index < parts.length - 1; index++) {
             JSONObject child = node.optJSONObject(parts[index]);
             if (child == null) {
+                if (!create) return null;
                 child = new JSONObject();
-                node.put(parts[index], child);
+                try {
+                    node.put(parts[index], child);
+                } catch (org.json.JSONException ignored) {
+                    return null;
+                }
             }
             node = child;
         }
-        node.put(parts[parts.length - 1], value);
+        return node;
     }
 }

@@ -3,6 +3,9 @@ package com.ez.zalopatch;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,6 +15,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
@@ -19,6 +23,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.io.File;
+import java.io.IOException;
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
@@ -33,6 +39,14 @@ public final class CallRecordingsActivity {
         private TextView empty;
         private TextView storage;
         private boolean loading;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Runnable retryPoll = () -> {
+            if (loading) handler.postDelayed(this.retryPoll, RetryWatch.FIRST_DELAY_MS);
+            else refreshAsync();
+        };
+        @Nullable private File retryFile;
+        private long retryStartedAt;
+        private long retryDelayMs;
 
         @Nullable
         @Override
@@ -52,6 +66,9 @@ public final class CallRecordingsActivity {
             storage = view.findViewById(R.id.zp_recordings_storage);
             RecyclerView list = view.findViewById(R.id.zp_recordings_list);
             list.setLayoutManager(new LinearLayoutManager(requireContext()));
+            if (requireActivity() instanceof ZpSettingsActivity) {
+                ((ZpSettingsActivity) requireActivity()).reserveApplyBarSpace(list);
+            }
             adapter = new RecordingsAdapter(new RecordingsAdapter.Listener() {
                 @Override
                 public void onClick(CallRecordingStore.Entry entry) {
@@ -77,19 +94,35 @@ public final class CallRecordingsActivity {
             refreshAsync();
         }
 
+        @Override
+        public void onStop() {
+            handler.removeCallbacks(retryPoll);
+            super.onStop();
+        }
+
+        @Override
+        public void onDestroy() {
+            handler.removeCallbacks(retryPoll);
+            retryFile = null;
+            super.onDestroy();
+        }
+
         private void refreshAsync() {
             if (loading || !isAdded()) return;
             loading = true;
             android.content.Context context = targetContext().getApplicationContext();
+            File watched = retryFile;
             new Thread(() -> {
                 CallRecordingStore.recover(context);
                 List<CallRecordingStore.Entry> entries = CallRecordingStore.list(context);
                 long totalSize = 0L;
                 for (CallRecordingStore.Entry entry : entries) totalSize += entry.size;
                 long finalTotalSize = totalSize;
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                boolean processing = RetryWatch.processing(watched);
+                handler.post(() -> {
                     loading = false;
                     if (!isAdded()) return;
+                    if (watched != null && watched == retryFile) continueRetryWatch(processing);
                     adapter.submitList(entries);
                     empty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
                     storage.setText(getString(R.string.zp_call_recordings_storage,
@@ -114,7 +147,7 @@ public final class CallRecordingsActivity {
             android.content.Context context = targetContext().getApplicationContext();
             new Thread(() -> {
                 CallRecordingStore.RetryResult result = CallRecordingStore.retry(context, entry);
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                handler.post(() -> {
                     if (!isAdded()) return;
                     int message = switch (result) {
                         case QUEUED -> R.string.zp_call_recording_retry_queued;
@@ -124,11 +157,26 @@ public final class CallRecordingsActivity {
                     };
                     Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
                     if (result == CallRecordingStore.RetryResult.QUEUED) {
-                        new android.os.Handler(android.os.Looper.getMainLooper())
-                                .postDelayed(this::refreshAsync, 1500L);
+                        retryFile = entry.rawFile;
+                        retryStartedAt = SystemClock.uptimeMillis();
+                        retryDelayMs = 0L;
+                        continueRetryWatch(true);
                     }
                 });
             }, "call-recording-retry").start();
+        }
+
+        /** Refreshes until the retried conversion settles, while the page is visible. */
+        private void continueRetryWatch(boolean processing) {
+            handler.removeCallbacks(retryPoll);
+            long delay = RetryWatch.nextDelay(retryDelayMs,
+                    SystemClock.uptimeMillis() - retryStartedAt, processing);
+            if (delay < 0L) {
+                retryFile = null;
+            } else if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                retryDelayMs = delay;
+                handler.postDelayed(retryPoll, delay);
+            }
         }
 
         private void confirmDelete(CallRecordingStore.Entry entry) {
@@ -154,6 +202,32 @@ public final class CallRecordingsActivity {
 
         private android.content.Context targetContext() {
             return ((SettingsHost) requireActivity()).settingsContext();
+        }
+    }
+
+    /** Poll schedule for a retried conversion: back off while pending, stop once it settles. */
+    static final class RetryWatch {
+        static final long FIRST_DELAY_MS = 1_000L;
+        static final long MAX_DELAY_MS = 5_000L;
+        static final long DEADLINE_MS = 5 * 60_000L;
+
+        private RetryWatch() {
+        }
+
+        static long nextDelay(long previousMs, long elapsedMs, boolean processing) {
+            if (!processing || elapsedMs >= DEADLINE_MS) return -1L;
+            return previousMs <= 0L ? FIRST_DELAY_MS : Math.min(previousMs * 2, MAX_DELAY_MS);
+        }
+
+        static boolean processing(@Nullable File raw) {
+            if (raw == null || !raw.isFile()) return false;
+            try {
+                CallRecordingFinalization.Next next = CallRecordingFinalization.read(raw).next();
+                return next == CallRecordingFinalization.Next.CONVERT
+                        || next == CallRecordingFinalization.Next.VERIFY_PUBLICATION;
+            } catch (IOException unreadable) {
+                return false;
+            }
         }
     }
 

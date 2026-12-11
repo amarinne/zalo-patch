@@ -409,6 +409,41 @@ public final class DexKitOverlayTest {
     }
 
     @Test
+    public void fullBottomTabsSynthesisEmitsTabsFieldAndConsumerAdapters() throws Exception {
+        JSONObject neighbor = new JSONObject(
+                "{\"bottom_tabs\":{\"consumer_adapter_classes\":[\"h3q\"]}}");
+        Map<String, String> leaves = tabLeaves();
+        leaves.put(DexKitBottomTabsFingerprint.ANCHOR_LIST, "a");
+        leaves.put(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS, "efq");
+        JSONObject merged = DexKitOverlay.merge(neighbor, leaves, null, null);
+        JSONObject bottom = merged.getJSONObject("bottom_tabs");
+        JSONObject def = bottom.getJSONArray("current_tab_symbols").getJSONObject(0);
+        assertEquals("a", def.getString("tabs_field"));
+        assertFalse(bottom.has("tabs_field"));
+        assertEquals(1, bottom.getJSONArray("consumer_adapter_classes").length());
+        assertEquals("efq", bottom.getJSONArray("consumer_adapter_classes").getString(0));
+    }
+
+    @Test
+    public void composeStripsNeighborInboxAdapterAndNormalItemsUnlessExact() throws Exception {
+        JSONObject neighbor = new JSONObject(
+                "{\"inbox\":{\"message_adapter_class\":\"t0h\",\"normal_item_class\":\"t54\","
+                        + "\"normal_item_classes\":[\"t54\"],\"messages_view_adapter_field\":\"H2\"}}");
+        JSONObject withoutExact = DexKitOverlay.compose(null, neighbor, new HashMap<>(), "", "");
+        JSONObject inbox = withoutExact.getJSONObject("inbox");
+        assertFalse(inbox.has("message_adapter_class"));
+        assertFalse(inbox.has("normal_item_class"));
+        assertFalse(inbox.has("normal_item_classes"));
+        assertEquals("H2", inbox.getString("messages_view_adapter_field"));
+
+        JSONObject exact = new JSONObject(
+                "{\"inbox\":{\"message_adapter_class\":\"exact.Adapter\",\"normal_item_class\":\"exact.Item\"}}");
+        JSONObject withExact = DexKitOverlay.compose(exact, neighbor, new HashMap<>(), "", "");
+        assertEquals("exact.Adapter", withExact.getJSONObject("inbox").getString("message_adapter_class"));
+        assertEquals("exact.Item", withExact.getJSONObject("inbox").getString("normal_item_class"));
+    }
+
+    @Test
     public void countResolvedCountsAppliedDescriptors() throws Exception {        Map<String, String> dexkit = new HashMap<>();
         dexkit.put("symbols.webview.open_dispatch_method", "k");
         dexkit.put("symbols.webview.redirect_transform_method", "");

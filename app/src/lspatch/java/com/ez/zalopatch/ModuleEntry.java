@@ -1,5 +1,6 @@
 package com.ez.zalopatch;
 
+import com.ez.zalopatch.xposed.core.XpHooks;
 import com.ez.zalopatch.xposed.features.ReactionEmojiResources;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -18,7 +19,11 @@ public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZyg
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
         if (!HostPackages.canLoad(param.packageName, param.classLoader)) return;
-        SymbolSchema.setModuleApkPathFromClassLoader(ModuleEntry.class.getClassLoader());
+        RuntimeMode.setFrameworkEvidence(XpHooks.frameworkName(), XpHooks.apiVersion());
+        HookConfig.identify(param.packageName);
+        HookConfig.init();
+        RuntimeMode.setModuleApkPathFallbackFromClassLoader(ModuleEntry.class.getClassLoader());
+        ReactionEmojiResources.setModuleApkPathIfUnset(RuntimeMode.moduleApkPath());
         bootstrap.hookContextCapture(param.classLoader, param.processName);
     }
 }

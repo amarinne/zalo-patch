@@ -21,7 +21,7 @@ public final class CatalogFetchPolicyTest {
         String key = CatalogFetchPolicy.cooldownKey(HOST_HASH, HOST_VERSION, MODULE_VERSION);
         // The deadline and key are read from preferences again on every pass, including after a
         // process restart; only the wall clock moves.
-        long retryAt = CatalogFetchPolicy.retryAt(NOW, INTERVAL);
+        long retryAt = CatalogFetchPolicy.retryAt(NOW, INTERVAL, 0.0);
         for (int minute = 0; minute < 360; minute++) {
             long now = NOW + minute * 60_000L;
             boolean coolingDown = CatalogFetchPolicy.coolingDown(now, retryAt, key, key);
@@ -34,7 +34,7 @@ public final class CatalogFetchPolicyTest {
     @Test
     public void expiryPermitsTheNextRequest() {
         String key = CatalogFetchPolicy.cooldownKey(HOST_HASH, HOST_VERSION, MODULE_VERSION);
-        long retryAt = CatalogFetchPolicy.retryAt(NOW, INTERVAL);
+        long retryAt = CatalogFetchPolicy.retryAt(NOW, INTERVAL, 0.0);
 
         assertTrue(CatalogFetchPolicy.coolingDown(NOW + INTERVAL - 1L, retryAt, key, key));
         assertFalse(CatalogFetchPolicy.coolingDown(NOW + INTERVAL, retryAt, key, key));
@@ -93,5 +93,13 @@ public final class CatalogFetchPolicyTest {
         assertEquals("", CatalogFetchPolicy.cooldownKey("", HOST_VERSION, MODULE_VERSION));
         assertEquals("", CatalogFetchPolicy.cooldownKey(null, HOST_VERSION, MODULE_VERSION));
         assertFalse(CatalogFetchPolicy.coolingDown(NOW, NOW + INTERVAL, "", ""));
+    }
+
+    @Test
+    public void retryDeadlineSpreadsAcrossAQuarterInterval() {
+        assertEquals(NOW + INTERVAL, CatalogFetchPolicy.retryAt(NOW, INTERVAL, 0.0));
+        long latest = CatalogFetchPolicy.retryAt(NOW, INTERVAL, Math.nextDown(1.0));
+        assertTrue(latest > NOW + INTERVAL);
+        assertTrue(latest < NOW + INTERVAL + INTERVAL / 4);
     }
 }

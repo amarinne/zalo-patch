@@ -39,7 +39,6 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -57,12 +56,14 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
     static final String ROUTE_RECORDINGS = SettingsRoutes.ROUTE_RECORDINGS;
     static final String ROUTE_BACKUP = SettingsRoutes.ROUTE_BACKUP;
     static final String ROUTE_DIAGNOSTICS = SettingsRoutes.ROUTE_DIAGNOSTICS;
+    static final String ROUTE_UPDATES = SettingsRoutes.ROUTE_UPDATES;
     static final String INTERNAL_RESTART = SettingsRoutes.INTERNAL_RESTART;
     static final String INTERNAL_ROOT_ACCESS = SettingsRoutes.INTERNAL_ROOT_ACCESS;
     static final String INTERNAL_IDENTITY = SettingsRoutes.INTERNAL_IDENTITY;
     static final String INTERNAL_INSTANCE = SettingsRoutes.INTERNAL_INSTANCE;
     static final String INTERNAL_RUNTIME_STATUS = SettingsRoutes.INTERNAL_RUNTIME_STATUS;
     static final String INTERNAL_SEARCH = SettingsRoutes.INTERNAL_SEARCH;
+    static final String INTERNAL_UPDATES = SettingsRoutes.INTERNAL_UPDATES;
     private static final String ARG_PAGE_TITLE = "settings.page_title";
     private static final String STATE_SELECTED_PACKAGE = "settings.selected_package";
     private static final String STATE_DOCUMENT_PACKAGE = "settings.document_package";
@@ -77,8 +78,10 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        selectedPackage = InstanceSelection.restore(savedInstanceState == null ? null
-                : savedInstanceState.getString(STATE_SELECTED_PACKAGE),
+        String initialTarget = savedInstanceState != null
+                ? savedInstanceState.getString(STATE_SELECTED_PACKAGE)
+                : requestedHostPackage(getIntent());
+        selectedPackage = InstanceSelection.restore(initialTarget,
                 HostPackages.additional(getApplicationContext()));
         pendingDocumentPackage = savedInstanceState == null ? null
                 : savedInstanceState.getString(STATE_DOCUMENT_PACKAGE);
@@ -89,6 +92,10 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         } else {
             updateChrome();
         }
+    }
+
+    private static String requestedHostPackage(Intent intent) {
+        return intent == null ? null : intent.getStringExtra(ModuleIpcContract.PARAM_HOST_PACKAGE);
     }
 
     @Override
@@ -178,21 +185,47 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         List<String> candidates = InstanceSelection.candidates(registered);
         PackageManager manager = getPackageManager();
         CharSequence[] labels = new CharSequence[candidates.size()];
+        boolean[] installed = new boolean[candidates.size()];
         int checked = 0;
         for (int index = 0; index < candidates.size(); index++) {
             String packageName = candidates.get(index);
-            boolean installed = InstanceSelection.installed(manager, packageName);
-            labels[index] = instanceOption(packageName, installed);
+            installed[index] = InstanceSelection.installed(manager, packageName);
+            labels[index] = instanceOption(packageName, installed[index]);
             if (packageName.equals(selectedPackage)) checked = index;
         }
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.zp_instance_choose)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    String packageName = candidates.get(which);
-                    boolean installed = InstanceSelection.installed(manager, packageName);
-                    if (!installed) return;
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
+        Context themed = builder.getContext();
+        android.content.res.TypedArray style = themed.obtainStyledAttributes(null,
+                androidx.appcompat.R.styleable.AlertDialog,
+                androidx.appcompat.R.attr.alertDialogStyle, 0);
+        int itemLayout = style.getResourceId(
+                androidx.appcompat.R.styleable.AlertDialog_singleChoiceItemLayout,
+                android.R.layout.simple_list_item_single_choice);
+        style.recycle();
+        // Uninstalled clones stay listed for context but cannot take the radio selection.
+        android.widget.ArrayAdapter<CharSequence> adapter = new android.widget.ArrayAdapter<>(
+                themed, itemLayout, android.R.id.text1, labels) {
+            @Override public boolean areAllItemsEnabled() {
+                return false;
+            }
+
+            @Override public boolean isEnabled(int position) {
+                return installed[position];
+            }
+
+            @Override public android.view.View getView(
+                    int position, android.view.View convertView, android.view.ViewGroup parent) {
+                android.view.View view = super.getView(position, convertView, parent);
+                view.setEnabled(installed[position]);
+                view.setAlpha(installed[position] ? 1f : ZpRowStyle.DISABLED_ALPHA);
+                return view;
+            }
+        };
+        builder.setTitle(R.string.zp_instance_choose)
+                .setSingleChoiceItems(adapter, checked, (dialog, which) -> {
+                    if (!installed[which]) return;
                     dialog.dismiss();
-                    selectInstance(packageName);
+                    selectInstance(candidates.get(which));
                 })
                 .setNegativeButton(R.string.zp_cancel, null)
                 .show();
@@ -209,6 +242,11 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        String requested = requestedHostPackage(intent);
+        if (requested != null && !requested.equals(selectedPackage)
+                && InstanceSelection.valid(requested, HostPackages.additional(moduleContext()))) {
+            selectedPackage = requested;
+        }
         getSupportFragmentManager().popBackStackImmediate(
                 null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE);
         openInitialRoute(intent);
@@ -348,7 +386,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         if (ROUTE_SECTION.equals(route)) {
             String section = intent.getStringExtra(SectionActivity.EXTRA_SECTION);
             String title = intent.getStringExtra(SectionActivity.EXTRA_TITLE);
-            if (Tweaks.SECTION_NOTIFICATIONS.equals(section)) {
+            if (Tweaks.Section.NOTIFICATIONS.id.equals(section)) {
                 openPage(new NotificationFilterActivity.FilterFragment(),
                         getString(R.string.zp_notification_filter_title));
             } else {
@@ -375,6 +413,9 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         } else if (ROUTE_DIAGNOSTICS.equals(route)) {
             openPage(new DiagnosticReportActivity.ReportFragment(),
                     getString(R.string.zp_diagnostic_title));
+        } else if (ROUTE_UPDATES.equals(route)) {
+            openPage(new ModuleUpdateActivity.UpdateFragment(),
+                    getString(R.string.zp_updates_title));
         }
     }
 
@@ -415,7 +456,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         Context context = targetContext(capturedPackage);
         if (context == null) {
             showToast(getString(R.string.zp_operation_failed,
-                    getString(R.string.zp_failure_document_unavailable)), Toast.LENGTH_LONG);
+                    getString(R.string.zp_failure_document_unavailable)), Toast.LENGTH_SHORT);
             return;
         }
         new Thread(() -> {
@@ -432,7 +473,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                         // importJson records each imported key with SettingsChanges itself.
                         int count = SettingsBackup.importJson(context, input);
                         showToast(context.getString(R.string.zp_backup_imported, count),
-                                Toast.LENGTH_LONG);
+                                Toast.LENGTH_SHORT);
                     }
                 } else if (requestCode == REQUEST_HISTORY_EXPORT) {
                     try (NotificationHistoryStore history = new NotificationHistoryStore(context);
@@ -453,7 +494,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                     Log.w(TAG, "Document operation failed request=" + requestCode, exception);
                 }
                 showToast(context.getString(R.string.zp_operation_failed,
-                        documentFailureMessage(context, requestCode, exception)), Toast.LENGTH_LONG);
+                        documentFailureMessage(context, requestCode, exception)), Toast.LENGTH_SHORT);
             }
         }, "settings-document-io").start();
     }
@@ -518,9 +559,11 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
     public static final class DashboardFragment extends ZpPreferenceFragment {
         private ZpRowPreference identity;
         private ZpRowPreference instance;
+        private ZpSection identityCard;
         private ZpRowPreference runtimeStatus;
         private ZpRowPreference restart;
         private ZpRowPreference filter;
+        private ZpRowPreference updates;
         private boolean restartAvailable = true;
 
         @Override
@@ -552,7 +595,8 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             Context context = requireContext();
             PreferenceCategory category = PreferenceUi.category(screen,
                     getString(R.string.zp_section_status));
-            ZpSection section = ZpSection.in(category);
+            identityCard = ZpSection.in(category);
+            ZpSection section = identityCard;
             identity = PreferenceUi.info(context,
                     getString(R.string.zp_about_version, BuildConfig.VERSION_NAME), null);
             identity.setKey(INTERNAL_IDENTITY);
@@ -567,6 +611,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             });
             section.add(instance);
 
+            section = nextCard(category);
             runtimeStatus = PreferenceUi.nav(context,
                     getString(R.string.zp_runtime_status_title), null);
             runtimeStatus.setIcon(R.drawable.ic_zp_heart_pulse);
@@ -610,41 +655,20 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             });
             category.addPreference(search);
 
-            addSection(section, Tweaks.SECTION_NAVIGATION,
-                    getString(R.string.zp_tabs_title), null,
-                    R.drawable.ic_zp_panel_bottom);
-            addSection(section, Tweaks.SECTION_INBOX,
-                    getString(R.string.zp_inbox_title), null,
-                    R.drawable.ic_zp_inbox);
-            addSection(section, Tweaks.SECTION_CHAT,
-                    getString(R.string.zp_chats_title), null,
-                    R.drawable.ic_zp_messages_square);
-            addSection(section, Tweaks.SECTION_ME,
-                    getString(R.string.zp_me_title), null,
-                    R.drawable.ic_zp_circle_user_round);
-            addSection(section, Tweaks.SECTION_ADS, getString(R.string.zp_ads_title), null,
-                    R.drawable.ic_zp_ad);
-
-            filter = PreferenceUi.nav(context, getString(R.string.zp_notification_filter_title),
-                    null);
-            filter.setIcon(R.drawable.ic_zp_funnel);
-            filter.setOnPreferenceClickListener(preference -> {
-                host().openPage(new NotificationFilterActivity.FilterFragment(),
-                        getString(R.string.zp_notification_filter_title));
-                return true;
-            });
-            section.add(filter);
-
-            addSection(section, Tweaks.SECTION_TELEMETRY, getString(R.string.zp_telemetry_title),
-                    null, R.drawable.ic_zp_eye_off);
-            addSection(section, Tweaks.SECTION_CALLS, getString(R.string.zp_calls_title), null,
-                    R.drawable.ic_zp_phone);
-            addSection(section, Tweaks.SECTION_BACKUP,
-                    getString(R.string.zp_backup_push_title), null,
-                    R.drawable.ic_zp_database_backup);
-            addSection(section, Tweaks.SECTION_SECURITY,
-                    getString(R.string.zp_security_title), null,
-                    R.drawable.ic_zp_key_round);
+            for (Tweaks.Section tweakSection : Tweaks.Section.values()) {
+                if (tweakSection == Tweaks.Section.NOTIFICATIONS) {
+                    filter = PreferenceUi.nav(context, getString(tweakSection.titleRes), null);
+                    filter.setIcon(tweakSection.iconRes);
+                    filter.setOnPreferenceClickListener(preference -> {
+                        host().openPage(new NotificationFilterActivity.FilterFragment(),
+                                getString(R.string.zp_notification_filter_title));
+                        return true;
+                    });
+                    section.add(filter);
+                } else if (tweakSection != Tweaks.Section.DEVELOPER) {
+                    section.add(navigationRow(tweakSection));
+                }
+            }
         }
 
         private void addModule(PreferenceScreen screen) {
@@ -669,6 +693,16 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             });
             section.add(language);
 
+            updates = PreferenceUi.nav(context, getString(R.string.zp_updates_title), null);
+            updates.setIcon(R.drawable.ic_zp_download);
+            updates.setKey(INTERNAL_UPDATES);
+            updates.setOnPreferenceClickListener(preference -> {
+                host().openPage(new ModuleUpdateActivity.UpdateFragment(),
+                        getString(R.string.zp_updates_title));
+                return true;
+            });
+            section.add(updates);
+
             ZpRowPreference backup = PreferenceUi.nav(context,
                     getString(R.string.zp_backup_title), null);
             backup.setIcon(R.drawable.ic_zp_save);
@@ -678,24 +712,15 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                 return true;
             });
             section.add(backup);
-            section.add(navigationRow(Tweaks.SECTION_DEVELOPER,
-                    getString(R.string.zp_developer_tools_title), null,
-                    R.drawable.ic_zp_square_terminal));
+            section.add(navigationRow(Tweaks.Section.DEVELOPER));
         }
 
-        private void addSection(ZpSection section, String sectionKey, String title, String summary,
-                int iconRes) {
-            section.add(navigationRow(sectionKey, title, summary, iconRes));
-        }
-
-        private ZpRowPreference navigationRow(String sectionKey, String title, String summary,
-                int iconRes) {
-            ZpRowPreference preference = PreferenceUi.nav(requireContext(), title, summary);
-            if (iconRes != 0) {
-                preference.setIcon(iconRes);
-            }
+        private ZpRowPreference navigationRow(Tweaks.Section tweakSection) {
+            String title = getString(tweakSection.titleRes);
+            ZpRowPreference preference = PreferenceUi.nav(requireContext(), title, null);
+            preference.setIcon(tweakSection.iconRes);
             preference.setOnPreferenceClickListener(clicked -> {
-                host().openPage(SectionActivity.SettingsFragment.forSection(sectionKey), title);
+                host().openPage(SectionActivity.SettingsFragment.forSection(tweakSection.id), title);
                 return true;
             });
             return preference;
@@ -714,6 +739,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             refreshIdentity(target);
             refreshInstance(target);
             refreshRuntimeStatus(target);
+            refreshModuleUpdate(context, true);
             if (filter != null) {
                 // The custom-rule total needs a JSON parse off the main thread; the value is
                 // posted back to the row like the other async page loads. The target context is
@@ -741,6 +767,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             if (instance == null) return;
             Set<String> registered = HostPackages.additional(host().moduleContext());
             instance.setVisible(!registered.isEmpty());
+            identityCard.applyShapes();
             instance.setEnabled(restartAvailable);
             if (registered.isEmpty()) return;
             String packageName = host().selectedInstancePackage();
@@ -841,7 +868,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             runtimeStatus.chips(chips.toArray(new ZpRowStyle.Chip[0]));
             runtimeStatus.setSummary(counts.total() == 0
                     ? getString(R.string.zp_runtime_status_empty) : null);
-            runtimeStatus.dot(runtimeDotColor(counts));
+            runtimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
             runtimeStatus.refreshStyle();
         }
 
@@ -865,6 +892,32 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             return R.color.zp_status_neutral;
         }
 
+        private void refreshModuleUpdate(Context context, boolean allowAutoCheck) {
+            if (updates == null || !isAdded()) return;
+            ModuleUpdateStore.Snapshot snapshot = ModuleUpdateStore.load(context);
+            if (snapshot.isUpdateAvailable() && snapshot.release != null) {
+                updates.value(null);
+                updates.chips(new ZpRowStyle.Chip(
+                        getString(R.string.zp_update_available_chip, snapshot.release.versionName),
+                        R.color.zp_status_active));
+            } else if ("up_to_date".equals(snapshot.status)) {
+                updates.chips();
+                updates.value(getString(R.string.zp_update_up_to_date));
+            } else {
+                updates.chips();
+                updates.value(null);
+            }
+            updates.refreshStyle();
+            if (allowAutoCheck && ModuleUpdateStore.shouldAutoCheck(
+                    context, UiSettings.autoUpdateCheckEnabled(context))) {
+                ModuleUpdateStore.checkAsync(context, false, true, updated -> {
+                    if (isAdded() && getContext() != null) {
+                        refreshModuleUpdate(requireContext(), false);
+                    }
+                });
+            }
+        }
+
         private void setRestartEnabled(boolean enabled) {
             restartAvailable = enabled;
             if (restart != null) {
@@ -883,7 +936,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
     public static final class SearchFragment extends ZpPreferenceFragment {
         private static final String ARG_QUERY = "search.query";
 
-        private final List<SearchEntry> entries = new ArrayList<>();
+        private final List<Tweaks.SettingDef> entries = new ArrayList<>();
         private SearchFieldPreference searchField;
         private PreferenceCategory results;
         private String query = "";
@@ -916,21 +969,9 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             setPreferenceScreen(screen);
 
             entries.clear();
-            for (Tweaks.Item item : Tweaks.ITEMS) {
-                entries.add(new SearchEntry(item.key, item.titleRes, item.summaryRes,
-                        item.section));
+            for (Tweaks.SettingDef def : Tweaks.ALL) {
+                if (def.visible()) entries.add(def);
             }
-            // Controls that are built by their section rather than declared as a Tweaks.Item.
-            entries.add(new SearchEntry(Tweaks.KEY_DEFAULT_INBOX_FILTER,
-                    R.string.zp_default_inbox_filter, 0, Tweaks.SECTION_INBOX));
-            entries.add(new SearchEntry(Tweaks.KEY_BACKUP_PUSH_INTERVAL,
-                    R.string.zp_backup_interval_title, 0, Tweaks.SECTION_BACKUP));
-            entries.add(new SearchEntry(Tweaks.KEY_PASSCODE_GRACE_MS,
-                    R.string.zp_passcode_grace_title, 0, Tweaks.SECTION_SECURITY));
-            entries.add(new SearchEntry(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION,
-                    R.string.zp_history_retention_title, 0, Tweaks.SECTION_NOTIFICATIONS));
-            Collections.sort(entries, (left, right) ->
-                    Integer.compare(sectionRank(left.section), sectionRank(right.section)));
             renderResults();
         }
 
@@ -941,11 +982,11 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             results.removeAll();
             results.setTitle(getString(query.trim().isEmpty()
                     ? R.string.zp_search_all_tweaks : R.string.zp_search_results));
-            List<SearchEntry> matches = new ArrayList<>();
-            for (SearchEntry entry : entries) {
-                String title = getString(entry.titleRes);
-                String summary = entry.summaryRes == 0 ? "" : getString(entry.summaryRes);
-                String sectionTitle = getString(sectionTitleRes(entry.section));
+            List<Tweaks.SettingDef> matches = new ArrayList<>();
+            for (Tweaks.SettingDef entry : entries) {
+                String title = getString(entry.titleRes());
+                String summary = entry.summaryRes() == 0 ? "" : getString(entry.summaryRes());
+                String sectionTitle = getString(entry.section().titleRes);
                 if (PreferenceUi.matchesSearch(query, title, summary, sectionTitle)) {
                     matches.add(entry);
                 }
@@ -956,11 +997,11 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                 return;
             }
             ZpSection resultSection = ZpSection.in(results);
-            for (SearchEntry entry : matches) {
-                String sectionTitle = getString(sectionTitleRes(entry.section));
+            for (Tweaks.SettingDef entry : matches) {
+                String sectionTitle = getString(entry.section().titleRes);
                 ZpRowPreference row = PreferenceUi.nav(requireContext(),
-                        getString(entry.titleRes), sectionTitle);
-                row.setKey("search." + entry.key);
+                        getString(entry.titleRes()), sectionTitle);
+                row.setKey("search." + entry.key());
                 row.setOnPreferenceClickListener(clicked -> {
                     openResult(entry);
                     return true;
@@ -969,7 +1010,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             }
         }
 
-        private void openResult(SearchEntry entry) {
+        private void openResult(Tweaks.SettingDef entry) {
             View focus = requireActivity().getCurrentFocus();
             if (focus != null) {
                 InputMethodManager keyboard = (InputMethodManager) requireContext()
@@ -978,66 +1019,18 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                     keyboard.hideSoftInputFromWindow(focus.getWindowToken(), 0);
                 }
             }
-            String sectionTitle = getString(sectionTitleRes(entry.section));
-            if (Tweaks.SECTION_NOTIFICATIONS.equals(entry.section)) {
+            Tweaks.Section section = entry.section();
+            String sectionTitle = getString(section.titleRes);
+            if (section == Tweaks.Section.NOTIFICATIONS) {
                 settingsHost().openPage(new NotificationFilterActivity.FilterFragment(),
-                        sectionTitle, entry.key);
+                        sectionTitle, entry.key());
             } else {
-                settingsHost().openPage(SectionActivity.SettingsFragment.forSection(entry.section),
-                        sectionTitle, entry.key);
-            }
-        }
-
-        private static int sectionTitleRes(String section) {
-            if (Tweaks.SECTION_NAVIGATION.equals(section)) return R.string.zp_tabs_title;
-            if (Tweaks.SECTION_INBOX.equals(section)) return R.string.zp_inbox_title;
-            if (Tweaks.SECTION_CHAT.equals(section)) return R.string.zp_chats_title;
-            if (Tweaks.SECTION_ME.equals(section)) return R.string.zp_me_title;
-            if (Tweaks.SECTION_ADS.equals(section)) return R.string.zp_ads_title;
-            if (Tweaks.SECTION_NOTIFICATIONS.equals(section)) {
-                return R.string.zp_notification_filter_title;
-            }
-            if (Tweaks.SECTION_TELEMETRY.equals(section)) return R.string.zp_telemetry_title;
-            if (Tweaks.SECTION_CALLS.equals(section)) return R.string.zp_calls_title;
-            if (Tweaks.SECTION_BACKUP.equals(section)) return R.string.zp_backup_push_title;
-            if (Tweaks.SECTION_SECURITY.equals(section)) return R.string.zp_security_title;
-            if (Tweaks.SECTION_DEVELOPER.equals(section)) {
-                return R.string.zp_developer_tools_title;
-            }
-            return R.string.zp_app_name;
-        }
-
-        private static int sectionRank(String section) {
-            if (Tweaks.SECTION_NAVIGATION.equals(section)) return 0;
-            if (Tweaks.SECTION_INBOX.equals(section)) return 1;
-            if (Tweaks.SECTION_CHAT.equals(section)) return 2;
-            if (Tweaks.SECTION_ME.equals(section)) return 3;
-            if (Tweaks.SECTION_ADS.equals(section)) return 4;
-            if (Tweaks.SECTION_NOTIFICATIONS.equals(section)) return 5;
-            if (Tweaks.SECTION_TELEMETRY.equals(section)) return 6;
-            if (Tweaks.SECTION_CALLS.equals(section)) return 7;
-            if (Tweaks.SECTION_BACKUP.equals(section)) return 8;
-            if (Tweaks.SECTION_SECURITY.equals(section)) return 9;
-            if (Tweaks.SECTION_DEVELOPER.equals(section)) return 10;
-            return 11;
-        }
-
-        private static final class SearchEntry {
-            final String key;
-            final int titleRes;
-            final int summaryRes;
-            final String section;
-
-            SearchEntry(String key, int titleRes, int summaryRes, String section) {
-                this.key = key;
-                this.titleRes = titleRes;
-                this.summaryRes = summaryRes;
-                this.section = section;
+                settingsHost().openPage(SectionActivity.SettingsFragment.forSection(section.id),
+                        sectionTitle, entry.key());
             }
         }
     }
 
-    /** Standalone search affordance, separate from the connected settings group. */
     private static class SearchEntryPreference extends Preference {
         SearchEntryPreference(Context context) {
             super(context);

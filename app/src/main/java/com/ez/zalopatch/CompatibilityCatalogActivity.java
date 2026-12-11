@@ -62,7 +62,7 @@ public final class CompatibilityCatalogActivity {
                     activity.runOnUiThread(() -> {
                         if (!isAdded()) return;
                         Toast.makeText(requireContext(), resultMessage(result),
-                                Toast.LENGTH_LONG).show();
+                                Toast.LENGTH_SHORT).show();
                         render();
                     });
                 });
@@ -81,7 +81,7 @@ public final class CompatibilityCatalogActivity {
                         getString(R.string.zp_compatibility_catalog_profile_summary,
                                 profile.source, profile.schemaRevision));
                 if (profile.versionCode == installed) {
-                    row.dot(R.color.zp_status_active);
+                    row.value(getString(R.string.zp_state_installed));
                 }
                 row.setOnPreferenceClickListener(preference -> {
                     showProfile(profile);
@@ -131,7 +131,7 @@ public final class CompatibilityCatalogActivity {
                     .setTitle(getString(R.string.zp_compatibility_catalog_version,
                             profile.versionCode))
                     .setView(scroll)
-                    .setPositiveButton(android.R.string.ok, null)
+                    .setPositiveButton(R.string.zp_close, null)
                     .show();
         }
     }

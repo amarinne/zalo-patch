@@ -14,6 +14,10 @@ final class DexKitInboxResolver {
     private DexKitInboxResolver() {
     }
 
+    private static void putStatus(Map<String, String> status, String key, String value) {
+        if (status != null) status.put(key, value);
+    }
+
     /**
      * Media Box row resolution. The layout route collapses the inflated
      * {@code item_channel_media_box} root by resource name and needs no symbol; this anchor
@@ -22,22 +26,25 @@ final class DexKitInboxResolver {
      * rows carry their own sentinels, so the owner shape is the second gate.
      */
     private static void resolveMediaBoxRow(DexKitScanTransport.HostIdentity host,
+                                           Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
                                            Map<String, String> anchorStatus,
                                            Map<String, String> resolved) {
-        Map<String, DexKitBridgeRunner.QueryResult> results;
-        try {
-            results = DexKitBridgeRunner.scanMethods(host.sourceDir,
-                    java.util.Collections.singletonList(
-                            new DexKitBridgeRunner.MethodSpec(
-                                    DexKitInboxFingerprint.QUERY_MEDIA_BOX_UID,
-                                    null, "java.lang.String", 0, false, null, false,
-                                    DexKitInboxFingerprint.MEDIA_BOX_SENTINEL)));
-        } catch (Throwable throwable) {
-            anchorStatus.put("symbols.inbox.media_box", "bridge_failed");
-            return;
+        DexKitBridgeRunner.QueryResult result = precomputedStrings == null
+                ? null : precomputedStrings.get(DexKitInboxFingerprint.QUERY_MEDIA_BOX_UID);
+        if (result == null) {
+            try {
+                result = DexKitBridgeRunner.scanMethods(host.sourceDir,
+                        java.util.Collections.singletonList(
+                                new DexKitBridgeRunner.MethodSpec(
+                                        DexKitInboxFingerprint.QUERY_MEDIA_BOX_UID,
+                                        null, "java.lang.String", 0)
+                                        .string(DexKitInboxFingerprint.MEDIA_BOX_SENTINEL)))
+                        .get(DexKitInboxFingerprint.QUERY_MEDIA_BOX_UID);
+            } catch (Throwable throwable) {
+                anchorStatus.put("symbols.inbox.media_box", "bridge_failed");
+                return;
+            }
         }
-        DexKitBridgeRunner.QueryResult result =
-                results.get(DexKitInboxFingerprint.QUERY_MEDIA_BOX_UID);
         if (result == null || !result.error.isEmpty()) {
             anchorStatus.put("symbols.inbox.media_box",
                     result == null ? "query_missing" : result.error);
@@ -170,7 +177,7 @@ final class DexKitInboxResolver {
             String id = DexKitInboxFingerprint.QUERY_ROW_UID_METHODS + "." + index++;
             ownerOf.put(id, rowClass);
             specs.add(new DexKitBridgeRunner.MethodSpec(
-                    id, rowClass, "java.lang.String", 0, true, null, false));
+                    id, rowClass, "java.lang.String", 0).details(false));
         }
         Map<String, DexKitBridgeRunner.QueryResult> results;
         try {
@@ -227,21 +234,24 @@ final class DexKitInboxResolver {
      * (260802903's {@code l90.c}, then a stale {@code n90.c}) and left the feature stale.
      */
     private static void resolveDeletedGroupStore(DexKitScanTransport.HostIdentity host,
+                                                 Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
                                                  Map<String, String> anchorStatus,
                                                  Map<String, String> resolved) {
-        Map<String, DexKitBridgeRunner.QueryResult> results;
-        try {
-            List<DexKitBridgeRunner.StringSpec> specs = new ArrayList<>();
-            specs.add(new DexKitBridgeRunner.StringSpec(
-                    DexKitDeletedGroupFingerprint.QUERY_TABLE_OWNERS,
-                    DexKitDeletedGroupFingerprint.TABLE, false));
-            results = DexKitBridgeRunner.scanStrings(host.sourceDir, specs);
-        } catch (Throwable throwable) {
-            anchorStatus.put("symbols.inbox.deleted_group", "query_error");
-            return;
+        DexKitBridgeRunner.QueryResult owners = precomputedStrings == null
+                ? null : precomputedStrings.get(DexKitDeletedGroupFingerprint.QUERY_TABLE_OWNERS);
+        if (owners == null) {
+            try {
+                List<DexKitBridgeRunner.StringSpec> specs = new ArrayList<>();
+                specs.add(new DexKitBridgeRunner.StringSpec(
+                        DexKitDeletedGroupFingerprint.QUERY_TABLE_OWNERS,
+                        DexKitDeletedGroupFingerprint.TABLE, false));
+                owners = DexKitBridgeRunner.scanStrings(host.sourceDir, specs)
+                        .get(DexKitDeletedGroupFingerprint.QUERY_TABLE_OWNERS);
+            } catch (Throwable throwable) {
+                anchorStatus.put("symbols.inbox.deleted_group", "query_error");
+                return;
+            }
         }
-        DexKitBridgeRunner.QueryResult owners =
-                results.get(DexKitDeletedGroupFingerprint.QUERY_TABLE_OWNERS);
         if (owners == null || !owners.error.isEmpty()) {
             anchorStatus.put("symbols.inbox.deleted_group", "query_error");
             return;
@@ -387,75 +397,62 @@ final class DexKitInboxResolver {
     static Map<String, String> resolve(
             DexKitScanTransport.HostIdentity host,
             Map<String, String> anchorStatus) {
+        return resolve(host, null, anchorStatus);
+    }
+
+    static Map<String, String> resolve(
+            DexKitScanTransport.HostIdentity host,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+            Map<String, String> anchorStatus) {
         Map<String, String> resolved = new LinkedHashMap<>();
         resolveRowAnchors(host, anchorStatus, resolved);
-        resolveMediaBoxRow(host, anchorStatus, resolved);
-        resolveDeletedGroupStore(host, anchorStatus, resolved);
+        resolveMediaBoxRow(host, precomputedStrings, anchorStatus, resolved);
+        resolveDeletedGroupStore(host, precomputedStrings, anchorStatus, resolved);
         // BIZ_BOX links the discriminator to OA semantics rather than a field letter.
         List<String> intFields = conversationIntFields(host.loader);
-        if (intFields == null || intFields.isEmpty()) {
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.inbox.category", "no_conversation_fields");
-            }
+        if (intFields.isEmpty()) {
+            putStatus(anchorStatus, "symbols.inbox.category", "no_conversation_fields");
             return resolved;
         }
-        java.util.List<DexKitBridgeRunner.FieldUseSpec> specs = new ArrayList<>();
-        for (String field : intFields) {
-            specs.add(new DexKitBridgeRunner.FieldUseSpec(
-                    DexKitInboxFingerprint.QUERY_CATEGORY_USERS + "." + field,
-                    DexKitInboxFingerprint.CONVERSATION_CLASS, field, 4, "BIZ_BOX", "seen_oa_msg"));
+        Set<String> oaOwners = null;
+        DexKitBridgeRunner.QueryResult oaHint = precomputedStrings == null
+                ? null : precomputedStrings.get("inbox.seen_oa_msg");
+        if (oaHint != null && oaHint.error.isEmpty()) {
+            oaOwners = new LinkedHashSet<>();
+            for (DexKitBridgeRunner.RawHit hit : oaHint.hits) {
+                if (hit != null && !hit.className.isEmpty()) oaOwners.add(hit.className);
+            }
         }
-        java.util.Map<String, DexKitBridgeRunner.QueryResult> fieldUses;
+        Map<String, Integer> matchCounts;
         try {
-            fieldUses = DexKitBridgeRunner.scanFieldUses(host.sourceDir, specs);
+            matchCounts = DexKitBridgeRunner.tallyFieldReads(host.sourceDir, oaOwners,
+                    DexKitInboxFingerprint.CONVERSATION_CLASS, intFields, 4, "BIZ_BOX", "seen_oa_msg");
         } catch (Throwable throwable) {
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.inbox.category", "bridge_failed");
-            }
+            putStatus(anchorStatus, "symbols.inbox.category", "bridge_failed");
             return resolved;
         }
-        Map<String, Integer> matchCounts = new LinkedHashMap<>();
-        for (String field : intFields) {
-            DexKitBridgeRunner.QueryResult result = fieldUses.get(
-                    DexKitInboxFingerprint.QUERY_CATEGORY_USERS + "." + field);
-            if (result == null || !result.error.isEmpty()) {
-                if (anchorStatus != null && result != null) {
-                    anchorStatus.put("symbols.inbox.category", result.error);
-                }
-                return resolved;
-            }
-            matchCounts.put(field, result.matchCount);
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.inbox.field_" + field,
-                        String.valueOf(result.matchCount));
-            }
+        for (Map.Entry<String, Integer> entry : matchCounts.entrySet()) {
+            putStatus(anchorStatus, "symbols.inbox.field_" + entry.getKey(),
+                    String.valueOf(entry.getValue()));
         }
         DexKitInboxFingerprint.Resolution resolution =
                 DexKitInboxFingerprint.resolveFieldMatches(matchCounts, intFields);
-        if (anchorStatus != null) {
-            anchorStatus.put("symbols.inbox.category", resolution.status);
+        putStatus(anchorStatus, "symbols.inbox.category", resolution.status);
+        if (resolution.resolved()) {
+            resolved.put(DexKitInboxFingerprint.ANCHOR_CATEGORY_FIELD, resolution.field);
         }
-        if (!resolution.resolved()) {
-            return resolved;
-        }
-        resolved.put(DexKitInboxFingerprint.ANCHOR_CATEGORY_FIELD, resolution.field);
         return resolved;
     }
 
-    /** String field names on the Conversation class, in declaration order. */
-    private static List<String> conversationStringFields(ClassLoader loader) {
+    private static List<String> conversationFieldsOfType(ClassLoader loader, Class<?> type) {
         List<String> names = new ArrayList<>();
-        if (loader == null) {
-            return names;
-        }
+        if (loader == null) return names;
         try {
             Class<?> conversation = Class.forName(
                     DexKitInboxFingerprint.CONVERSATION_CLASS, false, loader);
             for (java.lang.reflect.Field field : conversation.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                if (field.getType() == String.class) {
+                if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                        && field.getType() == type) {
                     names.add(field.getName());
                 }
             }
@@ -464,25 +461,11 @@ final class DexKitInboxResolver {
         return names;
     }
 
-    /** Int field names on the Conversation class, in declaration order. */
+    private static List<String> conversationStringFields(ClassLoader loader) {
+        return conversationFieldsOfType(loader, String.class);
+    }
+
     private static List<String> conversationIntFields(ClassLoader loader) {
-        List<String> names = new ArrayList<>();
-        if (loader == null) {
-            return names;
-        }
-        try {
-            Class<?> conversation = Class.forName(
-                    DexKitInboxFingerprint.CONVERSATION_CLASS, false, loader);
-            for (java.lang.reflect.Field field : conversation.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                if (field.getType() == Integer.TYPE) {
-                    names.add(field.getName());
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return names;
+        return conversationFieldsOfType(loader, Integer.TYPE);
     }
 }

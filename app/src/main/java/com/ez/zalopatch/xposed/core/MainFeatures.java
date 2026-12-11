@@ -6,6 +6,7 @@ import com.ez.zalopatch.DexKitOverlay;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
 import com.ez.zalopatch.DexKitRecallFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
+import com.ez.zalopatch.DexKitTranslationFingerprint;
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.ModulePreferences;
@@ -30,12 +31,14 @@ import com.ez.zalopatch.xposed.features.NotificationFeature;
 import com.ez.zalopatch.xposed.features.PasscodeGraceFeature;
 import com.ez.zalopatch.xposed.features.RecallGuardFeature;
 import com.ez.zalopatch.xposed.features.RuntimeDiscoveryFeature;
+import com.ez.zalopatch.xposed.features.SettingsEntranceFeature;
 import com.ez.zalopatch.xposed.features.StatusPrivacyFeature;
 import com.ez.zalopatch.xposed.features.SponsoredPlacementsFeature;
 import com.ez.zalopatch.xposed.features.StoryPrivacyFeature;
 import com.ez.zalopatch.xposed.features.StoryAdFeature;
 import com.ez.zalopatch.xposed.features.SymbolSchemaHealthFeature;
 import com.ez.zalopatch.xposed.features.TelemetryFeature;
+import com.ez.zalopatch.xposed.features.TranslationFeature;
 import com.ez.zalopatch.xposed.features.WebLinkExternalizeFeature;
 import com.ez.zalopatch.xposed.features.ZcloudBannerFeature;
 import com.ez.zalopatch.xposed.features.ZinstantFeature;
@@ -52,11 +55,10 @@ public final class MainFeatures {
     private MainFeatures() {
     }
 
-    public static void start(
-            ClassLoader classLoader, boolean mainProcess, boolean resourceHooksObserved) {
+    public static void start(ClassLoader classLoader, boolean mainProcess) {
         Context context = HookConfig.resolveFallbackContextForHooks();
         if (mainProcess) {
-            RuntimeEnvironmentReporter.report(context, resourceHooksObserved);
+            RuntimeEnvironmentReporter.report(context);
         }
         if (DexKitProfileComparison.maybeRunComparison(context)) {
             return;
@@ -65,6 +67,7 @@ public final class MainFeatures {
             runFeature(new SymbolSchemaHealthFeature(classLoader));
         }
         List<Feature> features = new ArrayList<>();
+        features.add(new SettingsEntranceFeature(classLoader));
         features.add(new NotificationFeature(classLoader));
         ZaloArtifactState.Compatibility artifact = ZaloArtifactState.forHooks(context);
         // Telemetry is constructed after overlay resolution below: on an unmapped
@@ -239,6 +242,14 @@ public final class MainFeatures {
                     preflight.recallErrors.isEmpty()
                             ? "recall coordinator route requires exact-profile or current-host discovery"
                             : preflight.reason(preflight.recallErrors)));
+            boolean translationReady = preflight.translation
+                    && DexKitFamilyResolver.anchorsQualified(hookActive, composed,
+                            overlay.resolved,
+                            DexKitTranslationFingerprint.paths().toArray(new String[0]));
+            features.add(new TranslationFeature(classLoader, translationReady,
+                    preflight.translationErrors.isEmpty()
+                            ? "translation route requires exact-profile or current-host discovery"
+                            : preflight.reason(preflight.translationErrors)));
             features.add(new ZcloudBannerFeature(classLoader));
             addPasscodeGrace(features, classLoader, preflight);
             addStatusPrivacy(features, classLoader, preflight);
@@ -248,8 +259,8 @@ public final class MainFeatures {
                         preflight.backupScheduled,
                         preflight.reason(preflight.backupScheduledErrors)));
             }
-            addCallRecording(features, classLoader, preflight);
-            addMedia(features, classLoader, preflight);
+            addCallRecording(features, classLoader);
+            addMedia(features, classLoader);
             features.add(new CallRecordingProbeFeature(classLoader));
         } else {
             SelfCheckRegistry.markStatus("zalo_artifact",
@@ -290,12 +301,11 @@ public final class MainFeatures {
             features.add(new PasscodeGraceFeature(classLoader));
             return;
         }
-        SelfCheckRegistry.markStale(Tweaks.KEY_PASSCODE_GRACE_MS,
+        SelfCheckRegistry.markStale(Tweaks.KEY_PASSCODE_GRACE,
                 "structural preflight", preflight.reason(preflight.passcodeGraceErrors));
     }
 
-    private static void addCallRecording(List<Feature> features, ClassLoader classLoader,
-                                         SymbolPreflight.Result preflight) {
+    private static void addCallRecording(List<Feature> features, ClassLoader classLoader) {
         // The stable ZRTC core (PeerJNI + CallCallback) arms whenever the setting is on.
         // Drifted activity and peer-manager letters only gate their optional enrichments
         // inside the feature, never the whole family: refusing to install left the
@@ -314,8 +324,7 @@ public final class MainFeatures {
                 "structural preflight", preflight.reason(preflight.webviewErrors));
     }
 
-    private static void addMedia(List<Feature> features, ClassLoader classLoader,
-                                 SymbolPreflight.Result preflight) {
+    private static void addMedia(List<Feature> features, ClassLoader classLoader) {
         // The feature self-gates on its setting and reports stale when the media
         // anchors are unmapped, so it always installs: refusing to install would hide
         // the stale row that drives the next remap or catalog entry.

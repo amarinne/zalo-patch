@@ -176,7 +176,8 @@ public final class DiagnosticReportActivity {
             ZpSection problem = ZpSection.in(problemCategory);
             ZpRowPreference categoryRow = PreferenceUi.action(context,
                     getString(R.string.zp_diagnostic_category), categoryLabel(category));
-            categoryRow.setEnabled(!busy && session == null && successfulReportId == null);
+            categoryRow.setEnabled(!busy && session == null && successfulReportId == null
+                    && draft == null);
             categoryRow.setOnPreferenceClickListener(preference -> {
                 showCategoryDialog();
                 return true;

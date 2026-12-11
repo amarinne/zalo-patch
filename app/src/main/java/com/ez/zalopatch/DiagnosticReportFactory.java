@@ -129,9 +129,10 @@ final class DiagnosticReportFactory {
         product.put("rootAccessStatus", rootStatus);
         RuntimeEnvironment.Snapshot environment = RuntimeEnvironment.current(context);
         product.put("runtimeFramework", environment.framework.value());
+        product.put("runtimeMode", environment.loader.wireValue);
+        product.put("configOwner", environment.owner.wireValue);
+        product.put("runtimeEvidence", bounded(environment.evidence, 128));
         product.put("runtimeEnvironmentReported", environment.reported);
-        product.put("resourceHooksObserved", environment.resourceHooksObserved);
-        product.put("resourceHooksStatus", environment.resourceHooks.value());
         product.put("pendingSettingsChanges", SettingsChanges.pendingCount(context));
         product.put("customNotificationRuleCount", NotificationRuleStore.load(context).total());
 
@@ -381,12 +382,14 @@ final class DiagnosticReportFactory {
         raw.put("crashExcerpt", capture == null ? "" : capture.data.crashExcerpt);
         raw.put("lsposedModuleLines", capture == null ? "" : capture.data.lsposedLines);
         JSONObject settings = new JSONObject();
-        for (Settings.Setting<?> setting : Settings.all()) {
-            if (!setting.visible) continue;
-            if (setting.type == Settings.Type.BOOLEAN) {
-                settings.put(setting.key, SettingsStore.getBoolean(context, setting.key));
-            } else if (setting.type == Settings.Type.INT) {
-                settings.put(setting.key, SettingsStore.getInt(context, setting.key));
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            if (!setting.visible()) continue;
+            if (setting instanceof Tweaks.Toggle) {
+                settings.put(setting.key(), SettingsStore.getBoolean(context, setting.key()));
+            } else if (setting instanceof Tweaks.StringSetting) {
+                settings.put(setting.key(), SettingsStore.getString(context, setting.key()));
+            } else {
+                settings.put(setting.key(), SettingsStore.getInt(context, setting.key()));
             }
         }
         raw.put("runtimeSettings", settings);

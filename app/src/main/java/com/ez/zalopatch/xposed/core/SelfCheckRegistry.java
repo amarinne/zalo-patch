@@ -140,8 +140,52 @@ public final class SelfCheckRegistry {
         return throwable.getClass().getSimpleName() + ": " + message;
     }
 
+    public static final class SnapshotRow {
+        public final String feature;
+        public final String status;
+        public final int installCount;
+        public final int hitCount;
+        public final String target;
+        public final String detail;
+        public final String error;
+        public final long updatedAt;
+        public final String runId;
+
+        SnapshotRow(String feature, String status, int installCount, int hitCount,
+                String target, String detail, String error, long updatedAt, String runId) {
+            this.feature = feature;
+            this.status = status;
+            this.installCount = installCount;
+            this.hitCount = hitCount;
+            this.target = target;
+            this.detail = detail;
+            this.error = error;
+            this.updatedAt = updatedAt;
+            this.runId = runId;
+        }
+    }
+
+    public static synchronized java.util.List<SnapshotRow> snapshotRows() {
+        java.util.List<SnapshotRow> rows = new java.util.ArrayList<>();
+        java.util.TreeSet<String> keys = new java.util.TreeSet<>(ENTRIES.keySet());
+        for (String feature : keys) {
+            Entry entry = ENTRIES.get(feature);
+            if (entry == null) continue;
+            rows.add(new SnapshotRow(feature, entry.status, entry.installCount, entry.hitCount,
+                    entry.target, entry.detail, entry.error, entry.updatedAt, RUN_ID));
+        }
+        return rows;
+    }
+
     private static void mirror(String feature, Entry entry) {
         entry.updatedAt = System.currentTimeMillis();
+        if (HookConfig.isStandaloneEmbedded()) {
+            if (HookConfig.isDebugEnabled()) {
+                logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + entry.status
+                        + " hits=" + entry.hitCount + " target=" + entry.target);
+            }
+            return;
+        }
         Context context = HookConfig.resolveModuleContextForHooks();
         if (context == null) {
             return;
@@ -161,6 +205,9 @@ public final class SelfCheckRegistry {
      */
     private static void mirrorHits(String feature, Entry entry) {
         entry.updatedAt = System.currentTimeMillis();
+        if (HookConfig.isStandaloneEmbedded()) {
+            return;
+        }
         HitMirror mirror = HIT_MIRRORS.computeIfAbsent(feature, key -> new HitMirror());
         long delay;
         synchronized (mirror) {

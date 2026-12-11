@@ -21,11 +21,28 @@ final class DexKitMiniChatResolver {
 
     static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
             Map<String, String> diagnostics) throws Exception {
+        return resolve(host, null, diagnostics);
+    }
+
+    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+            Map<String, String> diagnostics) throws Exception {
         Map<String, String> result = new LinkedHashMap<>();
-        DexKitBridgeRunner.RawHit run = only(query(host, new DexKitBridgeRunner.MethodSpec(
-                "task", null, "void", 0, true, null, false,
-                Collections.singletonList("MiniChatController"), DexKitMiniChatFingerprint.SERVICE,
-                null)), "native_task");
+        DexKitBridgeRunner.MethodSpec taskSpec = new DexKitBridgeRunner.MethodSpec(
+                "task", null, "void", 0).details(false)
+                .string("MiniChatController").invokeOwner(DexKitMiniChatFingerprint.SERVICE);
+        Set<String> taskOwners = null;
+        DexKitBridgeRunner.QueryResult taskHint = precomputedStrings == null
+                ? null : precomputedStrings.get("mini_chat.task");
+        if (taskHint != null && taskHint.error.isEmpty()) {
+            taskOwners = new LinkedHashSet<>();
+            for (DexKitBridgeRunner.RawHit hit : taskHint.hits) {
+                if (hit != null && !hit.className.isEmpty()) taskOwners.add(hit.className);
+            }
+        }
+        DexKitBridgeRunner.RawHit run = only(
+                taskOwners != null ? queryInClasses(host, taskOwners, taskSpec) : query(host, taskSpec),
+                "native_task");
         Class<?> task = Class.forName(run.className, false, host.loader);
         if (!Runnable.class.isAssignableFrom(task) || !"run".equals(run.methodName)) {
             throw new IllegalArgumentException("no_native_task");
@@ -38,9 +55,9 @@ final class DexKitMiniChatResolver {
         }
         Class<?> controller = only(controllers, "controller");
         DexKitBridgeRunner.RawHit eligible = only(query(host, new DexKitBridgeRunner.MethodSpec(
-                "eligible", controller.getName(), "boolean", 0, true, null, false,
-                Collections.emptyList(), null,
-                "Landroid/provider/Settings;->canDrawOverlays(Landroid/content/Context;)Z")), "eligibility");
+                "eligible", controller.getName(), "boolean", 0).details(false)
+                .invoke("Landroid/provider/Settings;->canDrawOverlays(Landroid/content/Context;)Z")),
+                "eligibility");
         Set<String> common = flags(run.usedFields, host.loader);
         common.retainAll(flags(eligible.usedFields, host.loader));
         String legacy = only(new ArrayList<>(common), "legacy_flag");
@@ -50,14 +67,14 @@ final class DexKitMiniChatResolver {
                 || owner(field).equals(controller.getName()));
         String configFlag = only(new ArrayList<>(configFlags), "configuration_flag");
         DexKitBridgeRunner.RawHit reload = only(query(host,
-                new DexKitBridgeRunner.MethodSpec("config", owner(configFlag), "void", 0,
-                        true, null, false, "ENABLE_CHAT_BUBBLES_ANDROID_11")), "configuration_reload");
+                new DexKitBridgeRunner.MethodSpec("config", owner(configFlag), "void", 0)
+                        .details(false).string("ENABLE_CHAT_BUBBLES_ANDROID_11")), "configuration_reload");
         if (!reload.isStatic || !reload.usedFields.contains(configFlag)) {
             throw new IllegalArgumentException("no_configuration_reload_link");
         }
         List<DexKitBridgeRunner.RawHit> init = query(host,
-                new DexKitBridgeRunner.MethodSpec("capability", capability, "void", 0,
-                        true, null, false));
+                new DexKitBridgeRunner.MethodSpec("capability", capability, "void", 0)
+                        .details(false));
         boolean sdk = false;
         for (DexKitBridgeRunner.RawHit method : init) {
             if ("<clinit>".equals(method.methodName)
@@ -79,12 +96,23 @@ final class DexKitMiniChatResolver {
 
     private static List<DexKitBridgeRunner.RawHit> query(DexKitScanTransport.HostIdentity host,
             DexKitBridgeRunner.MethodSpec spec) {
-        DexKitBridgeRunner.QueryResult result = DexKitBridgeRunner.scanMethods(host.sourceDir,
-                Collections.singletonList(spec)).get(spec.id);
+        return unwrap(DexKitBridgeRunner.scanMethods(host.sourceDir,
+                Collections.singletonList(spec)).get(spec.id), spec.id);
+    }
+
+    private static List<DexKitBridgeRunner.RawHit> queryInClasses(
+            DexKitScanTransport.HostIdentity host, Set<String> owners,
+            DexKitBridgeRunner.MethodSpec spec) {
+        return unwrap(DexKitBridgeRunner.scanMethodsInClasses(host.sourceDir, owners,
+                Collections.singletonList(spec)).get(spec.id), spec.id);
+    }
+
+    private static List<DexKitBridgeRunner.RawHit> unwrap(
+            DexKitBridgeRunner.QueryResult result, String id) {
         if (result == null || !result.error.isEmpty() || result.matchCount != result.hits.size()) {
             throw new IllegalStateException("mini_chat_query_error");
         }
-        if (result.matchCount > 8) throw new IllegalArgumentException("ambiguous_" + spec.id);
+        if (result.matchCount > 8) throw new IllegalArgumentException("ambiguous_" + id);
         return result.hits;
     }
 

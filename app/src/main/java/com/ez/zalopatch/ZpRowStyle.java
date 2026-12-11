@@ -23,6 +23,7 @@ import java.util.List;
  */
 final class ZpRowStyle {
     private static final int COMPACT_VALUE_BREAKPOINT_DP = 400;
+    static final float DISABLED_ALPHA = 0.5f;
 
     enum Shape {
         SINGLE,
@@ -63,6 +64,7 @@ final class ZpRowStyle {
     private boolean muted;
     private boolean destructive;
     private Integer dotColorRes;
+    private Integer iconTintRes;
     private final List<Chip> chips = new ArrayList<>();
 
     void setShape(Shape shape) {
@@ -91,6 +93,11 @@ final class ZpRowStyle {
 
     void setDot(@ColorRes int colorRes) {
         this.dotColorRes = colorRes;
+    }
+
+    /** Status color for the leading icon. Rows with an icon carry status here, never as a dot. */
+    void setIconTint(@ColorRes int colorRes) {
+        this.iconTintRes = colorRes;
     }
 
     void setChips(List<Chip> newChips) {
@@ -124,15 +131,31 @@ final class ZpRowStyle {
             divider.setVisibility(hasRowBelow() ? View.VISIBLE : View.GONE);
         }
 
+        // Explicit text colors bypass the framework's disabled state, so dim disabled rows here.
+        // Muted rows already render in the secondary color and stay as they are.
+        float alpha = contentAlpha(holder.itemView.isEnabled(), muted);
         TextView title = (TextView) holder.findViewById(android.R.id.title);
         if (title != null) {
             title.setTextColor(ContextCompat.getColor(context, titleColorRes()));
+            title.setAlpha(alpha);
         }
 
         TextView summary = (TextView) holder.findViewById(android.R.id.summary);
         if (summary != null) {
             summary.setVisibility(summary.getText().length() == 0 ? View.GONE : View.VISIBLE);
             summary.setTextColor(ContextCompat.getColor(context, summaryColorRes()));
+            summary.setAlpha(alpha);
+        }
+
+        View icon = holder.findViewById(android.R.id.icon);
+        boolean iconShown = icon != null && icon.getVisibility() == View.VISIBLE;
+        if (icon instanceof android.widget.ImageView) {
+            icon.setAlpha(alpha);
+            ((android.widget.ImageView) icon).setImageTintList(iconTintRes == null ? null
+                    : android.content.res.ColorStateList.valueOf(
+                            ContextCompat.getColor(context, iconTintRes)));
+            icon.setContentDescription(iconTintRes == null ? null
+                    : context.getString(statusDescriptionRes(iconTintRes)));
         }
 
         TextView valueView = (TextView) holder.findViewById(R.id.zp_row_value);
@@ -141,11 +164,13 @@ final class ZpRowStyle {
             bindTitleValueLayout(holder, context, hasValue, title, valueView);
             valueView.setVisibility(hasValue ? View.VISIBLE : View.GONE);
             valueView.setText(hasValue ? value : "");
+            valueView.setAlpha(alpha);
         }
 
         View chevronView = holder.findViewById(R.id.zp_row_chevron);
         if (chevronView != null) {
             chevronView.setVisibility(chevron ? View.VISIBLE : View.GONE);
+            chevronView.setAlpha(alpha);
         }
 
         View widgetFrame = holder.findViewById(android.R.id.widget_frame);
@@ -155,13 +180,13 @@ final class ZpRowStyle {
 
         View dot = holder.findViewById(R.id.zp_row_dot);
         if (dot != null) {
-            if (dotColorRes == null) {
+            if (!showsDot(dotColorRes != null, iconShown)) {
                 dot.setVisibility(View.GONE);
             } else {
                 dot.setVisibility(View.VISIBLE);
                 dot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                         ContextCompat.getColor(context, dotColorRes)));
-                dot.setContentDescription(context.getString(dotDescriptionRes()));
+                dot.setContentDescription(context.getString(statusDescriptionRes(dotColorRes)));
             }
         }
 
@@ -169,6 +194,15 @@ final class ZpRowStyle {
         if (chipContainer instanceof ViewGroup) {
             bindChips(context, (ViewGroup) chipContainer);
         }
+    }
+
+    static float contentAlpha(boolean enabled, boolean muted) {
+        return enabled || muted ? 1f : DISABLED_ALPHA;
+    }
+
+    /** One leading indicator per row: an icon wins over a status dot. */
+    static boolean showsDot(boolean hasDot, boolean iconShown) {
+        return hasDot && !iconShown;
     }
 
     private static void bindTitleValueLayout(PreferenceViewHolder holder, Context context,
@@ -247,14 +281,14 @@ final class ZpRowStyle {
         return view;
     }
 
-    private int dotDescriptionRes() {
-        if (dotColorRes != null && dotColorRes == R.color.zp_status_error) {
+    private static int statusDescriptionRes(int colorRes) {
+        if (colorRes == R.color.zp_status_error) {
             return R.string.zp_accessibility_status_failed;
         }
-        if (dotColorRes != null && dotColorRes == R.color.zp_status_warn) {
+        if (colorRes == R.color.zp_status_warn) {
             return R.string.zp_accessibility_status_stale;
         }
-        if (dotColorRes != null && dotColorRes == R.color.zp_status_active) {
+        if (colorRes == R.color.zp_status_active) {
             return R.string.zp_accessibility_status_active;
         }
         return R.string.zp_accessibility_status_neutral;

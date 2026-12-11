@@ -105,6 +105,29 @@ final class DexKitAdsResolvers {
                 : results.get(DexKitAdtimaFingerprint.QUERY_CURRENT_TIME);
         DexKitBridgeRunner.QueryResult longValueQuery = results == null ? null
                 : results.get(DexKitAdtimaFingerprint.QUERY_LONG_VALUE);
+        if (completeAdtimaQuery(offlineQuery)
+                && adtimaQuery == null && currentTimeQuery == null && longValueQuery == null) {
+            java.util.Set<String> candidateOwners = new java.util.LinkedHashSet<>();
+            for (DexKitBridgeRunner.RawHit hit : offlineQuery.hits) {
+                if (hit != null && hit.isStatic && "boolean".equals(hit.returnTypeName)
+                        && hit.paramCount == 0 && !hit.className.isEmpty()) {
+                    candidateOwners.add(hit.className);
+                }
+            }
+            DexKitBridgeRunner.QueryResult combined = candidateOwners.isEmpty()
+                    ? new DexKitBridgeRunner.QueryResult(0, "")
+                    : DexKitBridgeRunner.scanMethodsInClasses(apkPath, candidateOwners,
+                            java.util.Collections.singletonList(new DexKitBridgeRunner.MethodSpec(
+                                    DexKitAdtimaFingerprint.QUERY_ADTIMA_CALL, null, "boolean", 0)
+                                    .staticOnly()
+                                    .invokeOwner(DexKitAdtimaFingerprint.ADTIMA_OWNER)
+                                    .invoke(DexKitAdtimaFingerprint.CURRENT_TIME_DESCRIPTOR,
+                                            DexKitAdtimaFingerprint.LONG_VALUE_DESCRIPTOR)))
+                            .get(DexKitAdtimaFingerprint.QUERY_ADTIMA_CALL);
+            adtimaQuery = combined;
+            currentTimeQuery = combined;
+            longValueQuery = combined;
+        }
         boolean offlineComplete = completeAdtimaQuery(offlineQuery)
                 && completeAdtimaQuery(adtimaQuery)
                 && completeAdtimaQuery(currentTimeQuery)
@@ -130,8 +153,8 @@ final class DexKitAdsResolvers {
         DexKitBridgeRunner.QueryResult trackingQuery;
         try {
             DexKitBridgeRunner.MethodSpec trackingSpec = new DexKitBridgeRunner.MethodSpec(
-                    DexKitAdtimaFingerprint.QUERY_TRACKING_GATE, null, "boolean", 0,
-                    false, null, false, java.util.Collections.emptyList(), null, offline.method.descriptor());
+                    DexKitAdtimaFingerprint.QUERY_TRACKING_GATE, null, "boolean", 0)
+                    .staticOnly().invoke(offline.method.descriptor());
             trackingQuery = DexKitBridgeRunner.scanMethods(apkPath,
                     java.util.Collections.singletonList(trackingSpec))
                     .get(DexKitAdtimaFingerprint.QUERY_TRACKING_GATE);

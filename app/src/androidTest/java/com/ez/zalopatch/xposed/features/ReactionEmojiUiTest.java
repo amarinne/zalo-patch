@@ -418,6 +418,8 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
 
     public void testMissingWrongAndCollidingFallbackIdentityFailsClosed() {
         StatusActivity activity = getActivity();
+        Object previousApkPath = replaceStatic(com.ez.zalopatch.RuntimeMode.class,
+                "moduleApkPath", "unavailable.apk");
         Object previousModule = replaceStatic(com.ez.zalopatch.HookConfig.class,
                 "moduleContext", new ContextWrapper(activity) {
                     @Override public String getPackageName() { return "fixture.hidden"; }
@@ -471,6 +473,7 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
             replaceStatic(ReactionEmojiDialog.class, "moduleContextUnavailable", previousUnavailable);
             replaceStatic(ReactionEmojiDialog.class, "moduleContextUnavailableReason", previousReason);
             replaceStatic(com.ez.zalopatch.HookConfig.class, "moduleContext", previousModule);
+            replaceStatic(com.ez.zalopatch.RuntimeMode.class, "moduleApkPath", previousApkPath);
         }
     }
 
@@ -677,7 +680,7 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
             Object bindings = constructor.newInstance(FixtureListener.class,
                     FixturePicker.class.getMethod("getListener"),
                     FixtureListener.class.getMethod("react", FixtureReaction.class, String.class),
-                    FixtureReaction.class, new FixtureFactory(),
+                    new FixtureFactory(),
                     FixtureFactory.class.getMethod("make", int.class, String.class),
                     FixturePicker.class.getMethod("getReactionBarWidth"),
                     FixtureListener.class.getMethod("expand", String.class));

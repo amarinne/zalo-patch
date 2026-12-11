@@ -112,4 +112,28 @@ public final class InstanceBackupScopeTest {
         assertTrue(original.getJSONObject("settings").getBoolean(A));
         assertFalse(original.getJSONObject("settings").getBoolean(B));
     }
+
+    @Test public void exportExcludesCallDiagnosticsSelfCheckAndInternalKeys() throws Exception {
+        FrameworkConfigPublicationTest.TestContext module = module();
+        TweakStore.initialize(module);
+        TweakStore.preferences(module).edit()
+                .putBoolean("calls.auto_record", true)
+                .putBoolean("calls.recording_probe", true)
+                .putBoolean("diagnostics.runtime_discovery_requested", true)
+                .putString("selfcheck.inbox.filter", "active")
+                .putString("internal.selfcheck_run_id", "run-1")
+                .putString("dexkit.scan_scope", "full")
+                .commit();
+
+        JSONObject settings = new JSONObject(SettingsBackup.exportJson(module))
+                .getJSONObject("settings");
+        for (java.util.Iterator<String> keys = settings.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            assertFalse("Call setting leaked into portable backup: " + key, key.startsWith("calls."));
+            assertFalse("Diagnostics key leaked into portable backup: " + key, key.startsWith("diagnostics."));
+            assertFalse("Self-check key leaked into portable backup: " + key, key.startsWith("selfcheck."));
+            assertFalse("Internal key leaked into portable backup: " + key, key.startsWith("internal."));
+            assertFalse("DexKit key leaked into portable backup: " + key, key.startsWith("dexkit."));
+        }
+    }
 }

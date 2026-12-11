@@ -20,16 +20,37 @@ final class DexKitOriginalPhotoResolver {
 
     static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
             Map<String, String> diagnostics) throws Exception {
+        return resolve(host, null, null, diagnostics);
+    }
+
+    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+            Map<String, DexKitBridgeRunner.ClassQueryResult> precomputedEnums,
+            Map<String, String> diagnostics) throws Exception {
         Map<String, String> result = new LinkedHashMap<>();
-        Map<String, DexKitBridgeRunner.QueryResult> strings = DexKitBridgeRunner.scanStrings(host.sourceDir,
-                Arrays.asList(new DexKitBridgeRunner.StringSpec("quality", DexKitOriginalPhotoFingerprint.QUALITY_PROPERTY, false),
-                        new DexKitBridgeRunner.StringSpec("remembered", DexKitOriginalPhotoFingerprint.REMEMBERED_QUALITY, false),
-                        new DexKitBridgeRunner.StringSpec("outgoing", DexKitOriginalPhotoFingerprint.PHOTO_PROVIDER, false),
-                        new DexKitBridgeRunner.StringSpec("share", DexKitOriginalPhotoFingerprint.SHARE_PHOTOS, true),
-                        new DexKitBridgeRunner.StringSpec("camera_state", DexKitOriginalPhotoFingerprint.CAMERA_STATE, true)));
-        Map<String, DexKitBridgeRunner.ClassQueryResult> enums = DexKitBridgeRunner.findEnumsUsingStrings(host.sourceDir,
-                Collections.singletonList(new DexKitBridgeRunner.EnumSpec("quality", "STANDARD", "HD", "ORIGINAL")));
-        DexKitBridgeRunner.ClassQueryResult enumQuery = enums.get("quality");
+        Map<String, DexKitBridgeRunner.QueryResult> strings;
+        if (precomputedStrings != null && precomputedStrings.containsKey("orig.quality")) {
+            strings = new LinkedHashMap<>();
+            strings.put("quality", precomputedStrings.get("orig.quality"));
+            strings.put("remembered", precomputedStrings.get("orig.remembered"));
+            strings.put("outgoing", precomputedStrings.get("orig.outgoing"));
+            strings.put("share", precomputedStrings.get("orig.share"));
+            strings.put("camera_state", precomputedStrings.get("orig.camera_state"));
+        } else {
+            strings = DexKitBridgeRunner.scanStrings(host.sourceDir,
+                    Arrays.asList(new DexKitBridgeRunner.StringSpec("quality", DexKitOriginalPhotoFingerprint.QUALITY_PROPERTY, false),
+                            new DexKitBridgeRunner.StringSpec("remembered", DexKitOriginalPhotoFingerprint.REMEMBERED_QUALITY, false),
+                            new DexKitBridgeRunner.StringSpec("outgoing", DexKitOriginalPhotoFingerprint.PHOTO_PROVIDER, false),
+                            new DexKitBridgeRunner.StringSpec("share", DexKitOriginalPhotoFingerprint.SHARE_PHOTOS, true),
+                            new DexKitBridgeRunner.StringSpec("camera_state", DexKitOriginalPhotoFingerprint.CAMERA_STATE, false)));
+        }
+        DexKitBridgeRunner.ClassQueryResult enumQuery = precomputedEnums == null
+                ? null : precomputedEnums.get("orig.quality");
+        if (enumQuery == null) {
+            Map<String, DexKitBridgeRunner.ClassQueryResult> enums = DexKitBridgeRunner.findEnumsUsingStrings(host.sourceDir,
+                    Collections.singletonList(new DexKitBridgeRunner.EnumSpec("quality", "STANDARD", "HD", "ORIGINAL")));
+            enumQuery = enums.get("quality");
+        }
         if (enumQuery == null || !enumQuery.error.isEmpty()
                 || enumQuery.matchCount != enumQuery.classNames.size()) {
             throw new IllegalStateException("quality enum query incomplete");
@@ -37,7 +58,7 @@ final class DexKitOriginalPhotoResolver {
         List<MethodShape> applies = new ArrayList<>();
         Map<String, DexKitBridgeRunner.QueryResult> applyQuery = DexKitBridgeRunner.scanMethods(host.sourceDir,
                 Collections.singletonList(new DexKitBridgeRunner.MethodSpec("apply", DexKitOriginalPhotoFingerprint.MEDIA_ITEM,
-                        "void", 1, true, null, true)));
+                        "void", 1).details(true)));
         for (DexKitBridgeRunner.RawHit hit : hits(applyQuery, "apply")) {
             for (String enumClass : enumQuery.classNames) {
                 if (DexKitOriginalPhotoFingerprint.isApply(shape(hit), enumClass)) applies.add(shape(hit));
@@ -74,7 +95,8 @@ final class DexKitOriginalPhotoResolver {
         }
         unique(remembered, "photo policy linkage");
         Map<String, DexKitBridgeRunner.QueryResult> policy = DexKitBridgeRunner.scanMethods(host.sourceDir,
-                Collections.singletonList(new DexKitBridgeRunner.MethodSpec("policy", gate.owner, "boolean", 0, true, null, true)));
+                Collections.singletonList(new DexKitBridgeRunner.MethodSpec("policy", gate.owner,
+                        "boolean", 0).details(true)));
         List<MethodShape> eligibility = new ArrayList<>();
         for (DexKitBridgeRunner.RawHit raw : hits(policy, "policy")) {
             if (DexKitOriginalPhotoFingerprint.isEligibility(shape(raw), gate.owner, gate.name)) eligibility.add(shape(raw));
@@ -107,7 +129,7 @@ final class DexKitOriginalPhotoResolver {
         if (metadata == null || cameraIndex < 0) throw new IllegalArgumentException("no_picker_quality_metadata");
         Map<String, DexKitBridgeRunner.QueryResult> getters = DexKitBridgeRunner.scanMethods(host.sourceDir,
                 Collections.singletonList(new DexKitBridgeRunner.MethodSpec("getter", pickerClass.getName(),
-                        "int", 0, true, qualityIndex, true)));
+                        "int", 0).details(true).number(qualityIndex)));
         String propertyArray = pickerClass.getName() + "#" + metadata.getName();
         MethodShape getter = propertyGetter(hits(getters, "getter"), propertyArray);
         List<MethodShape> readers = new ArrayList<>();
@@ -125,13 +147,13 @@ final class DexKitOriginalPhotoResolver {
             if (pickerClass.getName().equals(raw.className) && "<init>".equals(raw.methodName)) cameraStates.add(shape(raw));
         }
         unique(cameraStates, "picker camera saved state");
-        DexKitBridgeRunner.QueryResult callers = DexKitBridgeRunner.findCallingMethods(host.sourceDir, apply.owner, apply.name);
+        DexKitBridgeRunner.QueryResult callers = DexKitBridgeRunner.findCallersOfPair(
+                host.sourceDir, apply.owner, apply.name, getter.owner, getter.name);
         if (!callers.error.isEmpty() || callers.matchCount != callers.hits.size()) {
             throw new IllegalStateException("apply callers query incomplete");
         }
         Map<String, Integer> selectionUses = new LinkedHashMap<>();
         for (DexKitBridgeRunner.RawHit raw : callers.hits) {
-            if (!shape(raw).calls.contains(getter.id())) continue;
             Set<String> selections = fieldsOfList(raw.usedFields, pickerClass);
             for (String selection : selections) selectionUses.put(selection, selectionUses.getOrDefault(selection, 0) + 1);
         }
@@ -185,55 +207,26 @@ final class DexKitOriginalPhotoResolver {
         List<DexKitBridgeRunner.MethodSpec> specs = new ArrayList<>();
         Set<String> owners = new LinkedHashSet<>();
         for (DexKitBridgeRunner.RawHit anchor : anchors) owners.add(anchor.className);
-        for (String owner : owners) specs.add(new DexKitBridgeRunner.MethodSpec(owner, owner, "void", 0, true, null, false));
+        for (String owner : owners) specs.add(new DexKitBridgeRunner.MethodSpec(owner, owner, "void", 0).details(false));
         return specs;
     }
 
-    /**
-     * Independent trace of the outgoing conversion: methods that read both native photo
-     * flags, then only the zero-argument {@code run()} of a {@link Runnable} owner. The
-     * field query keeps the candidate set small, and a duplicate hit still fails closed.
-     */
+    /** Independent trace of outgoing conversion: zero-arg {@code run()} reading both photo flags. */
     private static List<MethodShape> traceConversions(DexKitScanTransport.HostIdentity host,
             String mediaItem, String flagOne, String flagTwo) throws Exception {
-        Map<String, DexKitBridgeRunner.QueryResult> reads = DexKitBridgeRunner.scanFieldUses(
-                host.sourceDir, Arrays.asList(
-                        new DexKitBridgeRunner.FieldUseSpec("flag_one", mediaItem, flagOne, null),
-                        new DexKitBridgeRunner.FieldUseSpec("flag_two", mediaItem, flagTwo, null)));
-        Map<String, DexKitBridgeRunner.RawHit> both = new LinkedHashMap<>();
-        for (DexKitBridgeRunner.RawHit hit : hits(reads, "flag_one")) {
-            if (qualifiesAsConversion(hit)) both.put(hit.className + "#" + hit.methodName, hit);
-        }
-        Set<String> second = new LinkedHashSet<>();
-        for (DexKitBridgeRunner.RawHit hit : hits(reads, "flag_two")) {
-            if (qualifiesAsConversion(hit)) second.add(hit.className + "#" + hit.methodName);
-        }
-        both.keySet().retainAll(second);
-        List<DexKitBridgeRunner.MethodSpec> specs = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit hit : both.values()) {
-            specs.add(new DexKitBridgeRunner.MethodSpec(hit.className, hit.className, "void", 0, true, null, false));
+        DexKitBridgeRunner.QueryResult found = DexKitBridgeRunner.findMethodsUsingFields(
+                host.sourceDir, "run", "void", 0, mediaItem, Arrays.asList(flagOne, flagTwo));
+        if (!found.error.isEmpty() || found.matchCount != found.hits.size()) {
+            throw new IllegalStateException("photo flag trace incomplete");
         }
         List<MethodShape> traced = new ArrayList<>();
-        Map<String, DexKitBridgeRunner.QueryResult> details = specs.isEmpty()
-                ? Collections.<String, DexKitBridgeRunner.QueryResult>emptyMap()
-                : DexKitBridgeRunner.scanMethods(host.sourceDir, specs);
-        for (DexKitBridgeRunner.QueryResult query : details.values()) {
-            if (!query.error.isEmpty() || query.matchCount != query.hits.size()) {
-                throw new IllegalStateException("photo flag trace incomplete");
-            }
-            for (DexKitBridgeRunner.RawHit raw : query.hits) {
-                if (!both.containsKey(raw.className + "#" + raw.methodName)) continue;
-                if (!DexKitOriginalPhotoFingerprint.isOutgoing(shape(raw), mediaItem, flagOne, flagTwo)) continue;
-                if (!Runnable.class.isAssignableFrom(Class.forName(raw.className, false, host.loader))) continue;
-                traced.add(shape(raw));
-            }
+        for (DexKitBridgeRunner.RawHit raw : found.hits) {
+            if (raw.isStatic || !DexKitOriginalPhotoFingerprint.isOutgoing(
+                    shape(raw), mediaItem, flagOne, flagTwo)) continue;
+            if (!Runnable.class.isAssignableFrom(Class.forName(raw.className, false, host.loader))) continue;
+            traced.add(shape(raw));
         }
         return traced;
-    }
-
-    private static boolean qualifiesAsConversion(DexKitBridgeRunner.RawHit hit) {
-        return !hit.isStatic && "void".equals(hit.returnTypeName) && hit.paramCount == 0
-                && "run".equals(hit.methodName);
     }
     private static MethodShape propertyGetter(List<DexKitBridgeRunner.RawHit> hits, String metadata) {
         List<MethodShape> matches = new ArrayList<>();

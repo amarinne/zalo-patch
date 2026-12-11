@@ -233,8 +233,8 @@ public final class InstanceConfigScopeTest {
 
     private static Map<String, String> settings(Map<String, String> overrides) throws Exception {
         Map<String, String> values = new HashMap<>();
-        for (Settings.Setting<?> setting : Settings.all()) {
-            values.put(setting.key, String.valueOf(setting.defaultValue));
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            values.put(setting.key(), String.valueOf(setting.defaultValue()));
         }
         values.put(NotificationRuleStore.MIRROR_KEY,
                 NotificationRuleStore.encode(NotificationRuleStore.RuleSet.empty()));

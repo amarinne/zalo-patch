@@ -1,7 +1,7 @@
 package com.ez.zalopatch;
 
 import android.os.Bundle;
-import android.graphics.Color;
+import android.content.res.Configuration;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,6 +16,10 @@ import android.provider.Settings;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.WindowCompat;
+import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -29,6 +33,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     private View settingsContent;
     private View restartBlocker;
     private boolean restartInFlight;
+    private boolean applyBarShown;
     private boolean restartBlocking;
     private SettingsRestart restart;
     private androidx.appcompat.app.AlertDialog targetDialog;
@@ -62,6 +67,10 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         TweakStore.initialize(settingsContext());
         setContentView(R.layout.zp_settings_activity);
         setSupportActionBar((MaterialToolbar) findViewById(R.id.zp_toolbar));
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(!night);
         applyBar = findViewById(R.id.zp_apply_bar);
         applyMessage = findViewById(R.id.zp_apply_message);
         applyButton = findViewById(R.id.zp_apply_button);
@@ -69,7 +78,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         settingsContent = findViewById(R.id.zp_settings_content);
         FrameLayout settingsStack = findViewById(R.id.zp_settings_stack);
         restartBlocker = new View(this);
-        restartBlocker.setBackgroundColor(Color.argb(51, 0, 0, 0));
+        restartBlocker.setBackgroundColor(ContextCompat.getColor(this, R.color.zp_restart_scrim));
         restartBlocker.setAlpha(0f);
         restartBlocker.setClickable(true);
         restartBlocker.setFocusable(true);
@@ -146,34 +155,66 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
                 : getResources().getQuantityString(R.plurals.zp_pending_changes, count, count));
         applyButton.setEnabled(!restartInFlight);
         boolean show = count > 0 || prepare;
+        // The bar stays opaque so rows never bleed through it; only its position animates.
         applyBar.animate().cancel();
+        applyBar.setAlpha(1f);
+        applyBarShown = show;
         if (show == (applyBar.getVisibility() == View.VISIBLE)) {
-            applyBar.setAlpha(1f);
             applyBar.setTranslationY(0f);
             return;
         }
         if (show) {
             applyBar.setVisibility(View.VISIBLE);
-            if (animate) {
-                applyBar.setAlpha(0f);
-                applyBar.setTranslationY(applyBar.getHeight() > 0 ? applyBar.getHeight() : 80f);
-                applyBar.animate().alpha(1f).translationY(0f)
-                        .setDuration(UiMotion.SHORT_MS)
-                        .setInterpolator(UiMotion.FAST_OUT_SLOW_IN).start();
+            if (!animate) {
+                applyBar.setTranslationY(0f);
+            } else if (applyBar.getHeight() == 0) {
+                OneShotPreDrawListener.add(applyBar, this::slideApplyBarIn);
+            } else {
+                slideApplyBarIn();
             }
         } else if (animate) {
-            applyBar.animate().alpha(0f).translationY(applyBar.getHeight())
+            applyBar.animate().translationY(applyBar.getHeight())
                     .setDuration(UiMotion.SHORT_MS)
                     .setInterpolator(UiMotion.FAST_OUT_SLOW_IN)
                     .withEndAction(() -> {
                         applyBar.setVisibility(View.GONE);
-                        applyBar.setAlpha(1f);
                         applyBar.setTranslationY(0f);
                     })
                     .start();
         } else {
             applyBar.setVisibility(View.GONE);
         }
+    }
+
+    private void slideApplyBarIn() {
+        if (!applyBarShown) return;
+        applyBar.setTranslationY(applyBar.getHeight());
+        applyBar.animate().translationY(0f).setDuration(UiMotion.SHORT_MS)
+                .setInterpolator(UiMotion.FAST_OUT_SLOW_IN).start();
+    }
+
+    /**
+     * Keeps the last row of {@code list} above the overlaid apply bar. Clearance is retained when
+     * the bar hides, so a reversal cannot move the row underneath the user's next tap.
+     */
+    final void reserveApplyBarSpace(RecyclerView list) {
+        if (applyBar == null) return;
+        int clearance = Math.round(16 * getResources().getDisplayMetrics().density);
+        Runnable reserve = () -> list.setPadding(list.getPaddingLeft(), list.getPaddingTop(),
+                list.getPaddingRight(), Math.max(list.getPaddingBottom(),
+                        applyBar.getHeight() + clearance));
+        View.OnLayoutChangeListener listener = (v, l, t, r, b, ol, ot, or, ob) -> reserve.run();
+        applyBar.addOnLayoutChangeListener(listener);
+        list.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+            }
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                applyBar.removeOnLayoutChangeListener(listener);
+                list.removeOnAttachStateChangeListener(this);
+            }
+        });
+        reserve.run();
     }
 
     public final void restartZalo() {

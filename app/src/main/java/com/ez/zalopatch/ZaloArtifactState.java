@@ -10,6 +10,7 @@ import android.os.PersistableBundle;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ZaloArtifactState {
@@ -315,7 +316,8 @@ public final class ZaloArtifactState {
                     .putLong(KEY_CATALOG_CHECKED_AT, catalogCheckedAt);
             if (catalogFetchAttempted) {
                 if (moduleTooOldRejected) {
-                    long retryAt = CatalogFetchPolicy.retryAt(now, CATALOG_CHECK_INTERVAL_MS);
+                    long retryAt = CatalogFetchPolicy.retryAt(
+                            now, CATALOG_CHECK_INTERVAL_MS, ThreadLocalRandom.current().nextDouble());
                     editor.putLong(KEY_CATALOG_RETRY_AT, retryAt)
                             .putString(KEY_CATALOG_RETRY_KEY, catalogRetryKey);
                 } else {
@@ -472,7 +474,12 @@ public final class ZaloArtifactState {
     }
 
     public static Compatibility forHooks(Context context) {
-        if (HostPackages.renamed(context)) return renamedCompatibility(context);
+        if (RuntimeMode.current().isHostOwned()) {
+            return localCompatibility(context, true);
+        }
+        if (HostPackages.renamed(context)) {
+            return localCompatibility(context, false);
+        }
         try {
             ZaloArtifactIdentity current = ZaloArtifactIdentity.capture(context, false);
             String status = HookConfig.getRawString(KEY_STATUS, "pending");
@@ -518,17 +525,24 @@ public final class ZaloArtifactState {
         }
     }
 
-    /** Clone admission and symbols refer to this installation, not the primary app's snapshot. */
-    private static Compatibility renamedCompatibility(Context context) {
+    /**
+     * Local hook-side compatibility used for standalone Integrated mode (active hooks + overlay)
+     * and companion-managed renamed clones (exact profile).
+     */
+    private static Compatibility localCompatibility(Context context, boolean useActiveForHooks) {
         try {
             ZaloArtifactIdentity current = ZaloArtifactIdentity.capture(context, false);
-            SymbolProfile profile = SymbolSchema.exactForProcess(context);
+            SymbolProfile profile = useActiveForHooks
+                    ? SymbolSchema.activeForHooks(context)
+                    : SymbolSchema.exactForProcess(context);
             Decision decision = decideRenamed(profile.valid, profile.validation, "local");
             return new Compatibility("ready".equals(decision.status), decision.status,
                     current.lightweightKey, current.lightweightKey, decision.error, decision.evidence);
         } catch (Throwable error) {
+            String label = useActiveForHooks ? "Standalone" : "Clone";
             return new Compatibility(false, "failed", "", "",
-                    "Clone artifact unavailable: " + error.getClass().getSimpleName(), EVIDENCE_NONE);
+                    label + " artifact unavailable: " + error.getClass().getSimpleName(),
+                    EVIDENCE_NONE);
         }
     }
 
@@ -604,22 +618,18 @@ public final class ZaloArtifactState {
         String evidence = preferences.getString(KEY_EVIDENCE, EVIDENCE_UNKNOWN);
         String error = preferences.getString(KEY_ERROR, "");
         StringBuilder summary = new StringBuilder();
-        summary.append(status).append(" | Zalo ").append(versionCode)
-                .append(" | ").append(source)
-                .append(" | catalog ").append(catalogStatus)
-                .append(" | match ").append(evidence);
+        summary.append(status).append(" · Zalo ").append(versionCode)
+                .append(" · ").append(source)
+                .append(" · catalog ").append(catalogStatus)
+                .append(" · match ").append(evidence);
         if (EVIDENCE_VERSION_SIGNER.equals(evidence)) {
-            summary.append("\nBase APK container differs from the mapped one; matched on exact "
-                    + "versionCode and Zalo signing certificate.");
+            summary.append("\nMatched by version and signing certificate.");
         }
         if (EVIDENCE_VERSION_ONLY.equals(evidence)) {
-            summary.append("\nZalo signing certificate differs from the mapped one; matched on "
-                    + "exact versionCode only. Provenance is unverified and every anchor is "
-                    + "gated by structural preflight.");
+            summary.append("\nMatched by version only (different signing certificate).");
         }
         if (reconcileSuppressed(context)) {
-            summary.append("\nRe-check suppressed while com.ez.zalopatch.test is installed; "
-                    + "uninstall it to resume artifact reconciliation.");
+            summary.append("\nCheck paused while test package is installed.");
         }
         if (!hash.isEmpty()) {
             summary.append("\nSHA-256 ").append(hash.substring(0, Math.min(12, hash.length())));

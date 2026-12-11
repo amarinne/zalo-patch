@@ -8,13 +8,15 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Legacy API 82 adapter for the explicit LSPatch artifact. */
 public final class XpHooks {
-    private static final CopyOnWriteArrayList<XC_MethodHook.Unhook> HANDLES = new CopyOnWriteArrayList<>();
+    private static final Set<XC_MethodHook.Unhook> HANDLES = ConcurrentHashMap.newKeySet();
     private XpHooks() {}
     public static int apiVersion() { return XposedBridge.getXposedVersion(); }
+    public static String frameworkName() { return ""; }
 
     /** Before-callback: runs before the original call; {@code setResult} skips it. */
     public interface Before {
@@ -89,43 +91,60 @@ public final class XpHooks {
         }
     }
 
+    private static void runBefore(String owner, Executable executable, Before before,
+                                  XC_MethodHook.MethodHookParam call) {
+        HookParam param = new HookParam(call.thisObject, call.args, executable);
+        try {
+            before.before(param);
+            if (param.throwable != null) call.setThrowable(param.throwable);
+            else if (param.resultReady) call.setResult(param.result);
+        } catch (Throwable failure) {
+            XpLog.w("[" + owner + "] before hook failed, continuing: " + failure);
+        }
+        // Legacy protective mode retains argument edits even when a callback throws.
+        call.args = param.args;
+    }
+
+    private static void runAfter(String owner, Executable executable, After after,
+                                 XC_MethodHook.MethodHookParam call) {
+        HookParam param = new HookParam(call.thisObject, call.args, executable);
+        param.result = call.getResult();
+        param.throwable = call.getThrowable();
+        try {
+            after.after(param);
+            if (param.throwable != null) call.setThrowable(param.throwable);
+            else if (param.resultReady) call.setResult(param.result);
+        } catch (Throwable failure) {
+            // Apply result changes only after successful callback completion.
+            XpLog.w("[" + owner + "] after hook failed, continuing: " + failure);
+        }
+    }
+
     private static Handle install(String owner, Executable executable, Before before, After after) {
-        // Each callback owns its state even when multiple hooks share an owner and method.
-        String stateKey = "zalopatch:" + java.util.UUID.randomUUID();
-        XC_MethodHook.Unhook raw = XposedBridge.hookMethod(executable, new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam call) {
-                HookParam param = new HookParam(call.thisObject, call.args, executable);
-                call.setObjectExtra(stateKey, param);
-                if (before == null) return;
-                try {
-                    before.before(param);
-                    if (param.throwable != null) call.setThrowable(param.throwable);
-                    else if (param.resultReady) call.setResult(param.result);
-                } catch (Throwable failure) {
-                    XpLog.w("[" + owner + "] before hook failed, continuing: " + failure);
+        XC_MethodHook callback;
+        if (after == null && before != null) {
+            callback = new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    runBefore(owner, executable, before, call);
                 }
-                // Legacy protective mode retains argument edits even when a callback throws.
-                call.args = param.args;
-            }
-            @Override protected void afterHookedMethod(MethodHookParam call) {
-                if (after == null) return;
-                HookParam param = (HookParam) call.getObjectExtra(stateKey);
-                if (param == null) param = new HookParam(call.thisObject, call.args, executable);
-                param.thisObject = call.thisObject;
-                param.args = call.args;
-                param.result = call.getResult();
-                param.throwable = call.getThrowable();
-                param.resultReady = false;
-                try {
-                    after.after(param);
-                    if (param.throwable != null) call.setThrowable(param.throwable);
-                    else if (param.resultReady) call.setResult(param.result);
-                } catch (Throwable failure) {
-                    // Apply result changes only after successful callback completion.
-                    XpLog.w("[" + owner + "] after hook failed, continuing: " + failure);
+            };
+        } else if (before == null && after != null) {
+            callback = new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam call) {
+                    runAfter(owner, executable, after, call);
                 }
-            }
-        });
+            };
+        } else {
+            callback = new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    if (before != null) runBefore(owner, executable, before, call);
+                }
+                @Override protected void afterHookedMethod(MethodHookParam call) {
+                    if (after != null) runAfter(owner, executable, after, call);
+                }
+            };
+        }
+        XC_MethodHook.Unhook raw = XposedBridge.hookMethod(executable, callback);
         HANDLES.add(raw);
         return new Handle(raw);
     }

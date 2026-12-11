@@ -17,6 +17,11 @@
             android:layout_height="?attr/actionBarSize"
             android:background="@color/zp_row_surface"
             app:titleTextColor="@color/zp_on_surface" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/zp_row_divider" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <FrameLayout
@@ -30,6 +35,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <!-- Opaque overlay. It slides in and out without reflowing the list underneath. -->
         <LinearLayout
             android:id="@+id/zp_apply_bar"
             android:layout_width="match_parent"
@@ -37,28 +43,39 @@
             android:layout_gravity="bottom"
             android:background="@color/zp_row_surface"
             android:elevation="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="8dp"
+            android:orientation="vertical"
             android:visibility="gone">
 
-            <TextView
-                android:id="@+id/zp_apply_message"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="@color/zp_on_surface" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/zp_row_divider" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/zp_apply_button"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/zp_restart_title" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:id="@+id/zp_apply_message"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/zp_on_surface" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/zp_apply_button"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/zp_restart_title" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

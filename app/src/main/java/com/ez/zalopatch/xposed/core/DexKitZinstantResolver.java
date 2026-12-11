@@ -208,18 +208,26 @@ final class DexKitZinstantResolver {
     static void runScan(Context context, DexKitScanTransport.HostIdentity host,
                         int previousPartialAttempts) {
         long started = System.nanoTime();
-        Bundle claim = DexKitScanTransport.claimScan(context, host);
-        if (claim == null || !claim.getBoolean("allowed", false)) {
-            String reason = claim == null ? "scan unavailable"
-                    : claim.getString("reason", "scan unavailable");
-            if (reason.contains("already in progress")) {
-                SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending",
-                        "scan already claimed", "awaiting sibling result", "");
-            } else {
-                SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", reason, "", "");
+        try (DexKitScanTransport.ClaimResult claimResult =
+                     DexKitScanTransport.claimScan(context, host)) {
+            Bundle claim = claimResult.bundle;
+            if (claim == null || !claim.getBoolean("allowed", false)) {
+                String reason = claim == null ? "scan unavailable"
+                        : claim.getString("reason", "scan unavailable");
+                if (reason.contains("already in progress")) {
+                    SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending",
+                            "scan already claimed", "awaiting sibling result", "");
+                } else {
+                    SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", reason, "", "");
+                }
+                return;
             }
-            return;
+            runClaimedScan(context, host, previousPartialAttempts, started);
         }
+    }
+
+    private static void runClaimedScan(Context context, DexKitScanTransport.HostIdentity host,
+                                       int previousPartialAttempts, long started) {
         String loadError;
         try {
             loadError = DexKitBridgeRunner.ensureLoaded();
@@ -236,7 +244,8 @@ final class DexKitZinstantResolver {
         long apkSize;
         try {
             codeDigest = HashUtils.sha256(new File(host.sourceDir));
-            apkSize = new File(host.sourceDir).length();
+            apkSize = host.apkSize > 0L
+                    ? host.apkSize : DexKitScanTransport.fileLength(host.sourceDir);
         } catch (Throwable throwable) {
             DexKitScanTransport.recordFailure(context, host, "apk_hash_failed");
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "apk_hash_failed",

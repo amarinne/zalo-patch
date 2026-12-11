@@ -15,13 +15,12 @@ public final class ZaloPatchModule extends XposedModule {
     private static final String TAG = "ZaloPatch";
     private final ModuleBootstrap bootstrap = new ModuleBootstrap();
     private volatile String processName = "";
-    private volatile boolean systemServer;
 
     @Override
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
         processName = param.getProcessName();
-        systemServer = param.isSystemServer();
         XpHooks.attach(this);
+        RuntimeMode.setFrameworkEvidence(XpHooks.frameworkName(), XpHooks.apiVersion());
     }
 
     @Override
@@ -32,6 +31,7 @@ public final class ZaloPatchModule extends XposedModule {
         if (XpHooks.framework() == null) {
             XpHooks.attach(this);
         }
+        RuntimeMode.setFrameworkEvidence(XpHooks.frameworkName(), XpHooks.apiVersion());
         // Package identity must be fixed before the remote group selects a snapshot.
         HookConfig.identify(param.getPackageName());
         HookConfig.initRemote(new HookConfig.RemoteConfig() {
@@ -39,6 +39,10 @@ public final class ZaloPatchModule extends XposedModule {
             @Override public String readSnapshot() {
                 return getRemotePreferences(HookConfig.remoteGroup())
                         .getString(ConfigSnapshot.KEY, null);
+            }
+            @Override public String readTranslationLiveSnapshot() {
+                return getRemotePreferences(HookConfig.remoteGroup())
+                        .getString(ConfigSnapshot.TRANSLATION_KEY, null);
             }
         });
         HookConfig.init();
@@ -48,7 +52,8 @@ public final class ZaloPatchModule extends XposedModule {
         } catch (Throwable throwable) {
             XpLog.w(TAG + ": module APK path unavailable: " + throwable);
         }
-        SymbolSchema.setModuleApkPathFromClassLoader(ZaloPatchModule.class.getClassLoader());
+        RuntimeMode.setModuleApkPathFallbackFromClassLoader(ZaloPatchModule.class.getClassLoader());
+        ReactionEmojiResources.setModuleApkPathIfUnset(RuntimeMode.moduleApkPath());
         XpLog.i(TAG + ": loaded into "
                 + (processName.isEmpty() ? param.getPackageName() : processName));
         bootstrap.hookContextCapture(param.getClassLoader(), processName);
@@ -85,10 +90,21 @@ public final class ZaloPatchModule extends XposedModule {
             XpLog.w(TAG + ": old hook cleanup failed: " + throwable);
         }
         XpHooks.attach(this);
+        RuntimeMode.setFrameworkEvidence(XpHooks.frameworkName(), XpHooks.apiVersion());
         // Identity precedes snapshot selection on hot reload too; the live application context
         // is the only reliable source after package lifecycle callbacks were skipped.
         Context application = HookConfig.resolveFallbackContextForHooks();
-        if (application == null || !HostPackages.admitted(application)) return;
+        if (application == null) return;
+        try {
+            ReactionEmojiResources.setModuleApplicationInfo(getModuleApplicationInfo());
+            SymbolSchema.setModuleApkPath(getModuleApplicationInfo().sourceDir);
+        } catch (Throwable throwable) {
+            XpLog.w(TAG + ": module APK path unavailable: " + throwable);
+        }
+        RuntimeMode.setModuleApkPathFallbackFromClassLoader(ZaloPatchModule.class.getClassLoader());
+        ReactionEmojiResources.setModuleApkPathIfUnset(RuntimeMode.moduleApkPath());
+        RuntimeMode.resolveFresh(application);
+        if (!HostPackages.admitted(application)) return;
         HookConfig.identify(application.getPackageName());
         HookConfig.initRemote(new HookConfig.RemoteConfig() {
             @Override public long properties() { return getFrameworkProperties(); }
@@ -96,15 +112,13 @@ public final class ZaloPatchModule extends XposedModule {
                 return getRemotePreferences(HookConfig.remoteGroup())
                         .getString(ConfigSnapshot.KEY, null);
             }
+            @Override public String readTranslationLiveSnapshot() {
+                return getRemotePreferences(HookConfig.remoteGroup())
+                        .getString(ConfigSnapshot.TRANSLATION_KEY, null);
+            }
         });
         HookConfig.init();
         HookConfig.reload();
-        try {
-            ReactionEmojiResources.setModuleApplicationInfo(getModuleApplicationInfo());
-            SymbolSchema.setModuleApkPath(getModuleApplicationInfo().sourceDir);
-        } catch (Throwable throwable) {
-            XpLog.w(TAG + ": module APK path unavailable: " + throwable);
-        }
         boolean mainProcess = HostPackages.mainProcess(application, param.getProcessName());
         HookConfig.setAppContext(application);
         ClassLoader appClassLoader = application.getClassLoader();

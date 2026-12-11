@@ -75,7 +75,9 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
         if (!Arrays.asList("all", "navigation", "inbox", "notifications", "me", "settings", "startup").contains(suite)) {
             throw new Blocked("invalid_suite");
         }
-        if (!"q2q".equals(shell("getprop ro.product.device").trim())) {
+        String expectedDevice = args.getString("e2e_device_product",
+                inboxFixtures != null ? inboxFixtures.optString("device_product", "") : "");
+        if (!expectedDevice.isEmpty() && !expectedDevice.equals(shell("getprop ro.product.device").trim())) {
             throw new Blocked("not_registered_fold");
         }
         PackageInfo installed = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
@@ -257,22 +259,22 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
             StatusActivity activity = (StatusActivity) getInstrumentation().startActivitySync(
                     new Intent(context, StatusActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             try {
-                for (String section : new String[]{Tweaks.SECTION_NAVIGATION, Tweaks.SECTION_ME,
-                        Tweaks.SECTION_TELEMETRY, Tweaks.SECTION_INBOX, Tweaks.SECTION_CHAT,
-                        Tweaks.SECTION_CALLS, Tweaks.SECTION_ADS, Tweaks.SECTION_NOTIFICATIONS,
-                        Tweaks.SECTION_BACKUP, Tweaks.SECTION_SECURITY, Tweaks.SECTION_DEVELOPER}) {
+                for (String section : new String[]{Tweaks.Section.NAVIGATION.id, Tweaks.Section.ME.id,
+                        Tweaks.Section.TELEMETRY.id, Tweaks.Section.INBOX.id, Tweaks.Section.CHAT.id,
+                        Tweaks.Section.CALLS.id, Tweaks.Section.ADS.id, Tweaks.Section.NOTIFICATIONS.id,
+                        Tweaks.Section.BACKUP.id, Tweaks.Section.SECURITY.id, Tweaks.Section.DEVELOPER.id}) {
                     SectionActivity.SettingsFragment fragment = SectionActivity.SettingsFragment.forSection(section);
                     onMain(() -> activity.getSupportFragmentManager()
                             .beginTransaction().replace(R.id.zp_settings_content, fragment).commitNowAllowingStateLoss());
                     getInstrumentation().waitForIdleSync();
                     onMain(() -> {
                         require(fragment.getView() != null && fragment.getView().isShown(), "settings_section_not_rendered");
-                        for (Settings.Setting<?> setting : Settings.all()) {
-                            if (!setting.visible || !section.equals(setting.section)) continue;
-                            if (Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION.equals(setting.key)) continue;
-                            androidx.preference.Preference preference = fragment.findPreference(setting.key);
+                        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+                            if (!setting.visible() || !section.equals(setting.section().id)) continue;
+                            if (Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION.equals(setting.key())) continue;
+                            androidx.preference.Preference preference = fragment.findPreference(setting.key());
                             require(preference != null && preference.getTitle() != null
-                                    && preference.getTitle().length() > 0, "visible_setting_control_missing:" + setting.key);
+                                    && preference.getTitle().length() > 0, "visible_setting_control_missing:" + setting.key());
                         }
                     });
                 }

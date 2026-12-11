@@ -21,6 +21,14 @@ public final class DiagnosticReportContractTest {
                 DiagnosticReportContract.validateDescription("aaaaaaaaaa"));
         assertEquals(DiagnosticReportContract.DescriptionIssue.CONTAINS_SECRET,
                 DiagnosticReportContract.validateDescription("token sk-abcdefghijklmnopqrstuvwxyz123456"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.CONTAINS_SECRET,
+                DiagnosticReportContract.validateDescription("OPENAI_API_KEY=rawvalue_1234567890abcdef"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.CONTAINS_SECRET,
+                DiagnosticReportContract.validateDescription("X-API-KEY: rawvalue_1234567890abcdef"));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.VALID,
+                DiagnosticReportContract.validateDescription("Authorization: none when opening chat settings."));
+        assertEquals(DiagnosticReportContract.DescriptionIssue.VALID,
+                DiagnosticReportContract.validateDescription("Bearer token expired after updating Zalo."));
         assertEquals(DiagnosticReportContract.DescriptionIssue.VALID,
                 DiagnosticReportContract.validateDescription("无法使用"));
         assertEquals(DiagnosticReportContract.DescriptionIssue.VALID,

@@ -80,6 +80,9 @@ public final class NotificationHistoryActivity {
             filter = view.findViewById(R.id.zp_history_filter);
             RecyclerView list = view.findViewById(R.id.zp_history_list);
             list.setLayoutManager(new LinearLayoutManager(requireContext()));
+            if (requireActivity() instanceof ZpSettingsActivity) {
+                ((ZpSettingsActivity) requireActivity()).reserveApplyBarSpace(list);
+            }
             adapter = new HistoryAdapter(entry -> HistoryDetailSheet.show(
                     getParentFragmentManager(), entry.id));
             list.setAdapter(adapter);
@@ -109,11 +112,12 @@ public final class NotificationHistoryActivity {
             new Thread(() -> {
                 NotificationHistoryStore store = new NotificationHistoryStore(context);
                 HistorySnapshot snapshot = new HistorySnapshot(
-                        store.latest(100, requested), store.count(), store.storageSummary());
+                        store.latest(100, requested), store.count(), store.storageBytes());
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                     if (!isAdded() || requested != bucket) return;
                     adapter.submitList(snapshot.entries);
-                    storage.setText(snapshot.storage);
+                    storage.setText(getString(R.string.zp_history_storage_summary,
+                            snapshot.total, NotificationHistoryStore.formatBytes(snapshot.storageBytes)));
                     export.setEnabled(snapshot.total > 0);
                     clear.setEnabled(snapshot.total > 0);
                     empty.setVisibility(snapshot.entries.isEmpty() ? View.VISIBLE : View.GONE);
@@ -192,12 +196,12 @@ public final class NotificationHistoryActivity {
     private static final class HistorySnapshot {
         final List<NotificationHistoryStore.Entry> entries;
         final int total;
-        final String storage;
+        final long storageBytes;
 
-        HistorySnapshot(List<NotificationHistoryStore.Entry> entries, int total, String storage) {
+        HistorySnapshot(List<NotificationHistoryStore.Entry> entries, int total, long storageBytes) {
             this.entries = entries;
             this.total = total;
-            this.storage = storage;
+            this.storageBytes = storageBytes;
         }
     }
 
@@ -323,8 +327,8 @@ public final class NotificationHistoryActivity {
                             .format(new Date(entry.postedAt)));
             append(builder, getString(R.string.zp_detail_message), entry.summary());
             append(builder, getString(R.string.zp_detail_result), entry.cancelled
-                    ? getString(R.string.zp_history_suppressed_label).trim()
-                    : getString(R.string.zp_history_allowed_label));
+                    ? getString(R.string.zp_history_suppressed)
+                    : getString(R.string.zp_history_allowed));
             append(builder, getString(R.string.zp_detail_channel), entry.channelId);
             append(builder, getString(R.string.zp_detail_template), entry.template);
             append(builder, getString(R.string.zp_detail_metadata), entry.metadata);
@@ -335,6 +339,23 @@ public final class NotificationHistoryActivity {
             if (value == null || value.isEmpty()) return;
             if (builder.length() > 0) builder.append("\n\n");
             builder.append(label).append("\n").append(value);
+        }
+    }
+
+    /** Detail body scroller capped at {@link #MAX_HEIGHT_DP}; NestedScrollView ignores maxHeight. */
+    public static final class BoundedScrollView extends androidx.core.widget.NestedScrollView {
+        static final int MAX_HEIGHT_DP = 420;
+
+        public BoundedScrollView(android.content.Context context, android.util.AttributeSet attrs) {
+            super(context, attrs);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int max = Math.round(MAX_HEIGHT_DP * getResources().getDisplayMetrics().density);
+            int size = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
+                    ? max : Math.min(max, MeasureSpec.getSize(heightMeasureSpec));
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(size, MeasureSpec.AT_MOST));
         }
     }
 }

@@ -7,8 +7,6 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -27,7 +25,7 @@ public final class SymbolSchema {
     private static volatile SymbolProfile exactHookSchema;
     private static volatile long cachedHookVersionCode = Long.MIN_VALUE;
     private static volatile long cachedHookGeneration = Long.MIN_VALUE;
-    private static volatile String moduleApkPath;
+    private static volatile boolean moduleContextUnavailable;
 
     private SymbolSchema() {
     }
@@ -62,7 +60,11 @@ public final class SymbolSchema {
                         ? SymbolCatalogMirror.read(installedVersionCode)
                         : remoteFromProvider(context, installedVersionCode);
                 if (remote == null) {
-                    remote = SymbolCatalogMirror.read(installedVersionCode);
+                    remote = HookConfig.hasAuthoritativeSnapshot()
+                            && RuntimeMode.current().hasLspatchEvidence()
+                            && !RuntimeMode.current().isHostOwned()
+                            ? remoteFromProvider(context, installedVersionCode)
+                            : SymbolCatalogMirror.read(installedVersionCode);
                 }
                 cached = SymbolProfileSelection.select(bundled, remote);
                 exactHookSchema = cached;
@@ -103,6 +105,7 @@ public final class SymbolSchema {
         exactHookSchema = null;
         cachedHookVersionCode = Long.MIN_VALUE;
         cachedHookGeneration = Long.MIN_VALUE;
+        moduleContextUnavailable = false;
     }
 
     private static SymbolProfile remoteForModule(Context context, long installedVersionCode) {
@@ -293,8 +296,7 @@ public final class SymbolSchema {
     }
 
     public static void setModuleApkPath(String path) {
-        if (path != null && !path.isEmpty() && !path.equals(moduleApkPath)) {
-            moduleApkPath = path;
+        if (RuntimeMode.setModuleApkPath(path)) {
             cachedHookSchema = null;
             exactHookSchema = null;
             cachedHookVersionCode = Long.MIN_VALUE;
@@ -302,12 +304,17 @@ public final class SymbolSchema {
         }
     }
 
+    public static String moduleApkPath() {
+        return RuntimeMode.moduleApkPath();
+    }
+
     public static void setModuleApkPathFromClassLoader(ClassLoader classLoader) {
-        String path = apkPathFromClassLoader(classLoader);
-        if (path == null || path.isEmpty()) {
-            path = apkPathFromProcMaps();
+        if (RuntimeMode.setModuleApkPathFallbackFromClassLoader(classLoader)) {
+            cachedHookSchema = null;
+            exactHookSchema = null;
+            cachedHookVersionCode = Long.MIN_VALUE;
+            cachedHookGeneration = Long.MIN_VALUE;
         }
-        setModuleApkPath(path);
     }
 
     public static String metadataSummary(Context context) {
@@ -507,14 +514,7 @@ public final class SymbolSchema {
         if (embeddedJson != null && !embeddedJson.isEmpty()) {
             return embeddedJson;
         }
-        String path = moduleApkPath;
-        if (path == null || path.isEmpty()) {
-            path = apkPathFromClassLoader(SymbolSchema.class.getClassLoader());
-            if (path == null || path.isEmpty()) {
-                path = apkPathFromProcMaps();
-            }
-            setModuleApkPath(path);
-        }
+        String path = RuntimeMode.moduleApkPath();
         if (path == null || path.isEmpty()) {
             throw new IOException("module APK path unavailable");
         }
@@ -539,62 +539,19 @@ public final class SymbolSchema {
         if (MODULE_PACKAGE.equals(context.getPackageName())) {
             return context;
         }
+        if (RuntimeMode.current().isHostOwned() || moduleContextUnavailable) {
+            return null;
+        }
         try {
             return context.createPackageContext(MODULE_PACKAGE, Context.CONTEXT_IGNORE_SECURITY);
         } catch (Throwable ignored) {
+            moduleContextUnavailable = true;
             return null;
         }
     }
 
     private static Context hookContext(Context context) {
         return context != null ? context : HookProcessContext.resolve();
-    }
-
-    private static String apkPathFromClassLoader(ClassLoader classLoader) {
-        if (classLoader == null) {
-            return "";
-        }
-        String text = String.valueOf(classLoader);
-        int packageIndex = text.indexOf("com.ez.zalopatch");
-        if (packageIndex < 0) {
-            return "";
-        }
-        int apkEnd = text.indexOf(".apk", packageIndex);
-        if (apkEnd < 0) {
-            return "";
-        }
-        int start = text.lastIndexOf('"', apkEnd);
-        int altStart = text.lastIndexOf(' ', apkEnd);
-        start = Math.max(start, altStart);
-        if (start < 0) {
-            start = text.lastIndexOf('[', apkEnd);
-        }
-        if (start < 0) {
-            start = 0;
-        } else {
-            start++;
-        }
-        return text.substring(start, apkEnd + 4);
-    }
-
-    private static String apkPathFromProcMaps() {
-        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/self/maps"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                int packageIndex = line.indexOf("com.ez.zalopatch");
-                if (packageIndex < 0) {
-                    continue;
-                }
-                int apkEnd = line.indexOf(".apk", packageIndex);
-                if (apkEnd < 0) {
-                    continue;
-                }
-                int start = line.lastIndexOf(' ', apkEnd);
-                return line.substring(start < 0 ? 0 : start + 1, apkEnd + 4);
-            }
-        } catch (Throwable ignored) {
-        }
-        return "";
     }
 
     public static final class ProfileInfo {

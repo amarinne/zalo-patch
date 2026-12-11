@@ -16,12 +16,14 @@ final class SettingsRoutes {
     static final String ROUTE_RECORDINGS = "call_recordings";
     static final String ROUTE_BACKUP = "settings_backup";
     static final String ROUTE_DIAGNOSTICS = "diagnostics";
+    static final String ROUTE_UPDATES = "updates";
     static final String INTERNAL_RESTART = "internal.restart_zalo";
     static final String INTERNAL_ROOT_ACCESS = "internal.root_access";
     static final String INTERNAL_IDENTITY = "internal.dashboard_identity";
     static final String INTERNAL_INSTANCE = "internal.dashboard_instance";
     static final String INTERNAL_RUNTIME_STATUS = "internal.dashboard_runtime_status";
     static final String INTERNAL_SEARCH = "internal.dashboard_search";
+    static final String INTERNAL_UPDATES = "internal.module_updates";
 
     private SettingsRoutes() {
     }

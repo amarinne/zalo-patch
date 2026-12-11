@@ -18,10 +18,12 @@
 | Me rows | Hides QR Wallet, zCloud, zStyle, and zBusiness shortcuts. |
 | Media Box & zCloud banner | Removes Media Box row and collapses zCloud banner. |
 | Inbox chips | Adds conversation list filters (All, Chats, Groups, OA, Strangers). |
+| Expired files | Keeps on-device chat files accessible after Zalo marks them expired. |
 | Original-quality photos | Sends photos uncompressed. |
 | Emoji reactions | Adds full Unicode emoji picker to reaction bar. |
 | Hide reaction row | Removes reaction bar from long-press message menu. |
 | Recalled messages | Keeps recalled 1-on-1 text, grayed and labeled. Server resync can still remove it. |
+| Chat translation | Translates incoming and outgoing messages with Google or OpenAI-compatible AI API. |
 | Native Mini Chat | Uses Zalo floating chat heads with keyboard layout fixes. |
 | Seen & typing status | Blocks outgoing read receipts and typing indicators. |
 | Links | Opens links in default browser or app picker; adds Open with other app on long-tap. |
@@ -63,8 +65,9 @@
 
 ## Usage
 
+- For best experience, do not update Zalo.
 - Tweaks are off by default.
-- Change tweaks in Zalo Patch.
+- Change tweaks in Zalo Patch or Zalo Settings.
 - Tap **Restart Zalo**. Without root, force stop Zalo in App info, then open it.
 - For a Zalo clone, add its package name in **Developer tools → Zalo clone packages**, then enable
   Zalo Patch for it.

@@ -19,6 +19,8 @@ public final class HookConfig {
     private static volatile NotificationRuleStore.RuleSet legacyRules;
     private static volatile boolean authoritative;
     private static volatile boolean remoteInitialized;
+    private static volatile RemoteConfig remoteConfig;
+    private static volatile ConfigSnapshot translationLiveSnapshot;
     private static volatile boolean providerSnapshotChecked;
     private static volatile String snapshotSource = "legacy";
     private static volatile Context moduleContext;
@@ -33,6 +35,7 @@ public final class HookConfig {
     public interface RemoteConfig {
         long properties() throws Throwable;
         String readSnapshot() throws Throwable;
+        default String readTranslationLiveSnapshot() throws Throwable { return null; }
     }
 
     /**
@@ -67,6 +70,8 @@ public final class HookConfig {
         legacyRules = null;
         authoritative = false;
         remoteInitialized = false;
+        remoteConfig = null;
+        translationLiveSnapshot = null;
         providerSnapshotChecked = false;
         snapshotSource = "legacy";
         notificationRules = null;
@@ -80,6 +85,7 @@ public final class HookConfig {
         remoteInitialized = true;
         try {
             if (ConfigSnapshot.remoteSupported(framework.properties(), 2L)) {
+                remoteConfig = framework;
                 authoritative = true;
                 snapshotSource = "remote-unavailable";
                 snapshot = ConfigSnapshot.decode(framework.readSnapshot(), BuildConfig.VERSION_CODE);
@@ -94,6 +100,20 @@ public final class HookConfig {
 
     public static boolean hasAuthoritativeSnapshot() { return authoritative; }
 
+    public static boolean isStandaloneEmbedded() {
+        return RuntimeMode.current().isHostOwned();
+    }
+
+    public static Map<String, String> loadedSnapshotValues() {
+        ConfigSnapshot current = snapshot;
+        return current == null ? java.util.Collections.emptyMap() : current.values;
+    }
+
+    public static int loadedSnapshotModuleVersion() {
+        ConfigSnapshot current = snapshot;
+        return current == null ? 0 : current.moduleVersion;
+    }
+
     public static String snapshotSource() { return snapshotSource; }
 
     public static String snapshotId() {
@@ -102,7 +122,9 @@ public final class HookConfig {
     }
 
     public static String readBlob(String key) {
-        if (!authoritative && legacySnapshot != null && NotificationRuleStore.MIRROR_KEY.equals(key)) {
+        if (!authoritative && legacySnapshot != null
+                && (NotificationRuleStore.MIRROR_KEY.equals(key)
+                || ModulePreferences.KEY_TRANSLATION_API_MIRROR.equals(key))) {
             return legacySnapshot.values.get(key);
         }
         return ConfigSnapshot.value(snapshot, authoritative, key,
@@ -126,7 +148,26 @@ public final class HookConfig {
             Context resolved = applicationContext != null ? applicationContext : context;
             identify(resolved.getPackageName());
             HookProcessContext.set(resolved);
-            loadProviderSnapshot();
+            RuntimeMode.Decision mode = RuntimeMode.resolve(resolved);
+            if (mode.isHostOwned()) {
+                loadEmbeddedSnapshot(resolved);
+                reload();
+                return;
+            }
+            boolean lspatchCompanion = mode.hasLspatchEvidence();
+            boolean hadUnavailableRemote = authoritative && snapshot == null
+                    && "remote-unavailable".equals(snapshotSource);
+            if (lspatchCompanion && hadUnavailableRemote) authoritative = false;
+            loadProviderSnapshot(lspatchCompanion && authoritative && "framework-remote".equals(snapshotSource));
+            if (lspatchCompanion && !authoritative) {
+                // Never fall through to un-published ConfigProvider individual setting rows
+                // (which return saved drafts) or legacy property mirrors under LSPatch.
+                authoritative = true;
+                snapshot = null;
+                snapshotSource = hadUnavailableRemote
+                        ? "remote-unavailable" : "provider-unavailable";
+            }
+            loadLegacySnapshot();
             reload();
             freezeLegacySettings();
         }
@@ -151,27 +192,53 @@ public final class HookConfig {
         loadLegacySnapshot();
         Map<String, String> loaded = new java.util.HashMap<>();
         Context currentContext = HookProcessContext.get();
-        for (Settings.Setting<?> setting : Settings.all()) {
-            String value = legacySnapshotInvalid ? null : readValue(currentContext, setting.key);
-            loaded.put(setting.key, value == null ? String.valueOf(setting.defaultValue) : value);
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            String value = legacySnapshotInvalid ? null : readValue(currentContext, setting.key());
+            loaded.put(setting.key(), value == null ? String.valueOf(setting.defaultValue()) : value);
         }
         legacyRules = legacySnapshotInvalid ? NotificationRuleStore.RuleSet.empty() : notificationRules();
         legacySettings = java.util.Collections.unmodifiableMap(loaded);
     }
 
-    private static synchronized void loadProviderSnapshot() {
-        if (authoritative || providerSnapshotChecked) return;
+    private static synchronized void loadProviderSnapshot(boolean upgradeRemote) {
+        if ((!upgradeRemote && authoritative) || providerSnapshotChecked) return;
         providerSnapshotChecked = true;
         Context currentContext = HookProcessContext.get();
         String moduleEncoded = originalHost()
-                ? readFromProvider(resolveModuleContext(currentContext), ConfigSnapshot.KEY, "module")
-                : null;
-        String targetEncoded = readFromProvider(currentContext, ConfigSnapshot.KEY, "target");
+                ? readFromProvider(resolveModuleContext(currentContext), ConfigSnapshot.KEY, "module") : null;
+        String targetEncoded = moduleEncoded != null
+                ? null : readFromProvider(currentContext, ConfigSnapshot.KEY, "target");
         String encoded = ConfigSnapshot.providerSnapshotFor(hostPackage, moduleEncoded, targetEncoded);
-        if (encoded != null) {
+        if (encoded == null) return;
+        ConfigSnapshot provider = ConfigSnapshot.decode(encoded, BuildConfig.VERSION_CODE);
+        if (upgradeRemote) {
+            if (shouldPreferProviderSnapshot(snapshot, provider)) {
+                snapshot = provider;
+                snapshotSource = "provider-snapshot";
+            }
+        } else {
             authoritative = true;
-            snapshot = ConfigSnapshot.decode(encoded, BuildConfig.VERSION_CODE);
-            snapshotSource = snapshot == null ? "provider-unavailable" : "provider-snapshot";
+            snapshot = provider;
+            snapshotSource = provider == null ? "provider-unavailable" : "provider-snapshot";
+        }
+    }
+
+    static boolean shouldPreferProviderSnapshot(ConfigSnapshot current, ConfigSnapshot provider) {
+        return provider != null && (current == null || provider.generation > current.generation);
+    }
+
+    private static synchronized void loadEmbeddedSnapshot(Context context) {
+        // Integrated mode always owns settings inside the host sandbox; never let a host-local
+        // remote service, provider, or property mirror override it.
+        ConfigSnapshot embedded = EmbeddedConfig.readPublishedSnapshot(context);
+        if (embedded != null) {
+            authoritative = true;
+            snapshot = embedded;
+            snapshotSource = "embedded-snapshot";
+        } else {
+            authoritative = true;
+            snapshot = null;
+            snapshotSource = "embedded-default";
         }
     }
 
@@ -247,67 +314,44 @@ public final class HookConfig {
     }
 
     public static boolean isEnabled(String key) {
-        String value = readValue(HookProcessContext.get(), key);
-        if (value == null) {
-            return Settings.defaultBoolean(key);
-        }
-        if ("true".equalsIgnoreCase(value)) {
-            return true;
-        }
-        if ("false".equalsIgnoreCase(value)) {
-            return false;
-        }
-        return Settings.defaultBoolean(key);
+        return "true".equalsIgnoreCase(readValue(HookProcessContext.get(), key));
     }
 
     public static int getLevel(String key) {
         String value = readValue(HookProcessContext.get(), key);
         if (value == null) {
-            return Settings.defaultInt(key);
+            return Tweaks.defaultInt(key);
         }
         try {
-            return Settings.coerceInt(key, Integer.parseInt(value));
+            return Tweaks.coerceInt(key, Integer.parseInt(value));
         } catch (NumberFormatException ignored) {
-            return Settings.defaultInt(key);
+            return Tweaks.defaultInt(key);
         }
     }
 
     public static int getLevel(Context context, String key) {
         String value = readValue(context, key);
         if (value == null) {
-            return Settings.defaultInt(key);
+            return Tweaks.defaultInt(key);
         }
         try {
-            return Settings.coerceInt(key, Integer.parseInt(value));
+            return Tweaks.coerceInt(key, Integer.parseInt(value));
         } catch (NumberFormatException ignored) {
-            return Settings.defaultInt(key);
+            return Tweaks.defaultInt(key);
         }
     }
 
     public static boolean getRawBoolean(String key, boolean fallback) {
         String value = readValue(HookProcessContext.get(), key);
-        if (value == null) {
-            return fallback;
-        }
-        if ("true".equalsIgnoreCase(value)) {
-            return true;
-        }
-        if ("false".equalsIgnoreCase(value)) {
-            return false;
-        }
+        if ("true".equalsIgnoreCase(value)) return true;
+        if ("false".equalsIgnoreCase(value)) return false;
         return fallback;
     }
 
     public static long getRawLong(String key, long fallback) {
         String value = readValue(HookProcessContext.get(), key);
-        if (value == null) {
-            return fallback;
-        }
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
+        if (value == null) return fallback;
+        try { return Long.parseLong(value); } catch (NumberFormatException ignored) { return fallback; }
     }
 
     public static String getRawString(String key, String fallback) {
@@ -315,9 +359,57 @@ public final class HookConfig {
         return value == null ? fallback : value;
     }
 
+    public static String getString(String key) { return Tweaks.normalizeString(key, getRawString(key, Tweaks.defaultString(key))); }
+
+    public static ConfigSnapshot refreshTranslationLiveSnapshot() {
+        Context ctx = HookProcessContext.get();
+        String expectedHost = java.util.Objects.requireNonNullElse(hostPackage, HostPackages.ZALO);
+        ConfigSnapshot best = translationLiveSnapshot;
+        long floor = snapshot == null ? 0L : snapshot.generation;
+        if (RuntimeMode.current().isHostOwned()) {
+            best = newerLive(best, EmbeddedConfig.readTranslationLiveSnapshot(ctx), floor);
+        } else {
+            best = newerLive(best, decodeLive(readRemoteLive(), expectedHost), floor);
+            if (ctx != null) {
+                String mod = originalHost() ? queryProviderUncached(resolveModuleContext(ctx), ConfigSnapshot.TRANSLATION_KEY) : null;
+                String raw = ConfigSnapshot.providerSnapshotFor(hostPackage, mod, mod != null ? null : queryProviderUncached(ctx, ConfigSnapshot.TRANSLATION_KEY));
+                best = newerLive(best, decodeLive(raw, expectedHost), floor);
+            }
+        }
+        return translationLiveSnapshot = best;
+    }
+
+    public static String liveTranslationValue(String key, String fallback) {
+        ConfigSnapshot live = translationLiveSnapshot;
+        long floor = snapshot == null ? 0L : snapshot.generation;
+        String liveVal = (live != null && live.generation >= floor && Tweaks.isLiveTranslationKey(key)) ? live.values.get(key) : null;
+        if (liveVal != null) return liveVal;
+        String val = ModulePreferences.KEY_TRANSLATION_API_MIRROR.equals(key) ? readBlob(key) : readValue(HookProcessContext.get(), key);
+        return java.util.Objects.requireNonNullElse(val, fallback);
+    }
+
+    public static long translationConfigRevision() {
+        return Math.max(snapshot == null ? 0L : snapshot.generation, translationLiveSnapshot == null ? 0L : translationLiveSnapshot.generation);
+    }
+
+    private static String readRemoteLive() {
+        try { return remoteConfig == null ? null : remoteConfig.readTranslationLiveSnapshot(); } catch (Throwable ignored) { return null; }
+    }
+    private static ConfigSnapshot decodeLive(String raw, String host) { return ConfigSnapshot.decodeTranslationLive(raw, host, BuildConfig.VERSION_CODE); }
+    private static ConfigSnapshot newerLive(ConfigSnapshot cur, ConfigSnapshot cand, long floor) {
+        return (cand != null && cand.generation >= floor && (cur == null || cand.generation > cur.generation)) ? cand : cur;
+    }
+    private static String queryProviderUncached(Context context, String key) {
+        if (context == null) return null;
+        try (Cursor c = context.getContentResolver().query(Uri.withAppendedPath(ModuleIpcContract.prefsUri(), key), null, null, null, null)) {
+            int idx = (c != null && c.moveToFirst()) ? c.getColumnIndex("value") : -1;
+            return idx >= 0 ? c.getString(idx) : null;
+        } catch (Throwable ignored) { return null; }
+    }
+
     private static String readValue(Context context, String key) {
         if (authoritative) return ConfigSnapshot.value(snapshot, true, key, () -> null);
-        if (Settings.find(key) != null) {
+        if (Tweaks.find(key) != null) {
             if (legacySettings != null) return legacySettings.get(key);
             if (legacySnapshot != null) return legacySnapshot.values.get(key);
             if (legacySnapshotInvalid) return null;

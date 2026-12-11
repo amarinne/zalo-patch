@@ -21,12 +21,26 @@ final class DexKitRecallResolver {
      */
     static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
             Map<String, String> status) throws Exception {
-        Map<String, DexKitBridgeRunner.QueryResult> strings = DexKitBridgeRunner.scanStrings(
-                host.sourceDir, java.util.Arrays.asList(
-                        new DexKitBridgeRunner.StringSpec("recall.writer",
-                                DexKitRecallFingerprint.WRITER_LITERAL, false),
-                        new DexKitBridgeRunner.StringSpec("recall.preview",
-                                DexKitRecallFingerprint.PREVIEW_LITERAL, false)));
+        return resolve(host, null, status);
+    }
+
+    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+            Map<String, String> status) throws Exception {
+        Map<String, DexKitBridgeRunner.QueryResult> strings;
+        if (precomputedStrings != null && precomputedStrings.containsKey("recall.writer")
+                && precomputedStrings.containsKey("recall.preview")) {
+            strings = precomputedStrings;
+        } else {
+            strings = DexKitBridgeRunner.scanStrings(host.sourceDir, java.util.Arrays.asList(
+                    new DexKitBridgeRunner.StringSpec("recall.writer",
+                            DexKitRecallFingerprint.WRITER_LITERAL, false),
+                    new DexKitBridgeRunner.StringSpec("recall.preview",
+                            DexKitRecallFingerprint.PREVIEW_LITERAL, false)));
+        }
+        Map<String, Set<String>> fieldCache = new LinkedHashMap<>();
+        List<DexKitBridgeRunner.RawHit> previewHits = recallHits(strings.get("recall.preview"));
+        Map<String, List<DexKitBridgeRunner.RawHit>> previewCallersByKey = new LinkedHashMap<>();
         List<DexKitRecallFingerprint.Route> routes = new ArrayList<>();
         for (DexKitBridgeRunner.RawHit writer : recallHits(strings.get("recall.writer"))) {
             if (!DexKitRecallFingerprint.writerShape(recallShape(writer))) continue;
@@ -47,7 +61,8 @@ final class DexKitRecallResolver {
                             "int", 8, java.util.Arrays.asList("int", "boolean", "int", "byte[]",
                             "byte[]", "byte[]", "boolean", DexKitRecallFingerprint.API_CODE), true),
                     writer.className);
-            List<DexKitBridgeRunner.RawHit> coordinators = recallInvokers(host, writer, null);
+            List<DexKitBridgeRunner.RawHit> coordinators = recallInvokers(host, writer, null,
+                    "void", java.util.Collections.singletonList("java.lang.Object"));
             Map<String, DexKitBridgeRunner.RawHit> undoHandlers = new LinkedHashMap<>();
             for (DexKitBridgeRunner.RawHit coordinator : coordinators) {
                 if (coordinator.isStatic || coordinator.paramCount != 1
@@ -56,7 +71,7 @@ final class DexKitRecallResolver {
                     continue;
                 }
                 DexKitBridgeRunner.RawHit undo = recallUndoHandler(host, coordinator,
-                        model.getName(), status);
+                        model.getName(), fieldCache, status);
                 if (undo != null) {
                     undoHandlers.put(
                             coordinator.className + "#" + coordinator.methodName, undo);
@@ -69,10 +84,15 @@ final class DexKitRecallResolver {
                 }
                 boolean writerCallsUpdate = recallContains(recallInvokers(host,
                         update, writer.className), writer);
-                for (DexKitBridgeRunner.RawHit preview : recallHits(strings.get("recall.preview"))) {
+                for (DexKitBridgeRunner.RawHit preview : previewHits) {
                     if (preview.paramCount != 4) continue;
-                    List<DexKitBridgeRunner.RawHit> previewCallers = recallInvokers(host,
-                            preview, preview.className);
+                    String previewKey = preview.className + "#" + preview.methodName;
+                    List<DexKitBridgeRunner.RawHit> previewCallers =
+                            previewCallersByKey.get(previewKey);
+                    if (previewCallers == null) {
+                        previewCallers = recallInvokers(host, preview, preview.className);
+                        previewCallersByKey.put(previewKey, previewCallers);
+                    }
                     for (DexKitBridgeRunner.RawHit coordinator : coordinators) {
                         DexKitBridgeRunner.RawHit undo = undoHandlers.get(
                                 coordinator.className + "#" + coordinator.methodName);
@@ -92,12 +112,15 @@ final class DexKitRecallResolver {
         String prefix = DexKitRecallFingerprint.PREFIX;
         String model = output.get(prefix + "model_class");
         String handler = output.get(prefix + "coordinator_class");
-        Map<String, DexKitBridgeRunner.QueryResult> diagnostics = DexKitBridgeRunner.scanStrings(
-                host.sourceDir, java.util.Collections.singletonList(
-                        new DexKitBridgeRunner.StringSpec("recall.compact",
-                                "ChatContent{msgID=", false)));
+        DexKitBridgeRunner.QueryResult compactQuery = precomputedStrings == null
+                ? null : precomputedStrings.get("recall.compact");
+        if (compactQuery == null) {
+            compactQuery = DexKitBridgeRunner.scanStrings(host.sourceDir,
+                    java.util.Collections.singletonList(new DexKitBridgeRunner.StringSpec(
+                            "recall.compact", "ChatContent{msgID=", false))).get("recall.compact");
+        }
         List<DexKitBridgeRunner.RawHit> compact = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit hit : recallHits(diagnostics.get("recall.compact"))) {
+        for (DexKitBridgeRunner.RawHit hit : recallHits(compactQuery)) {
             if (hit.className.equals(model) && hit.paramCount == 0
                     && hit.returnTypeName.equals("java.lang.String") && !hit.isStatic) {
                 compact.add(hit);
@@ -108,12 +131,12 @@ final class DexKitRecallResolver {
                     ? "no_model_diagnostic" : "ambiguous_model_diagnostic");
             return new LinkedHashMap<>();
         }
-        Set<String> summary = recallFields(host, model, "toString");
-        Set<String> identitySummary = recallFields(host, model, compact.get(0).methodName);
+        Set<String> summary = recallFields(host, model, "toString", fieldCache);
+        Set<String> identitySummary = recallFields(host, model, compact.get(0).methodName, fieldCache);
         Set<String> textOnly = new LinkedHashSet<>(summary);
         textOnly.removeAll(identitySummary);
         Set<String> sender = new LinkedHashSet<>(summary);
-        sender.retainAll(recallFields(host, handler, output.get(prefix + "coordinator_method")));
+        sender.retainAll(recallFields(host, handler, output.get(prefix + "coordinator_method"), fieldCache));
         output.put(prefix + "text_field", recallUniqueField(host, model, textOnly, String.class));
         output.put(prefix + "type_field",
                 recallUniqueField(host, model, identitySummary, Integer.TYPE));
@@ -121,7 +144,7 @@ final class DexKitRecallResolver {
                 recallUniqueField(host, model, sender, String.class));
         output.put(prefix + "owner_field", recallUniqueField(host,
                 DexKitRecallFingerprint.MESSAGE_ID,
-                recallFields(host, handler, output.get(prefix + "preview_method")), String.class));
+                recallFields(host, handler, output.get(prefix + "preview_method"), fieldCache), String.class));
         List<DexKitBridgeRunner.RawHit> identityJson = recallHits(
                 DexKitBridgeRunner.recallSemanticMethods(host.sourceDir,
                         DexKitRecallFingerprint.MESSAGE_ID, "java.lang.String",
@@ -132,7 +155,7 @@ final class DexKitRecallResolver {
             return new LinkedHashMap<>();
         }
         DexKitBridgeRunner.RawHit supplier = identityJson.get(0);
-        Set<String> rawIdentity = recallFields(host, supplier.className, supplier.methodName);
+        Set<String> rawIdentity = recallFields(host, supplier.className, supplier.methodName, fieldCache);
         int rawStrings = 0;
         Class<?> identityOwner = Class.forName(supplier.className, false, host.loader);
         for (String use : rawIdentity) {
@@ -188,25 +211,32 @@ final class DexKitRecallResolver {
         if (binder == null) return;
         Class<?> owner = Class.forName(row, false, host.loader);
         String config = binder.paramTypeNames.get(1);
-        java.lang.reflect.Method selected = null;
+        List<String> gateCandidates = new ArrayList<>();
         for (java.lang.reflect.Method method : owner.getDeclaredMethods()) {
-            if (java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                    || method.getReturnType() != Boolean.TYPE || method.getParameterCount() != 1
-                    || !method.getParameterTypes()[0].getName().equals(config)) continue;
-            DexKitBridgeRunner.RawHit gate = new DexKitBridgeRunner.RawHit(row, method.getName(),
-                    "boolean", 1, java.util.Collections.singletonList(config), false);
-            if (!recallContains(recallInvokers(host, gate, row), binder)) continue;
-            if (selected != null) return;
-            selected = method;
+            if (!java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    && method.getReturnType() == Boolean.TYPE && method.getParameterCount() == 1
+                    && method.getParameterTypes()[0].getName().equals(config)) {
+                gateCandidates.add(method.getName());
+            }
         }
-        if (selected != null) {
+        List<String> called = null;
+        try {
+            called = DexKitBridgeRunner.findCalledCandidates(host.sourceDir, row,
+                    binder.methodName, binder.paramTypeNames, gateCandidates,
+                    "boolean", java.util.Collections.singletonList(config));
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (called.size() == 1) {
             output.put(DexKitRecallFingerprint.TIME_CONFIG, config);
-            output.put(DexKitRecallFingerprint.TIME_VISIBILITY, selected.getName());
+            output.put(DexKitRecallFingerprint.TIME_VISIBILITY, called.get(0));
             Class<?> recycler = Class.forName("androidx.recyclerview.widget.RecyclerView", false,
                     host.loader);
             java.lang.reflect.Method refresh = DexKitRecallFingerprint.adapterRefresh(
                     recycler.getMethod("getAdapter").getReturnType());
             if (refresh != null) output.put(DexKitRecallFingerprint.TIME_REFRESH, refresh.getName());
+        } else if (called.size() > 1) {
+            return;
         }
         resolveRecallTextStyle(host, output);
     }
@@ -228,7 +258,7 @@ final class DexKitRecallResolver {
         }
         if (draws.size() != 1) return;
         DexKitBridgeRunner.RawHit draw = draws.values().iterator().next();
-        Set<String> uses = recallFields(host, caption, draw.methodName);
+        Set<String> uses = recallFields(host, caption, draw.methodName, null);
         String flag = recallUniqueField(host, caption, uses, Boolean.TYPE);
         if (flag.isEmpty()) return;
         output.put(DexKitRecallFingerprint.TEXT_DRAW, draw.methodName);
@@ -236,11 +266,17 @@ final class DexKitRecallResolver {
     }
 
     private static Set<String> recallFields(DexKitScanTransport.HostIdentity host,
-            String owner, String method) {
+            String owner, String method, Map<String, Set<String>> cache) {
+        String key = owner + "#" + method;
+        if (cache != null && cache.containsKey(key)) {
+            return cache.get(key);
+        }
         List<DexKitBridgeRunner.RawHit> hits = recallHits(
                 DexKitBridgeRunner.recallDetails(host.sourceDir, owner, method));
         if (hits.size() != 1) throw new IllegalArgumentException("recall detail ambiguity");
-        return new LinkedHashSet<>(hits.get(0).usedFields);
+        Set<String> fields = new LinkedHashSet<>(hits.get(0).usedFields);
+        if (cache != null) cache.put(key, fields);
+        return fields;
     }
 
     private static String recallUniqueField(DexKitScanTransport.HostIdentity host,
@@ -274,10 +310,17 @@ final class DexKitRecallResolver {
     private static List<DexKitBridgeRunner.RawHit> recallInvokers(
             DexKitScanTransport.HostIdentity host, DexKitBridgeRunner.RawHit target,
             String caller) {
+        return recallInvokers(host, target, caller, null, null);
+    }
+
+    private static List<DexKitBridgeRunner.RawHit> recallInvokers(
+            DexKitScanTransport.HostIdentity host, DexKitBridgeRunner.RawHit target,
+            String caller, String callerReturn, List<String> callerParams) {
         return recallHits(DexKitBridgeRunner.findInvokers(host.sourceDir,
                 java.util.Collections.singletonList(new DexKitBridgeRunner.InvokerSpec(
                         "recall.edge", target.className, target.methodName, caller,
-                        target.returnTypeName, target.paramTypeNames))).get("recall.edge"));
+                        target.returnTypeName, target.paramTypeNames,
+                        callerReturn, callerParams))).get("recall.edge"));
     }
 
     private static DexKitRecallFingerprint.MethodShape recallShape(
@@ -302,10 +345,11 @@ final class DexKitRecallResolver {
      */
     private static DexKitBridgeRunner.RawHit recallUndoHandler(
             DexKitScanTransport.HostIdentity host, DexKitBridgeRunner.RawHit coordinator,
-            String model, Map<String, String> status) {
+            String model, Map<String, Set<String>> fieldCache, Map<String, String> status) {
         List<DexKitBridgeRunner.RawHit> callers;
         try {
-            callers = recallInvokers(host, coordinator, null);
+            callers = recallInvokers(host, coordinator, null,
+                    "void", java.util.Collections.singletonList(model));
         } catch (Throwable failure) {
             status.put("symbols.recall.undo_handler", "query_error");
             return null;
@@ -317,7 +361,7 @@ final class DexKitRecallResolver {
                     || !model.equals(caller.paramTypeNames.get(0))) {
                 continue;
             }
-            if (!recallReadsUndoPayload(host, caller, model)) continue;
+            if (!recallReadsUndoPayload(host, caller, model, fieldCache)) continue;
             if (selected != null) {
                 status.put("symbols.recall.undo_handler", "ambiguous");
                 return null;
@@ -337,10 +381,10 @@ final class DexKitRecallResolver {
      * is not the message identity, text, type, sender, or a collection.
      */
     private static boolean recallReadsUndoPayload(DexKitScanTransport.HostIdentity host,
-            DexKitBridgeRunner.RawHit handler, String model) {
+            DexKitBridgeRunner.RawHit handler, String model, Map<String, Set<String>> fieldCache) {
         try {
             Class<?> owner = Class.forName(model, false, host.loader);
-            for (String use : recallFields(host, handler.className, handler.methodName)) {
+            for (String use : recallFields(host, handler.className, handler.methodName, fieldCache)) {
                 if (!use.startsWith(model + "#")) continue;
                 java.lang.reflect.Field field = owner.getDeclaredField(
                         use.substring(model.length() + 1));

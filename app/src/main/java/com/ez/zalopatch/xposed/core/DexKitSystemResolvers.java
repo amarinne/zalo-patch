@@ -22,6 +22,10 @@ final class DexKitSystemResolvers {
     private DexKitSystemResolvers() {
     }
 
+    private static void putStatus(Map<String, String> status, String key, String value) {
+        if (status != null) status.put(key, value);
+    }
+
     static Map<String, String> resolveWebview(DexKitScanTransport.HostIdentity host,
             String codeDigest, Map<String, DexKitBridgeRunner.QueryResult> results,
             boolean retained, Map<String, String> anchorStatus) {
@@ -31,17 +35,13 @@ final class DexKitSystemResolvers {
         DexKitBridgeRunner.QueryResult dispatch =
                 results.get(DexKitWebviewFingerprint.ANCHOR_DISPATCH);
         if (redirect == null || dispatch == null) {
-            if (anchorStatus != null) {
-                anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT, "query_missing");
-                anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_DISPATCH, "query_missing");
-            }
+            putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_REDIRECT, "query_missing");
+            putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_DISPATCH, "query_missing");
             return resolved;
         }
         if (!redirect.error.isEmpty() || !dispatch.error.isEmpty()) {
-            if (anchorStatus != null) {
-                anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT, redirect.error);
-                anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_DISPATCH, dispatch.error);
-            }
+            putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_REDIRECT, redirect.error);
+            putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_DISPATCH, dispatch.error);
             return resolved;
         }
         FingerprintResolver.Resolution redirectResolution =
@@ -49,43 +49,39 @@ final class DexKitSystemResolvers {
                         webviewHits(host.loader, redirect), codeDigest, codeDigest, retained);
         List<DexKitWebviewFingerprint.MethodHit> dispatchHits =
                 webviewHits(host.loader, dispatch);
-        // Stable-surface trace: the view's static Companion field names the dispatch owner
-        // per release, so the global dispatch-shape scan cannot be defeated by volume.
+        String companionField = companionFieldType(host.loader);
         FingerprintResolver.Resolution companionResolution =
                 DexKitWebviewFingerprint.evaluateCompanionField(
-                        companionFieldType(host.loader), dispatchHits,
-                        codeDigest, codeDigest, retained);
+                        companionField, dispatchHits, codeDigest, codeDigest, retained);
         if (!"resolved".equals(companionResolution.status)) {
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.webview.companion_field",
-                        companionResolution.status);
+            if (!companionField.isEmpty() && host.sourceDir != null && !host.sourceDir.isEmpty()) {
+                DexKitBridgeRunner.QueryResult globalDispatch = DexKitBridgeRunner.scanMethods(
+                        host.sourceDir, java.util.Collections.singletonList(
+                                new DexKitBridgeRunner.MethodSpec(
+                                        DexKitWebviewFingerprint.ANCHOR_DISPATCH, null,
+                                        DexKitWebviewFingerprint.TYPE_VOID, 6)))
+                        .get(DexKitWebviewFingerprint.ANCHOR_DISPATCH);
+                if (globalDispatch != null && globalDispatch.error.isEmpty()) {
+                    dispatchHits = webviewHits(host.loader, globalDispatch);
+                }
             }
+            putStatus(anchorStatus, "symbols.webview.companion_field", companionResolution.status);
             companionResolution = DexKitWebviewFingerprint.evaluateCompanion(
                     dispatchHits, codeDigest, codeDigest, retained);
         }
         if (!"resolved".equals(redirectResolution.status)
                 || !"resolved".equals(companionResolution.status)) {
-            if (anchorStatus != null) {
-                anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT,
-                        redirectResolution.status);
-                anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_COMPANION,
-                        companionResolution.status);
-            }
+            putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_REDIRECT, redirectResolution.status);
+            putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_COMPANION, companionResolution.status);
             return resolved;
         }
         FingerprintResolver.Resolution dispatchResolution =
                 DexKitWebviewFingerprint.evaluateDispatch(companionResolution.symbol,
-                        webviewHits(host.loader, dispatch), codeDigest, codeDigest, retained);
-        if (anchorStatus != null) {
-            anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT, redirectResolution.status);
-            anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_COMPANION,
-                    companionResolution.status);
-            anchorStatus.put(DexKitWebviewFingerprint.ANCHOR_DISPATCH,
-                    dispatchResolution.status);
-        }
-        if (!"resolved".equals(dispatchResolution.status)) {
-            return resolved;
-        }
+                        dispatchHits, codeDigest, codeDigest, retained);
+        putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_REDIRECT, redirectResolution.status);
+        putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_COMPANION, companionResolution.status);
+        putStatus(anchorStatus, DexKitWebviewFingerprint.ANCHOR_DISPATCH, dispatchResolution.status);
+        if (!"resolved".equals(dispatchResolution.status)) return resolved;
         resolved.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT, redirectResolution.symbol);
         resolved.put(DexKitWebviewFingerprint.ANCHOR_COMPANION, companionResolution.symbol);
         resolved.put(DexKitWebviewFingerprint.ANCHOR_DISPATCH, dispatchResolution.symbol);
@@ -161,28 +157,18 @@ final class DexKitSystemResolvers {
                 || story.matchCount != story.hits.size()
                 || community.matchCount != community.hits.size();
         if (queryError) {
-            if (anchorStatus != null) {
-                anchorStatus.put(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD,
-                        "query_error");
-            }
+            putStatus(anchorStatus, DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD, "query_error");
             return resolved;
         }
         DexKitRemoteConfigFingerprint.Resolution reader =
                 DexKitRemoteConfigFingerprint.evaluate(remoteConfigCallerHits(story),
                         remoteConfigCallerHits(community));
-        if (anchorStatus != null) {
-            anchorStatus.put(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD,
-                    reader.status);
-        }
-        if (!"resolved".equals(reader.status)) {
-            return resolved;
-        }
+        putStatus(anchorStatus, DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD, reader.status);
+        if (!"resolved".equals(reader.status)) return resolved;
         String[] parts = DexKitRemoteConfigFingerprint.splitIdentity(reader.symbol);
         if (parts[0].isEmpty() || parts[1].isEmpty()) {
-            if (anchorStatus != null) {
-                anchorStatus.put(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD,
-                        "malformed_identity");
-            }
+            putStatus(anchorStatus, DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD,
+                    "malformed_identity");
             return resolved;
         }
         resolved.put(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, parts[0]);
@@ -204,17 +190,13 @@ final class DexKitSystemResolvers {
         DexKitBridgeRunner.QueryResult accessors =
                 results.get(DexKitTelemetryFingerprint.QUERY_ACCESSORS);
         if (accessors == null || !accessors.error.isEmpty()) {
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.telemetry.dao",
-                        accessors == null ? "query_missing" : accessors.error);
-            }
+            putStatus(anchorStatus, "symbols.telemetry.dao",
+                    accessors == null ? "query_missing" : accessors.error);
             return resolved;
         }
         List<DexKitTelemetryFingerprint.AccessorHit> hits = new ArrayList<>();
         for (DexKitBridgeRunner.RawHit raw : accessors.hits) {
-            if (raw.paramCount != 0) {
-                continue;
-            }
+            if (raw.paramCount != 0) continue;
             hits.add(new DexKitTelemetryFingerprint.AccessorHit(
                     raw.className, raw.methodName, raw.returnTypeName));
         }
@@ -227,29 +209,21 @@ final class DexKitSystemResolvers {
                             + labelTable.getValue());
             if (table == null || !table.error.isEmpty()) {
                 tablesOk = false;
-                if (anchorStatus != null) {
-                    anchorStatus.put("symbols.telemetry.table." + labelTable.getValue(),
-                            table == null ? "query_missing" : table.error);
-                }
+                putStatus(anchorStatus, "symbols.telemetry.table." + labelTable.getValue(),
+                        table == null ? "query_missing" : table.error);
                 continue;
             }
-            Set<String> users = new java.util.LinkedHashSet<>();
+            Set<String> users = new LinkedHashSet<>();
             for (DexKitBridgeRunner.RawHit raw : table.hits) {
                 users.add(DexKitTelemetryFingerprint.normalize(raw.className));
             }
             tableUsers.put(labelTable.getValue(), users);
         }
-        if (!tablesOk) {
-            return resolved;
-        }
+        if (!tablesOk) return resolved;
         Map<String, String> diagnosis =
                 DexKitTelemetryFingerprint.diagnose(hits, tableUsers);
-        if (anchorStatus != null) {
-            for (Map.Entry<String, String> labelTable
-                    : DexKitTelemetryFingerprint.labelTables().entrySet()) {
-                anchorStatus.put("symbols.telemetry." + labelTable.getKey(),
-                        diagnosis.get(labelTable.getKey()));
-            }
+        for (String key : DexKitTelemetryFingerprint.labelTables().keySet()) {
+            putStatus(anchorStatus, "symbols.telemetry." + key, diagnosis.get(key));
         }
         return DexKitTelemetryFingerprint.evaluate(hits, tableUsers);
     }
@@ -260,48 +234,38 @@ final class DexKitSystemResolvers {
         Map<String, String> resolved = new LinkedHashMap<>();
         DexKitBridgeRunner.QueryResult builders = results.get(DexKitMeFingerprint.QUERY_BUILDERS);
         if (builders == null || !builders.error.isEmpty()) {
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.me.builder",
-                        builders == null ? "query_missing" : builders.error);
-            }
+            putStatus(anchorStatus, "symbols.me.builder",
+                    builders == null ? "query_missing" : builders.error);
             return resolved;
         }
-        List<DexKitMeFingerprint.MethodHit> hits = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit raw : builders.hits) {
-            hits.add(new DexKitMeFingerprint.MethodHit(
-                    raw.className, raw.methodName, raw.returnTypeName, raw.paramCount));
-        }
+        List<DexKitMeFingerprint.MethodHit> hits = meHits(builders);
         DexKitMeFingerprint.Resolution resolution = DexKitMeFingerprint.evaluate(hits);
-        if (anchorStatus != null) {
-            anchorStatus.put("symbols.me.builder", resolution.status
-                    + " (" + hits.size() + " one-param methods)");
-        }
-        if (resolution.resolved()) {
-            resolved.put(DexKitMeFingerprint.ANCHOR_BUILDER, resolution.symbol);
-        }
+        putStatus(anchorStatus, "symbols.me.builder",
+                resolution.status + " (" + hits.size() + " one-param methods)");
+        if (resolution.resolved()) resolved.put(DexKitMeFingerprint.ANCHOR_BUILDER, resolution.symbol);
         DexKitBridgeRunner.QueryResult predicateQuery =
                 results.get(DexKitMeFingerprint.QUERY_FULL_ZINSTANT_PREDICATE);
         if (predicateQuery == null || !predicateQuery.error.isEmpty()) {
-            if (anchorStatus != null) {
-                anchorStatus.put("symbols.me.full_zinstant_predicate",
-                        predicateQuery == null ? "query_missing" : predicateQuery.error);
-            }
+            putStatus(anchorStatus, "symbols.me.full_zinstant_predicate",
+                    predicateQuery == null ? "query_missing" : predicateQuery.error);
             return resolved;
         }
-        List<DexKitMeFingerprint.MethodHit> predicateHits = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit raw : predicateQuery.hits) {
-            predicateHits.add(new DexKitMeFingerprint.MethodHit(
-                    raw.className, raw.methodName, raw.returnTypeName, raw.paramCount));
-        }
         DexKitMeFingerprint.Resolution predicate =
-                DexKitMeFingerprint.evaluateFullZinstantPredicate(predicateHits);
-        if (anchorStatus != null) {
-            anchorStatus.put("symbols.me.full_zinstant_predicate", predicate.status);
-        }
+                DexKitMeFingerprint.evaluateFullZinstantPredicate(meHits(predicateQuery));
+        putStatus(anchorStatus, "symbols.me.full_zinstant_predicate", predicate.status);
         if (predicate.resolved()) {
             resolved.put(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE, predicate.symbol);
         }
         return resolved;
+    }
+
+    private static List<DexKitMeFingerprint.MethodHit> meHits(DexKitBridgeRunner.QueryResult query) {
+        List<DexKitMeFingerprint.MethodHit> hits = new ArrayList<>();
+        for (DexKitBridgeRunner.RawHit raw : query.hits) {
+            hits.add(new DexKitMeFingerprint.MethodHit(
+                    raw.className, raw.methodName, raw.returnTypeName, raw.paramCount));
+        }
+        return hits;
     }
 
     /**
@@ -416,19 +380,29 @@ final class DexKitSystemResolvers {
     static Map<String, String> resolveMediaState(
             DexKitScanTransport.HostIdentity host,
             Map<String, String> anchorStatus) {
+        return resolveMediaState(host, null, anchorStatus);
+    }
+
+    static Map<String, String> resolveMediaState(
+            DexKitScanTransport.HostIdentity host,
+            Map<String, DexKitBridgeRunner.ClassQueryResult> precomputedEnums,
+            Map<String, String> anchorStatus) {
         Map<String, String> resolved = new LinkedHashMap<>();
-        List<DexKitBridgeRunner.EnumSpec> enumSpecs = new ArrayList<>();
-        enumSpecs.add(new DexKitBridgeRunner.EnumSpec("media.states",
-                DexKitMediaFingerprint.STATE_EXPIRED,
-                DexKitMediaFingerprint.STATE_NOT_EXPIRED));
-        Map<String, DexKitBridgeRunner.ClassQueryResult> enumResults;
-        try {
-            enumResults = DexKitBridgeRunner.findEnumsUsingStrings(host.sourceDir, enumSpecs);
-        } catch (Throwable throwable) {
-            anchorStatus.put("symbols.media.state", "query_error");
-            return resolved;
+        DexKitBridgeRunner.ClassQueryResult found = precomputedEnums == null
+                ? null : precomputedEnums.get("media.states");
+        if (found == null) {
+            List<DexKitBridgeRunner.EnumSpec> enumSpecs = new ArrayList<>();
+            enumSpecs.add(new DexKitBridgeRunner.EnumSpec("media.states",
+                    DexKitMediaFingerprint.STATE_EXPIRED,
+                    DexKitMediaFingerprint.STATE_NOT_EXPIRED));
+            try {
+                found = DexKitBridgeRunner.findEnumsUsingStrings(host.sourceDir, enumSpecs)
+                        .get("media.states");
+            } catch (Throwable throwable) {
+                anchorStatus.put("symbols.media.state", "query_error");
+                return resolved;
+            }
         }
-        DexKitBridgeRunner.ClassQueryResult found = enumResults.get("media.states");
         if (found == null || !found.error.isEmpty()) {
             anchorStatus.put("symbols.media.state", "query_error");
             return resolved;
@@ -466,17 +440,16 @@ final class DexKitSystemResolvers {
             DexKitScanTransport.HostIdentity host, String stateClass,
             Map<String, String> anchorStatus) {
         Map<String, String> resolved = new LinkedHashMap<>();
-        List<DexKitBridgeRunner.MethodSpec> specs = new ArrayList<>();
-        specs.add(new DexKitBridgeRunner.MethodSpec("media.classifier", null, stateClass,
-                null, true));
-        Map<String, DexKitBridgeRunner.QueryResult> results;
+        DexKitBridgeRunner.QueryResult methods;
         try {
-            results = DexKitBridgeRunner.scanMethods(host.sourceDir, specs);
+            methods = DexKitBridgeRunner.scanMethods(host.sourceDir,
+                    java.util.Collections.singletonList(new DexKitBridgeRunner.MethodSpec(
+                            "media.classifier", null, stateClass, null).details(false).staticOnly()))
+                    .get("media.classifier");
         } catch (Throwable throwable) {
             anchorStatus.put("symbols.media.classifier", "query_error");
             return resolved;
         }
-        DexKitBridgeRunner.QueryResult methods = results.get("media.classifier");
         if (methods == null || !methods.error.isEmpty()) {
             anchorStatus.put("symbols.media.classifier", "query_error");
             return resolved;
@@ -485,97 +458,62 @@ final class DexKitSystemResolvers {
         String freshRef = stateClass + "#" + DexKitMediaFingerprint.STATE_NOT_EXPIRED;
         List<DexKitMediaFingerprint.ClassifierCandidate> candidates = new ArrayList<>();
         for (DexKitBridgeRunner.RawHit hit : methods.hits) {
-            if (hit == null || !hit.isStatic || hit.className.isEmpty()
-                    || hit.methodName.isEmpty()) {
+            if (hit == null || !hit.isStatic || hit.className.isEmpty() || hit.methodName.isEmpty()) {
                 continue;
             }
             List<String> used = new ArrayList<>();
-            if (hit.usedFields.contains(expiredRef)) {
-                used.add(DexKitMediaFingerprint.STATE_EXPIRED);
-            }
-            if (hit.usedFields.contains(freshRef)) {
-                used.add(DexKitMediaFingerprint.STATE_NOT_EXPIRED);
-            }
-            candidates.add(new DexKitMediaFingerprint.ClassifierCandidate(
-                    hit.className, hit.methodName, used));
+            if (hit.usedFields.contains(expiredRef)) used.add(DexKitMediaFingerprint.STATE_EXPIRED);
+            if (hit.usedFields.contains(freshRef)) used.add(DexKitMediaFingerprint.STATE_NOT_EXPIRED);
+            candidates.add(new DexKitMediaFingerprint.ClassifierCandidate(hit.className, hit.methodName, used));
         }
         DexKitMediaFingerprint.ClassifierResolution resolution =
                 DexKitMediaFingerprint.evaluateClassifier(candidates);
         anchorStatus.put("symbols.media.classifier",
                 resolution.status + " (" + methods.matchCount + " returning methods)");
-        if (!resolution.resolved()) {
-            return resolved;
-        }
+        if (!resolution.resolved()) return resolved;
         resolved.put(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS, resolution.ownerClass);
         resolved.put(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD, resolution.methodName);
         return resolved;
     }
 
-    /** The single static no-arg method returning the owner's own type, or "". */
     private static String staticSelfAccessorOf(Class<?> owner) {
         String found = "";
         for (java.lang.reflect.Method method : owner.getDeclaredMethods()) {
             if (!java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                    || method.getParameterTypes().length != 0
-                    || method.getReturnType() != owner) {
-                continue;
-            }
-            if (!found.isEmpty()) {
-                return "";
-            }
+                    || method.getParameterTypes().length != 0 || method.getReturnType() != owner) continue;
+            if (!found.isEmpty()) return "";
             found = method.getName();
         }
         return found;
     }
 
-    /** The single non-static field whose type declares exactly one long field, or "". */
     private static String singleLongContainerOf(Class<?> owner) {
         String found = "";
         for (java.lang.reflect.Field field : owner.getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                continue;
-            }
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
             Class<?> fieldType = field.getType();
-            if (fieldType.isPrimitive() || fieldType.isArray()) {
-                continue;
-            }
-            if (!singleLongFieldOf(fieldType).isEmpty()) {
-                if (!found.isEmpty()) {
-                    return "";
-                }
-                found = field.getName();
-            }
-        }
-        return found;
-    }
-
-    private static Class<?> fieldTypeOf(Class<?> owner, String fieldName) {
-        try {
-            return owner.getDeclaredField(fieldName).getType();
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /** The single long field on a class, or "" when zero or several. */
-    private static String singleLongFieldOf(Class<?> type) {
-        if (type == null) {
-            return "";
-        }
-        String found = "";
-        for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-            if (field.getType() != Long.TYPE) {
-                continue;
-            }
-            if (!found.isEmpty()) {
-                return "";
-            }
+            if (fieldType.isPrimitive() || fieldType.isArray() || singleLongFieldOf(fieldType).isEmpty()) continue;
+            if (!found.isEmpty()) return "";
             found = field.getName();
         }
         return found;
     }
 
-    /** Declared no-arg/void callback methods the feature observes, on one class. */
+    private static Class<?> fieldTypeOf(Class<?> owner, String fieldName) {
+        try { return owner.getDeclaredField(fieldName).getType(); } catch (Throwable ignored) { return null; }
+    }
+
+    private static String singleLongFieldOf(Class<?> type) {
+        if (type == null) return "";
+        String found = "";
+        for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+            if (field.getType() != Long.TYPE) continue;
+            if (!found.isEmpty()) return "";
+            found = field.getName();
+        }
+        return found;
+    }
+
     private static List<String> observedCallbacksOn(Class<?> type) {
         List<String> found = new ArrayList<>();
         for (java.lang.reflect.Method method : type.getDeclaredMethods()) {
@@ -590,18 +528,14 @@ final class DexKitSystemResolvers {
     private static List<DexKitPasscodeFingerprint.CallerHit> callerHits(
             DexKitBridgeRunner.QueryResult result) {
         List<DexKitPasscodeFingerprint.CallerHit> hits = new ArrayList<>();
-        if (result == null) {
-            return hits;
-        }
+        if (result == null) return hits;
         for (DexKitBridgeRunner.RawHit raw : result.hits) {
             List<DexKitPasscodeFingerprint.Callee> invoked = new ArrayList<>();
-            for (DexKitBridgeRunner.RawHit callee : raw.invoked) {
-                invoked.add(new DexKitPasscodeFingerprint.Callee(callee.className,
-                        callee.methodName, callee.returnTypeName, callee.paramTypeNames,
-                        callee.isStatic));
+            for (DexKitBridgeRunner.RawHit c : raw.invoked) {
+                invoked.add(new DexKitPasscodeFingerprint.Callee(
+                        c.className, c.methodName, c.returnTypeName, c.paramTypeNames, c.isStatic));
             }
-            hits.add(new DexKitPasscodeFingerprint.CallerHit(
-                    raw.className, raw.methodName, invoked));
+            hits.add(new DexKitPasscodeFingerprint.CallerHit(raw.className, raw.methodName, invoked));
         }
         return hits;
     }
@@ -609,37 +543,24 @@ final class DexKitSystemResolvers {
     private static List<DexKitRemoteConfigFingerprint.CallerHit> remoteConfigCallerHits(
             DexKitBridgeRunner.QueryResult result) {
         List<DexKitRemoteConfigFingerprint.CallerHit> hits = new ArrayList<>();
-        if (result == null) {
-            return hits;
-        }
+        if (result == null) return hits;
         for (DexKitBridgeRunner.RawHit raw : result.hits) {
             List<DexKitRemoteConfigFingerprint.Callee> invoked = new ArrayList<>();
-            for (DexKitBridgeRunner.RawHit callee : raw.invoked) {
-                invoked.add(new DexKitRemoteConfigFingerprint.Callee(callee.className,
-                        callee.methodName, callee.returnTypeName, callee.paramTypeNames,
-                        callee.isStatic));
+            for (DexKitBridgeRunner.RawHit c : raw.invoked) {
+                invoked.add(new DexKitRemoteConfigFingerprint.Callee(
+                        c.className, c.methodName, c.returnTypeName, c.paramTypeNames, c.isStatic));
             }
-            hits.add(new DexKitRemoteConfigFingerprint.CallerHit(
-                    raw.className, raw.methodName, invoked));
+            hits.add(new DexKitRemoteConfigFingerprint.CallerHit(raw.className, raw.methodName, invoked));
         }
         return hits;
     }
 
-    /**
-     * Type name of the stable view's static {@code Companion} field, or "" when the field
-     * is absent. This is the only stable link to the obfuscated dispatch owner.
-     */
     static String companionFieldType(ClassLoader loader) {
-        if (loader == null) {
-            return "";
-        }
+        if (loader == null) return "";
         try {
             Class<?> view = Class.forName(DexKitWebviewFingerprint.OWNER_WEB_VIEW, false, loader);
-            java.lang.reflect.Field companion =
-                    view.getDeclaredField("Companion");
-            if (!java.lang.reflect.Modifier.isStatic(companion.getModifiers())) {
-                return "";
-            }
+            java.lang.reflect.Field companion = view.getDeclaredField("Companion");
+            if (!java.lang.reflect.Modifier.isStatic(companion.getModifiers())) return "";
             Class<?> type = companion.getType();
             return type == null ? "" : type.getName();
         } catch (Throwable ignored) {
@@ -650,27 +571,20 @@ final class DexKitSystemResolvers {
     private static List<DexKitWebviewFingerprint.MethodHit> webviewHits(ClassLoader loader,
             DexKitBridgeRunner.QueryResult result) {
         List<DexKitWebviewFingerprint.MethodHit> hits = new ArrayList<>();
-        if (result == null) {
-            return hits;
-        }
+        if (result == null) return hits;
         for (DexKitBridgeRunner.RawHit raw : result.hits) {
-            boolean firstInterface = isInterface(loader, raw, 0);
-            boolean lastInterface = isInterface(loader, raw, raw.paramTypeNames.size() - 1);
             hits.add(new DexKitWebviewFingerprint.MethodHit(raw.className, raw.methodName,
                     raw.returnTypeName, raw.paramTypeNames, raw.isStatic,
-                    firstInterface, lastInterface));
+                    isInterface(loader, raw, 0),
+                    isInterface(loader, raw, raw.paramTypeNames.size() - 1)));
         }
         return hits;
     }
 
-    private static boolean isInterface(ClassLoader loader, DexKitBridgeRunner.RawHit raw,
-                                       int index) {
+    private static boolean isInterface(ClassLoader loader, DexKitBridgeRunner.RawHit raw, int index) {
         try {
-            if (loader == null || raw == null || index < 0
-                    || index >= raw.paramTypeNames.size()) {
-                return false;
-            }
-            return Class.forName(raw.paramTypeNames.get(index), false, loader).isInterface();
+            return loader != null && raw != null && index >= 0 && index < raw.paramTypeNames.size()
+                    && Class.forName(raw.paramTypeNames.get(index), false, loader).isInterface();
         } catch (Throwable ignored) {
             return false;
         }

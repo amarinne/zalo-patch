@@ -430,11 +430,13 @@ public final class FrameworkConfigTest extends AndroidTestCase {
 
     private static void seedDefaults(SharedPreferences prefs) {
         SharedPreferences.Editor editor = prefs.edit();
-        for (Settings.Setting<?> setting : Settings.all()) {
-            if (setting.type == Settings.Type.BOOLEAN) editor.putBoolean(setting.key, (Boolean) setting.defaultValue);
-            else editor.putInt(setting.key, (Integer) setting.defaultValue);
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            if (setting instanceof Tweaks.Toggle) editor.putBoolean(setting.key(), (Boolean) setting.defaultValue());
+            else if (setting instanceof Tweaks.StringSetting) editor.putString(setting.key(), (String) setting.defaultValue());
+            else editor.putInt(setting.key(), (Integer) setting.defaultValue());
         }
         editor.remove(NotificationRuleStore.PREF_KEY);
+        editor.remove(TranslationApiStore.PREF_KEY);
         assertTrue(editor.commit());
     }
 

@@ -13,6 +13,7 @@ public final class ModuleIpcContract {
     public static final String TARGET_PACKAGE = "com.zing.zalo";
     public static final String AUTHORITY = "com.ez.zalopatch.config";
     public static final String SELF_CHECK_RECEIVER_CLASS = MODULE_PACKAGE + ".SelfCheckReceiver";
+    public static final String STATUS_ACTIVITY_CLASS = MODULE_PACKAGE + ".StatusActivity";
     public static final String PARAM_HOST_PACKAGE = "host_package";
 
     public static final String PROVIDER_URI_STRING = "content://" + AUTHORITY;
@@ -24,6 +25,8 @@ public final class ModuleIpcContract {
     public static final String DEXKIT_CACHE_URI_STRING = PROVIDER_URI_STRING + "/dexkit_cache";
     public static final String CALL_RECORDINGS_URI_STRING =
             PROVIDER_URI_STRING + "/call_recordings";
+    public static final String MODULE_UPDATE_URI_STRING =
+            PROVIDER_URI_STRING + "/module_update";
 
     public static final String METHOD_REPORT_CALL_FINALIZATION =
             "report_call_recording_finalization";
@@ -46,6 +49,7 @@ public final class ModuleIpcContract {
     public static final String METHOD_RESTART_ZALO = "restart_zalo";
     public static final String METHOD_SYNC_PROPERTIES = "sync_properties";
     public static final String METHOD_APPLY_CONFIG = "apply_config";
+    public static final String METHOD_CHECK_MODULE_UPDATE = "check_module_update";
 
     public static final String ACTION_SELF_CHECK_UPDATE = "com.ez.zalopatch.SELF_CHECK_UPDATE";
     public static final String ACTION_RECORD_NOTIFICATION_HISTORY =

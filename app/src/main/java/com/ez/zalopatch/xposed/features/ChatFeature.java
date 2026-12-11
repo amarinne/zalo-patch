@@ -578,19 +578,17 @@ public final class ChatFeature extends Feature {
         final Class<?> listenerType;
         final Method listenerGetter;
         final Method callback;
-        final Class<?> reactionType;
         final Object companionInstance;
         final Method factory;
         final Method barWidth;
         final Method expand;
 
         private EmojiBindings(Class<?> listenerType, Method listenerGetter, Method callback,
-                              Class<?> reactionType, Object companionInstance, Method factory,
+                              Object companionInstance, Method factory,
                               Method barWidth, Method expand) {
             this.listenerType = listenerType;
             this.listenerGetter = listenerGetter;
             this.callback = callback;
-            this.reactionType = reactionType;
             this.companionInstance = companionInstance;
             this.factory = factory;
             this.barWidth = barWidth;
@@ -646,7 +644,7 @@ public final class ChatFeature extends Feature {
                 }
                 Method expand = listenerType.getMethod(expandName, String.class);
                 expand.setAccessible(true);
-                return new EmojiBindings(listenerType, getter, callback, reactionType,
+                return new EmojiBindings(listenerType, getter, callback,
                         companionInstance, factory, barWidth, expand);
             } catch (Throwable throwable) {
                 SelfCheckRegistry.markStale(FEATURE_CUSTOM_REACTION, "reaction send bindings",

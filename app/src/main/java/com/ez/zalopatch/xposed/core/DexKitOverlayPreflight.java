@@ -2,6 +2,7 @@ package com.ez.zalopatch.xposed.core;
 
 import android.content.Context;
 
+import com.ez.zalopatch.BottomTabsArrays;
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.DexKitBottomTabsFingerprint;
 import com.ez.zalopatch.DexKitCache;
@@ -22,6 +23,7 @@ import com.ez.zalopatch.DexKitRemoteConfigFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
 import com.ez.zalopatch.DexKitStoryFingerprint;
 import com.ez.zalopatch.DexKitTelemetryFingerprint;
+import com.ez.zalopatch.DexKitTranslationFingerprint;
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
 import com.ez.zalopatch.DexKitWebviewFingerprint;
 import com.ez.zalopatch.HashUtils;
@@ -63,6 +65,7 @@ final class DexKitOverlayPreflight {
         boolean storyAds;
         boolean reactionSend;
         boolean recall;
+        boolean translation;
     }
 
     /**
@@ -115,6 +118,9 @@ final class DexKitOverlayPreflight {
             states.recall = checked.recall
                     && anchorsQualified(exact, overlay, extended,
                     DexKitRecallFingerprint.paths().toArray(new String[0]));
+            states.translation = checked.translation
+                    && anchorsQualified(exact, overlay, extended,
+                    DexKitTranslationFingerprint.paths().toArray(new String[0]));
             if (checked.me) {
                 states.me = true;
             } else if (extended != null) {
@@ -182,6 +188,12 @@ final class DexKitOverlayPreflight {
     static Map<String, String> preflightFilter(Context context,
             DexKitScanTransport.HostIdentity host, ClassLoader loader, DexKitCache.Entry entry,
             SymbolProfile exact, SymbolProfile fallback) {
+        return preflightFilter(context, null, host, loader, entry, exact, fallback);
+    }
+
+    static Map<String, String> preflightFilter(Context context, String signerOverride,
+            DexKitScanTransport.HostIdentity host, ClassLoader loader, DexKitCache.Entry entry,
+            SymbolProfile exact, SymbolProfile fallback) {
         Map<String, String> kept = new LinkedHashMap<>(entry.extended);
         dropIncompleteFamily(kept, DexKitMiniChatFingerprint.paths().toArray(new String[0]));
         if (kept.containsKey(DexKitMiniChatFingerprint.PREFIX + "task_class")) {
@@ -191,158 +203,123 @@ final class DexKitOverlayPreflight {
                 for (String path : DexKitMiniChatFingerprint.paths()) kept.remove(path);
             }
         }
-        dropIncompleteFamily(kept,
-                DexKitWebviewFingerprint.ANCHOR_REDIRECT,
-                DexKitWebviewFingerprint.ANCHOR_COMPANION,
-                DexKitWebviewFingerprint.ANCHOR_DISPATCH);
-        dropIncompleteFamily(kept, DexKitStoryAdFingerprint.ANCHOR_CLASS,
-                DexKitStoryAdFingerprint.ANCHOR_BIND);
-        if (kept.containsKey(DexKitStoryAdFingerprint.ANCHOR_CLASS)
+        dropIncompleteFamily(kept, DexKitTranslationFingerprint.paths().toArray(new String[0]));
+        if (kept.containsKey(DexKitTranslationFingerprint.PREFIX + "slot_class")) {
+            try {
+                DexKitTranslationFingerprint.bind(kept, loader);
+            } catch (Throwable rejected) {
+                for (String path : DexKitTranslationFingerprint.paths()) kept.remove(path);
+            }
+        }
+        dropIncompleteFamily(kept, DexKitWebviewFingerprint.ANCHOR_REDIRECT,
+                DexKitWebviewFingerprint.ANCHOR_COMPANION, DexKitWebviewFingerprint.ANCHOR_DISPATCH);
+        dropIncompleteFamily(kept, DexKitStoryAdFingerprint.ANCHOR_CLASS, DexKitStoryAdFingerprint.ANCHOR_BIND);
+        dropIf(kept.containsKey(DexKitStoryAdFingerprint.ANCHOR_CLASS)
                 && !SymbolPreflight.checkDexkitStoryAds(loader,
                         kept.get(DexKitStoryAdFingerprint.ANCHOR_CLASS),
-                        kept.get(DexKitStoryAdFingerprint.ANCHOR_BIND), new ArrayList<>())) {
-            kept.remove(DexKitStoryAdFingerprint.ANCHOR_CLASS);
-            kept.remove(DexKitStoryAdFingerprint.ANCHOR_BIND);
-        }
-        dropIncompleteFamily(kept,
-                DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS,
+                        kept.get(DexKitStoryAdFingerprint.ANCHOR_BIND), new ArrayList<>()),
+                kept, DexKitStoryAdFingerprint.ANCHOR_CLASS, DexKitStoryAdFingerprint.ANCHOR_BIND);
+        dropIncompleteFamily(kept, DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS,
                 DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD,
                 DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS,
                 DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD);
         dropIncompleteFamily(kept, DexKitRecallFingerprint.paths().toArray(new String[0]));
-        if (DexKitReactionSendFingerprint.complete(kept)
+        dropIf(DexKitReactionSendFingerprint.complete(kept)
                 && !DexKitReactionSendFingerprint.checkShape(loader,
                         kept.get(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS),
                         kept.get(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD),
                         kept.get(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS),
                         kept.get(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD),
-                        new ArrayList<>())) {
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS);
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD);
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS);
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD);
-        }
-        // Passcode arms on the reader alone when the setter is unresolvable; the
-        // setter pair is kept only when fully resolved.
-        dropIncompleteFamily(kept,
-                DexKitPasscodeFingerprint.ANCHOR_READER_CLASS,
+                        new ArrayList<>()),
+                kept, DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS,
+                DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD,
+                DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS,
+                DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD);
+        dropIncompleteFamily(kept, DexKitPasscodeFingerprint.ANCHOR_READER_CLASS,
                 DexKitPasscodeFingerprint.ANCHOR_READER_METHOD);
-        if (!kept.containsKey(DexKitPasscodeFingerprint.ANCHOR_SETTER_CLASS)
-                || !kept.containsKey(DexKitPasscodeFingerprint.ANCHOR_SETTER_METHOD)) {
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_SETTER_CLASS);
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_SETTER_METHOD);
-        }
-        dropIncompleteFamily(kept,
-                DexKitPasscodeFingerprint.ANCHOR_BACKUP_CLASS,
+        dropIncompleteFamily(kept, DexKitPasscodeFingerprint.ANCHOR_SETTER_CLASS,
+                DexKitPasscodeFingerprint.ANCHOR_SETTER_METHOD);
+        dropIncompleteFamily(kept, DexKitPasscodeFingerprint.ANCHOR_BACKUP_CLASS,
                 DexKitPasscodeFingerprint.ANCHOR_BACKUP_METHOD);
-        dropIncompleteFamily(kept,
-                DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS,
+        dropIncompleteFamily(kept, DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS,
                 DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD);
-        dropIncompleteFamily(kept,
-                DexKitTelemetryFingerprint.ANCHOR_EVENT_ACCESSOR,
+        dropIncompleteFamily(kept, DexKitTelemetryFingerprint.ANCHOR_EVENT_ACCESSOR,
                 DexKitTelemetryFingerprint.ANCHOR_SCREEN_ACCESSOR,
                 DexKitTelemetryFingerprint.ANCHOR_SESSION_ACCESSOR,
                 DexKitTelemetryFingerprint.ANCHOR_VIEW_ACCESSOR);
         if (!tabsLeavesComplete(kept)) {
             dropBottomTabsLeaves(kept);
+        } else if (kept.containsKey(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS)
+                && !consumerAdaptersOk(loader, kept.get(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS))) {
+            kept.remove(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS);
         }
-        dropIncompleteFamily(kept,
-                DexKitInboxFingerprint.ANCHOR_CATEGORY_FIELD);
+        dropIncompleteFamily(kept, DexKitInboxFingerprint.ANCHOR_CATEGORY_FIELD);
         if (kept.containsKey(DexKitInboxFingerprint.ANCHOR_UID_FIELD)) {
             try {
-                java.lang.reflect.Field uid = Class.forName(
-                        DexKitInboxFingerprint.CONVERSATION_CLASS, false, loader)
+                java.lang.reflect.Field uid = Class.forName(DexKitInboxFingerprint.CONVERSATION_CLASS, false, loader)
                         .getDeclaredField(kept.get(DexKitInboxFingerprint.ANCHOR_UID_FIELD));
-                if (uid.getType() != String.class
-                        || java.lang.reflect.Modifier.isStatic(uid.getModifiers())) {
+                if (uid.getType() != String.class || java.lang.reflect.Modifier.isStatic(uid.getModifiers())) {
                     kept.remove(DexKitInboxFingerprint.ANCHOR_UID_FIELD);
                 }
             } catch (Throwable ignored) {
                 kept.remove(DexKitInboxFingerprint.ANCHOR_UID_FIELD);
             }
         }
-        if (kept.containsKey(DexKitCallPeerFingerprint.ANCHOR_MANAGER_CLASS)
+        dropIf(kept.containsKey(DexKitCallPeerFingerprint.ANCHOR_MANAGER_CLASS)
                 && !SymbolPreflight.checkDexkitCallPeer(loader,
                         kept.get(DexKitCallPeerFingerprint.ANCHOR_MANAGER_CLASS),
                         kept.get(DexKitCallPeerFingerprint.ANCHOR_ACCESSOR),
                         kept.get(DexKitCallPeerFingerprint.ANCHOR_CONTAINER),
-                        kept.get(DexKitCallPeerFingerprint.ANCHOR_HANDLE),
-                        new java.util.ArrayList<String>())) {
-            kept.remove(DexKitCallPeerFingerprint.ANCHOR_MANAGER_CLASS);
-            kept.remove(DexKitCallPeerFingerprint.ANCHOR_ACCESSOR);
-            kept.remove(DexKitCallPeerFingerprint.ANCHOR_CONTAINER);
-            kept.remove(DexKitCallPeerFingerprint.ANCHOR_HANDLE);
-        }
-        if (kept.containsKey(DexKitCallFingerprint.ANCHOR_CALLBACK_CLASS)
+                        kept.get(DexKitCallPeerFingerprint.ANCHOR_HANDLE), new ArrayList<>()),
+                kept, DexKitCallPeerFingerprint.ANCHOR_MANAGER_CLASS,
+                DexKitCallPeerFingerprint.ANCHOR_ACCESSOR,
+                DexKitCallPeerFingerprint.ANCHOR_CONTAINER, DexKitCallPeerFingerprint.ANCHOR_HANDLE);
+        dropIf(kept.containsKey(DexKitCallFingerprint.ANCHOR_CALLBACK_CLASS)
                 && !SymbolPreflight.checkDexkitCallCallback(loader,
-                        kept.get(DexKitCallFingerprint.ANCHOR_CALLBACK_CLASS),
-                        new java.util.ArrayList<String>())) {
-            kept.remove(DexKitCallFingerprint.ANCHOR_CALLBACK_CLASS);
-        }
-        dropIncompleteFamily(kept,
-                DexKitMediaFingerprint.ANCHOR_STATE_CLASS,
-                DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS,
-                DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD);
-        if (kept.containsKey(DexKitMediaFingerprint.ANCHOR_STATE_CLASS)
+                        kept.get(DexKitCallFingerprint.ANCHOR_CALLBACK_CLASS), new ArrayList<>()),
+                kept, DexKitCallFingerprint.ANCHOR_CALLBACK_CLASS);
+        dropIncompleteFamily(kept, DexKitMediaFingerprint.ANCHOR_STATE_CLASS,
+                DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS, DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD);
+        dropIf(kept.containsKey(DexKitMediaFingerprint.ANCHOR_STATE_CLASS)
                 && !SymbolPreflight.checkDexkitMediaState(loader,
                         kept.get(DexKitMediaFingerprint.ANCHOR_STATE_CLASS),
                         kept.get(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS),
-                        kept.get(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD),
-                        new java.util.ArrayList<String>())) {
-            kept.remove(DexKitMediaFingerprint.ANCHOR_STATE_CLASS);
-            kept.remove(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS);
-            kept.remove(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD);
-        }
-        dropIncompleteFamily(kept,
-                DexKitDeletedGroupFingerprint.ANCHOR_CLASS,
-                DexKitDeletedGroupFingerprint.ANCHOR_FIELD,
-                DexKitDeletedGroupFingerprint.ANCHOR_CHECK);
-        if (kept.containsKey(DexKitDeletedGroupFingerprint.ANCHOR_CLASS)
+                        kept.get(DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD), new ArrayList<>()),
+                kept, DexKitMediaFingerprint.ANCHOR_STATE_CLASS,
+                DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS, DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD);
+        dropIncompleteFamily(kept, DexKitDeletedGroupFingerprint.ANCHOR_CLASS,
+                DexKitDeletedGroupFingerprint.ANCHOR_FIELD, DexKitDeletedGroupFingerprint.ANCHOR_CHECK);
+        dropIf(kept.containsKey(DexKitDeletedGroupFingerprint.ANCHOR_CLASS)
                 && !SymbolPreflight.checkDexkitDeletedGroup(loader,
                         kept.get(DexKitDeletedGroupFingerprint.ANCHOR_CLASS),
                         kept.get(DexKitDeletedGroupFingerprint.ANCHOR_FIELD),
-                        kept.get(DexKitDeletedGroupFingerprint.ANCHOR_CHECK),
-                        new java.util.ArrayList<String>())) {
-            kept.remove(DexKitDeletedGroupFingerprint.ANCHOR_CLASS);
-            kept.remove(DexKitDeletedGroupFingerprint.ANCHOR_FIELD);
-            kept.remove(DexKitDeletedGroupFingerprint.ANCHOR_CHECK);
-        }
-        dropIncompleteFamily(kept,
-                DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS,
+                        kept.get(DexKitDeletedGroupFingerprint.ANCHOR_CHECK), new ArrayList<>()),
+                kept, DexKitDeletedGroupFingerprint.ANCHOR_CLASS,
+                DexKitDeletedGroupFingerprint.ANCHOR_FIELD, DexKitDeletedGroupFingerprint.ANCHOR_CHECK);
+        dropIncompleteFamily(kept, DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS,
                 DexKitChatFingerprint.ANCHOR_ACK_METHOD);
-        if (!kept.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_METHOD)) {
-            kept.remove(DexKitChatFingerprint.ANCHOR_TYPING_CLASS);
-        }
-        if (kept.containsKey(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE)
-                && !meFullZinstantPredicateOk(loader,
-                        kept.get(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE))) {
-            kept.remove(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE);
-        }
-        dropIncompleteFamily(kept,
-                DexKitChatFingerprint.ANCHOR_MANAGER, DexKitChatFingerprint.ANCHOR_ACK_CLASS,
+        dropIf(!kept.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_METHOD),
+                kept, DexKitChatFingerprint.ANCHOR_TYPING_CLASS);
+        dropIf(kept.containsKey(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE)
+                && !meFullZinstantPredicateOk(loader, kept.get(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE)),
+                kept, DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE);
+        dropIncompleteFamily(kept, DexKitChatFingerprint.ANCHOR_MANAGER, DexKitChatFingerprint.ANCHOR_ACK_CLASS,
                 DexKitChatFingerprint.ANCHOR_ACK_TYPE, DexKitChatFingerprint.ANCHOR_SINGLE,
                 DexKitChatFingerprint.ANCHOR_BATCH);
-        dropIncompleteFamily(kept,
-                DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS,
+        dropIncompleteFamily(kept, DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS,
                 DexKitAdtimaFingerprint.OFFLINE_WINDOW_METHOD,
-                DexKitAdtimaFingerprint.TRACKING_GATE_CLASS,
-                DexKitAdtimaFingerprint.TRACKING_GATE_METHOD);
-        if (!chatQueueOk(loader, kept)) {
-            kept.remove(DexKitChatFingerprint.ANCHOR_MANAGER);
-            kept.remove(DexKitChatFingerprint.ANCHOR_ACK_CLASS);
-            kept.remove(DexKitChatFingerprint.ANCHOR_ACK_TYPE);
-            kept.remove(DexKitChatFingerprint.ANCHOR_SINGLE);
-            kept.remove(DexKitChatFingerprint.ANCHOR_BATCH);
-        }
+                DexKitAdtimaFingerprint.TRACKING_GATE_CLASS, DexKitAdtimaFingerprint.TRACKING_GATE_METHOD);
+        dropIf(!chatQueueOk(loader, kept), kept, DexKitChatFingerprint.ANCHOR_MANAGER,
+                DexKitChatFingerprint.ANCHOR_ACK_CLASS, DexKitChatFingerprint.ANCHOR_ACK_TYPE,
+                DexKitChatFingerprint.ANCHOR_SINGLE, DexKitChatFingerprint.ANCHOR_BATCH);
         filterStoryRequest(loader, kept, false);
         filterStoryRequest(loader, kept, true);
         dropIncompleteFamily(kept, DexKitOriginalPhotoFingerprint.ANCHORS.toArray(new String[0]));
         for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
             dropIncompleteFamily(kept, route.anchors());
-            if (kept.containsKey(route.anchor("view_class"))
-                    && !VideoAdsTargets.check(loader, route, kept, new ArrayList<>())) {
-                for (String anchor : route.anchors()) kept.remove(anchor);
-            }
+            dropIf(kept.containsKey(route.anchor("view_class"))
+                    && !VideoAdsTargets.check(loader, route, kept, new ArrayList<>()),
+                    kept, route.anchors());
         }
         if (kept.isEmpty()) {
             return kept;
@@ -352,128 +329,71 @@ final class DexKitOverlayPreflight {
                 entry.adBind, entry.feedBind);
         SymbolProfile overlay = SymbolSchema.dexkitOverlayForHooks(
                 DexKitOverlay.buildProfile(host.versionCode, entry.codeDigest,
-                        signerSha256(context), merged, "static-verified"),
+                        signerOverride != null && !signerOverride.isEmpty() ? signerOverride : signerSha256(context),
+                        merged, "static-verified"),
                 host.versionCode);
-        boolean originalPhotoOk = false;
-        boolean webviewOk = false;
-        boolean passcodeOk = false;
-        boolean backupOk = false;
-        boolean telemetryOk = false;
-        boolean remoteConfigOk = false;
-        boolean bottomTabsOk = false;
-        boolean meOk = false;
-        boolean inboxCategoriesOk = false;
-        boolean storySeenOk = false;
-        boolean storySuggestedOk = false;
-        boolean adtimaOk = false;
-        boolean storyAdsOk = false;
-        boolean reactionSendOk = false;
-        boolean recallOk = false;
-        if (overlay != null) {
-            FamilyStates states = familyStates(overlay, loader, kept, exact);
-            originalPhotoOk = states.originalPhoto;
-            for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
-                if (!Boolean.TRUE.equals(states.videoAds.get(route))
-                        || !anchorsQualified(exact, overlay, kept, route.anchors())) {
-                    for (String anchor : route.anchors()) kept.remove(anchor);
-                }
-            }
-            webviewOk = states.webview;
-            passcodeOk = states.passcode;
-            backupOk = states.backup;
-            telemetryOk = states.telemetry;
-            remoteConfigOk = states.remoteConfig;
-            bottomTabsOk = states.bottomTabs;
-            meOk = states.me;
-            inboxCategoriesOk = states.inboxCategories;
-            storySeenOk = states.storySeen;
-            storySuggestedOk = states.storySuggested;
-            adtimaOk = states.adtima;
-            storyAdsOk = states.storyAds;
-            reactionSendOk = states.reactionSend;
-            recallOk = states.recall;
+        FamilyStates states = overlay == null
+                ? new FamilyStates() : familyStates(overlay, loader, kept, exact);
+        for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
+            boolean ok = overlay != null && Boolean.TRUE.equals(states.videoAds.get(route))
+                    && anchorsQualified(exact, overlay, kept, route.anchors());
+            dropIf(!ok, kept, route.anchors());
         }
-        if (!originalPhotoOk) {
-            for (String anchor : DexKitOriginalPhotoFingerprint.ANCHORS) kept.remove(anchor);
-        }
-        if (!webviewOk) {
-            dropIncompleteFamily(kept,
-                    DexKitWebviewFingerprint.ANCHOR_REDIRECT,
-                    DexKitWebviewFingerprint.ANCHOR_COMPANION,
-                    DexKitWebviewFingerprint.ANCHOR_DISPATCH);
-            // Dropping one anchor of a coherent family drops all of them.
-            kept.remove(DexKitWebviewFingerprint.ANCHOR_REDIRECT);
-            kept.remove(DexKitWebviewFingerprint.ANCHOR_COMPANION);
-            kept.remove(DexKitWebviewFingerprint.ANCHOR_DISPATCH);
-        }
-        if (!passcodeOk) {
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_READER_CLASS);
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_READER_METHOD);
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_SETTER_CLASS);
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_SETTER_METHOD);
-        }
-        if (!backupOk) {
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_BACKUP_CLASS);
-            kept.remove(DexKitPasscodeFingerprint.ANCHOR_BACKUP_METHOD);
-        }
-        if (!remoteConfigOk) {
-            kept.remove(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS);
-            kept.remove(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD);
-        }
-        if (!telemetryOk) {
-            kept.remove(DexKitTelemetryFingerprint.ANCHOR_EVENT_ACCESSOR);
-            kept.remove(DexKitTelemetryFingerprint.ANCHOR_SCREEN_ACCESSOR);
-            kept.remove(DexKitTelemetryFingerprint.ANCHOR_SESSION_ACCESSOR);
-            kept.remove(DexKitTelemetryFingerprint.ANCHOR_VIEW_ACCESSOR);
-        }
-        if (!bottomTabsOk) {
-            dropBottomTabsLeaves(kept);
-        }
-        if (!meOk) {
-            kept.remove(DexKitMeFingerprint.ANCHOR_BUILDER);
-            kept.remove(DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE);
-        }
-        if (!inboxCategoriesOk) {
-            kept.remove(DexKitInboxFingerprint.ANCHOR_CATEGORY_FIELD);
-        }
-        if (!storySeenOk) {
-            kept.remove(DexKitStoryFingerprint.ANCHOR_SEEN_CLASS);
-            kept.remove(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD);
-        }
-        if (!storySuggestedOk) {
-            kept.remove(DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS);
-            kept.remove(DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD);
-        }
-        if (!adtimaOk) {
-            kept.remove(DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS);
-            kept.remove(DexKitAdtimaFingerprint.OFFLINE_WINDOW_METHOD);
-            kept.remove(DexKitAdtimaFingerprint.TRACKING_GATE_CLASS);
-            kept.remove(DexKitAdtimaFingerprint.TRACKING_GATE_METHOD);
-        }
-        if (!storyAdsOk) {
-            kept.remove(DexKitStoryAdFingerprint.ANCHOR_CLASS);
-            kept.remove(DexKitStoryAdFingerprint.ANCHOR_BIND);
-        }
-        if (!reactionSendOk) {
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS);
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD);
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS);
-            kept.remove(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD);
-        }
-        if (!recallOk) {
-            for (String anchor : DexKitRecallFingerprint.paths()) kept.remove(anchor);
-        }
-        boolean ackOk = chatAckOk(loaderOf(host), kept);
-        boolean typingOk = chatTypingOk(loaderOf(host), kept);
-        if (!ackOk) {
-            kept.remove(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS);
-            kept.remove(DexKitChatFingerprint.ANCHOR_ACK_METHOD);
-        }
-        if (!typingOk) {
-            kept.remove(DexKitChatFingerprint.ANCHOR_TYPING_CLASS);
-            kept.remove(DexKitChatFingerprint.ANCHOR_TYPING_METHOD);
-        }
+        dropIf(!states.originalPhoto, kept, DexKitOriginalPhotoFingerprint.ANCHORS);
+        dropIf(!states.webview, kept, DexKitWebviewFingerprint.ANCHOR_REDIRECT,
+                DexKitWebviewFingerprint.ANCHOR_COMPANION, DexKitWebviewFingerprint.ANCHOR_DISPATCH);
+        dropIf(!states.passcode, kept, DexKitPasscodeFingerprint.ANCHOR_READER_CLASS,
+                DexKitPasscodeFingerprint.ANCHOR_READER_METHOD,
+                DexKitPasscodeFingerprint.ANCHOR_SETTER_CLASS,
+                DexKitPasscodeFingerprint.ANCHOR_SETTER_METHOD);
+        dropIf(!states.backup, kept, DexKitPasscodeFingerprint.ANCHOR_BACKUP_CLASS,
+                DexKitPasscodeFingerprint.ANCHOR_BACKUP_METHOD);
+        dropIf(!states.remoteConfig, kept, DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS,
+                DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD);
+        dropIf(!states.telemetry, kept, DexKitTelemetryFingerprint.ANCHOR_EVENT_ACCESSOR,
+                DexKitTelemetryFingerprint.ANCHOR_SCREEN_ACCESSOR,
+                DexKitTelemetryFingerprint.ANCHOR_SESSION_ACCESSOR,
+                DexKitTelemetryFingerprint.ANCHOR_VIEW_ACCESSOR);
+        if (!states.bottomTabs) dropBottomTabsLeaves(kept);
+        dropIf(!states.me, kept, DexKitMeFingerprint.ANCHOR_BUILDER,
+                DexKitMeFingerprint.ANCHOR_FULL_ZINSTANT_PREDICATE);
+        dropIf(!states.inboxCategories, kept, DexKitInboxFingerprint.ANCHOR_CATEGORY_FIELD);
+        dropIf(!states.storySeen, kept, DexKitStoryFingerprint.ANCHOR_SEEN_CLASS,
+                DexKitStoryFingerprint.ANCHOR_SEEN_METHOD);
+        dropIf(!states.storySuggested, kept, DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS,
+                DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD);
+        dropIf(!states.adtima, kept, DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS,
+                DexKitAdtimaFingerprint.OFFLINE_WINDOW_METHOD,
+                DexKitAdtimaFingerprint.TRACKING_GATE_CLASS,
+                DexKitAdtimaFingerprint.TRACKING_GATE_METHOD);
+        dropIf(!states.storyAds, kept, DexKitStoryAdFingerprint.ANCHOR_CLASS,
+                DexKitStoryAdFingerprint.ANCHOR_BIND);
+        dropIf(!states.reactionSend, kept, DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS,
+                DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD,
+                DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS,
+                DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD);
+        dropIf(!states.recall, kept, DexKitRecallFingerprint.paths());
+        boolean chatAckOk = chatAckOk(loaderOf(host), kept);
+        boolean chatTypingOk = chatTypingOk(loaderOf(host), kept);
+        dropIf(!chatAckOk, kept,
+                DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS,
+                DexKitChatFingerprint.ANCHOR_ACK_METHOD);
+        dropIf(!chatTypingOk, kept,
+                DexKitChatFingerprint.ANCHOR_TYPING_CLASS,
+                DexKitChatFingerprint.ANCHOR_TYPING_METHOD);
         return kept;
+    }
+
+    private static void dropIf(boolean drop, Map<String, String> kept, String... anchors) {
+        if (drop) {
+            for (String anchor : anchors) kept.remove(anchor);
+        }
+    }
+
+    private static void dropIf(boolean drop, Map<String, String> kept, Iterable<String> anchors) {
+        if (drop) {
+            for (String anchor : anchors) kept.remove(anchor);
+        }
     }
 
     private static void filterStoryRequest(ClassLoader loader, Map<String, String> kept,
@@ -577,40 +497,34 @@ final class DexKitOverlayPreflight {
         }
     }
 
-    /** True when every bottom-tabs leaf the overlay synthesis requires is present. */
-    private static boolean tabsLeavesComplete(Map<String, String> kept) {
-        if (kept == null) {
+    private static boolean consumerAdaptersOk(ClassLoader loader, String adapters) {
+        if (loader == null || adapters == null || adapters.isEmpty()) return false;
+        try {
+            for (String name : adapters.split(",")) {
+                if (name.isEmpty() || !BottomTabsArrays.hasTabArrayFields(
+                        Class.forName(name, false, loader))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
             return false;
         }
-        return DexKitBottomTabsFingerprint.complete(kept);
+    }
+
+    private static boolean tabsLeavesComplete(Map<String, String> kept) {
+        return kept != null && DexKitBottomTabsFingerprint.complete(kept);
     }
 
     private static void dropBottomTabsLeaves(Map<String, String> kept) {
-        if (kept == null) {
-            return;
-        }
-        List<String> doomed = new ArrayList<>();
-        for (String key : kept.keySet()) {
-            if (key.startsWith("symbols.bottom_tabs.")) {
-                doomed.add(key);
-            }
-        }
-        for (String key : doomed) {
-            kept.remove(key);
-        }
+        if (kept != null) kept.keySet().removeIf(key -> key.startsWith("symbols.bottom_tabs."));
     }
 
     private static void dropIncompleteFamily(Map<String, String> kept, String... anchors) {
-        boolean complete = true;
         for (String anchor : anchors) {
             if (!kept.containsKey(anchor)) {
-                complete = false;
-                break;
-            }
-        }
-        if (!complete) {
-            for (String anchor : anchors) {
-                kept.remove(anchor);
+                for (String a : anchors) kept.remove(a);
+                return;
             }
         }
     }
@@ -622,26 +536,18 @@ final class DexKitOverlayPreflight {
     static String signerSha256(Context context) {
         try {
             android.content.pm.PackageManager manager = context.getPackageManager();
-            android.content.pm.PackageInfo info;
+            android.content.pm.Signature[] signatures;
             if (android.os.Build.VERSION.SDK_INT >= 28) {
-                info = manager.getPackageInfo(HostPackages.target(context),
+                android.content.pm.PackageInfo info = manager.getPackageInfo(
+                        HostPackages.target(context),
                         android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
-                if (info.signingInfo == null) {
-                    return "";
-                }
-                android.content.pm.Signature[] signatures =
-                        info.signingInfo.getApkContentsSigners();
-                if (signatures == null || signatures.length == 0) {
-                    return "";
-                }
-                return HashUtils.sha256(signatures[0].toByteArray());
+                signatures = info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
+            } else {
+                signatures = manager.getPackageInfo(HostPackages.target(context),
+                        android.content.pm.PackageManager.GET_SIGNATURES).signatures;
             }
-            info = manager.getPackageInfo(HostPackages.target(context),
-                    android.content.pm.PackageManager.GET_SIGNATURES);
-            if (info.signatures == null || info.signatures.length == 0) {
-                return "";
-            }
-            return HashUtils.sha256(info.signatures[0].toByteArray());
+            return signatures == null || signatures.length == 0
+                    ? "" : HashUtils.sha256(signatures[0].toByteArray());
         } catch (Throwable ignored) {
             return "";
         }

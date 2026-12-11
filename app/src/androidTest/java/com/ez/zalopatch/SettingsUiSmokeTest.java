@@ -52,26 +52,28 @@ public final class SettingsUiSmokeTest
 
     public void testDependencyPagesOpenInSingleHost() {
         StatusActivity activity = getActivity();
-        open(activity, SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_INBOX));
+        open(activity, SectionActivity.SettingsFragment.forSection(Tweaks.Section.INBOX.id));
         assertTrue(current(activity) instanceof SectionActivity.SettingsFragment);
 
-        open(activity, SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_CALLS));
+        open(activity, SectionActivity.SettingsFragment.forSection(Tweaks.Section.CALLS.id));
         assertTrue(current(activity) instanceof SectionActivity.SettingsFragment);
 
         SectionActivity.SettingsFragment backup =
-                SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_BACKUP);
+                SectionActivity.SettingsFragment.forSection(Tweaks.Section.BACKUP.id);
         open(activity, backup);
         assertNotNull(backup.findPreference(Tweaks.KEY_BACKUP_FREQUENT_PUSH));
         assertNotNull(backup.findPreference(Tweaks.KEY_BACKUP_PUSH_INTERVAL));
 
         SectionActivity.SettingsFragment security =
-                SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_SECURITY);
+                SectionActivity.SettingsFragment.forSection(Tweaks.Section.SECURITY.id);
         open(activity, security);
         assertNotNull(security.findPreference(Tweaks.KEY_PASSCODE_GRACE));
-        assertNotNull(security.findPreference(Tweaks.KEY_PASSCODE_GRACE_MS));
+        Preference graceDuration = security.findPreference(Tweaks.KEY_PASSCODE_GRACE_MS);
+        assertNotNull(graceDuration);
+        assertNull(graceDuration.getDependency());
 
         SectionActivity.SettingsFragment developer =
-                SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_DEVELOPER);
+                SectionActivity.SettingsFragment.forSection(Tweaks.Section.DEVELOPER.id);
         open(activity, developer);
         assertNotNull(developer.findPreference(StatusActivity.INTERNAL_ROOT_ACCESS));
         assertNotNull(developer.findPreference(
@@ -157,7 +159,7 @@ public final class SettingsUiSmokeTest
     public void testLargeTextDoesNotClipRowValuesOrStatusChips() {
         StatusActivity activity = getActivity();
         getInstrumentation().runOnMainSync(() -> {
-            for (String language : new String[] {"en", "vi"}) {
+            for (String language : new String[] {"en", "vi", "zh"}) {
                 android.content.res.Configuration configuration =
                         new android.content.res.Configuration(
                                 activity.getResources().getConfiguration());
@@ -171,8 +173,7 @@ public final class SettingsUiSmokeTest
                 android.view.View row = inflater.inflate(R.layout.zp_preference_row, null, false);
                 ZpRowPreference preference = PreferenceUi.info(context,
                         context.getString(R.string.zp_runtime_environment_title), null)
-                        .value(context.getString(R.string.zp_runtime_environment_summary,
-                                "LSPosed", context.getString(R.string.zp_capability_observed)));
+                        .value(context.getString(R.string.zp_runtime_environment_pending));
                 preference.onBindViewHolder(
                         androidx.preference.PreferenceViewHolder.createInstanceForTests(row));
                 measureForText(row, Math.round(288 * density));
@@ -398,15 +399,18 @@ public final class SettingsUiSmokeTest
         boolean initial = SettingsStore.getBoolean(activity, key);
         try {
             Map<String, String> loaded = new HashMap<>();
-            for (Settings.Setting<?> setting : Settings.all()) {
-                loaded.put(setting.key, setting.type == Settings.Type.BOOLEAN
-                        ? String.valueOf(SettingsStore.getBoolean(activity, setting.key))
-                        : String.valueOf(SettingsStore.getInt(activity, setting.key)));
+            for (Tweaks.SettingDef setting : Tweaks.ALL) {
+                loaded.put(setting.key(), setting instanceof Tweaks.Toggle
+                        ? String.valueOf(SettingsStore.getBoolean(activity, setting.key()))
+                        : setting instanceof Tweaks.StringSetting
+                                ? SettingsStore.getString(activity, setting.key())
+                                : String.valueOf(SettingsStore.getInt(activity, setting.key())));
             }
             loaded.put(NotificationRuleStore.MIRROR_KEY, NotificationRuleStore.encode(NotificationRuleStore.load(activity)));
+            loaded.put(TranslationApiStore.MIRROR_KEY, TranslationApiConfig.encode(TranslationApiStore.load(activity)));
             assertTrue(SettingsChanges.acknowledge(activity, new ConfigSnapshot(loaded,
                     "toggle-runtime-fixture", SettingsChanges.generation(activity), BuildConfig.VERSION_CODE)));
-            SectionActivity.SettingsFragment fragment = SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_NAVIGATION);
+            SectionActivity.SettingsFragment fragment = SectionActivity.SettingsFragment.forSection(Tweaks.Section.NAVIGATION.id);
             open(activity, fragment);
             Preference toggle = fragment.findPreference(key);
             assertNotNull(toggle);
@@ -444,7 +448,7 @@ public final class SettingsUiSmokeTest
                     assertTrue(SettingsStore.save(activity, values));
                     long revision = SettingsChanges.generation(activity);
                     SectionActivity.SettingsFragment fragment =
-                            SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_CHAT);
+                            SectionActivity.SettingsFragment.forSection(Tweaks.Section.CHAT.id);
                     open(activity, fragment);
                     getInstrumentation().runOnMainSync(() -> {
                         assertReactionControls(fragment, hide, emoji);
@@ -469,7 +473,7 @@ public final class SettingsUiSmokeTest
             assertTrue(SettingsStore.save(activity, Map.of(
                     Tweaks.KEY_HIDE_REACTION_ROW, true, Tweaks.KEY_CUSTOM_REACTION, true)));
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_CHAT);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.CHAT.id);
             open(activity, fragment);
             getInstrumentation().runOnMainSync(() -> {
                 ZpSwitchPreference emoji = fragment.findPreference(Tweaks.KEY_CUSTOM_REACTION);
@@ -546,30 +550,25 @@ public final class SettingsUiSmokeTest
         }
     }
 
-    public void testResourceHookRequirementUsesPendingThenUnavailableRendering() {
+    public void testZcloudBannerRemainsInteractiveUnderLspatchAndRuntimeModeRenders() {
         StatusActivity activity = getActivity();
         Map<String, ?> originalRuntime = RuntimeEnvironment.snapshotForTest(activity);
         try {
             RuntimeEnvironment.clearForTest(activity);
-            SectionActivity.SettingsFragment pending =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_INBOX);
-            open(activity, pending);
-            assertTrue(pending.findPreference(Tweaks.KEY_HIDE_ZCLOUD_BANNER)
-                    instanceof ZpSwitchPreference);
-
             long zaloVersion = SymbolSchema.installedZaloVersionCode(activity);
-            assertTrue(RuntimeEnvironment.record(activity, "lspatch", "unavailable",
+            assertTrue(RuntimeEnvironment.record(activity, "lspatch",
+                    RuntimeMode.Loader.LSPATCH_MANAGER.wireValue,
+                    RuntimeMode.ConfigOwner.COMPANION.wireValue,
+                    "wrapper_metadata:useManager=true",
                     BuildConfig.VERSION_CODE, zaloVersion));
-            SectionActivity.SettingsFragment unsupported =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_INBOX);
-            open(activity, unsupported);
-            Preference row = unsupported.findPreference(Tweaks.KEY_HIDE_ZCLOUD_BANNER);
+            SectionActivity.SettingsFragment inbox =
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.INBOX.id);
+            open(activity, inbox);
+            Preference row = inbox.findPreference(Tweaks.KEY_HIDE_ZCLOUD_BANNER);
             assertNotNull(row);
-            assertFalse(row instanceof ZpSwitchPreference);
-            assertFalse(row.isSelectable());
-            assertNull(row.getOnPreferenceChangeListener());
-            assertTrue(String.valueOf(row.getSummary()).contains(
-                    "did not expose resource hooks"));
+            assertTrue(row instanceof ZpSwitchPreference);
+            assertTrue(row.isSelectable());
+            assertNotNull(row.getOnPreferenceChangeListener());
         } finally {
             RuntimeEnvironment.restoreForTest(activity, originalRuntime);
         }
@@ -592,7 +591,7 @@ public final class SettingsUiSmokeTest
             assertTrue(seed.commit());
 
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_TELEMETRY);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.TELEMETRY.id);
             open(activity, fragment);
             Preference master = fragment.findPreference("internal.telemetry_master");
             Preference child = fragment.findPreference(Tweaks.KEY_DISABLE_EVENT_ANALYTICS);
@@ -661,12 +660,17 @@ public final class SettingsUiSmokeTest
         ConfigSnapshot[] captured = new ConfigSnapshot[1];
         SharedPreferences.OnSharedPreferenceChangeListener capture = (preferences, key) -> {
             Map<String, String> values = new HashMap<>();
-            for (Settings.Setting<?> setting : Settings.all()) {
-                values.put(setting.key, setting.type == Settings.Type.BOOLEAN
-                        ? String.valueOf(SettingsStore.getBoolean(activity, setting.key))
-                        : String.valueOf(SettingsStore.getInt(activity, setting.key)));
+            for (Tweaks.SettingDef setting : Tweaks.ALL) {
+                values.put(setting.key(), setting instanceof Tweaks.Toggle
+                        ? String.valueOf(SettingsStore.getBoolean(activity, setting.key()))
+                        : setting instanceof Tweaks.StringSetting
+                                ? SettingsStore.getString(activity, setting.key())
+                                : String.valueOf(SettingsStore.getInt(activity, setting.key())));
             }
-            try { values.put(NotificationRuleStore.MIRROR_KEY, NotificationRuleStore.encode(NotificationRuleStore.load(activity))); }
+            try {
+                values.put(NotificationRuleStore.MIRROR_KEY, NotificationRuleStore.encode(NotificationRuleStore.load(activity)));
+                values.put(TranslationApiStore.MIRROR_KEY, TranslationApiConfig.encode(TranslationApiStore.load(activity)));
+            }
             catch (Exception invalid) { throw new AssertionError(invalid); }
             captured[0] = new ConfigSnapshot(values, "telemetry-writer-test",
                     SettingsChanges.generation(activity), BuildConfig.VERSION_CODE);
@@ -677,7 +681,7 @@ public final class SettingsUiSmokeTest
             assertTrue(seed.commit());
             assertTrue(ui.edit().clear().commit());
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_TELEMETRY);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.TELEMETRY.id);
             open(activity, fragment);
             Preference master = fragment.findPreference("internal.telemetry_master");
             getInstrumentation().runOnMainSync(() -> {
@@ -710,7 +714,7 @@ public final class SettingsUiSmokeTest
         try {
             UiSettings.setDisplayMode(activity, UiSettings.MODE_SIMPLIFIED);
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_TELEMETRY);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.TELEMETRY.id);
             open(activity, fragment);
             Preference child = fragment.findPreference(Tweaks.KEY_DISABLE_EVENT_ANALYTICS);
 
@@ -818,17 +822,19 @@ public final class SettingsUiSmokeTest
             Preference language = fragment.findPreference(UiSettings.KEY_LANGUAGE);
             assertNull(fragment.findPreference(UiSettings.KEY_DISPLAY_MODE));
             assertTrue(language instanceof ZpListPreference);
-            assertEquals(2, ((ZpListPreference) language).getEntries().length);
+            assertEquals(3, ((ZpListPreference) language).getEntries().length);
             assertEquals("Tiếng Việt", String.valueOf(
                     ((ZpListPreference) language).getEntries()[0]));
             assertEquals("English", String.valueOf(
                     ((ZpListPreference) language).getEntries()[1]));
+            assertEquals("简体中文", String.valueOf(
+                    ((ZpListPreference) language).getEntries()[2]));
             assertEquals(activity.getString(R.string.zp_language_title),
                     String.valueOf(language.getTitle()));
             assertEquals(UiSettings.language(activity), ((ZpListPreference) language).getValue());
 
             SectionActivity.SettingsFragment developer =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_DEVELOPER);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.DEVELOPER.id);
             open(activity, developer);
             Preference displayHookDetail =
                     developer.findPreference(UiSettings.KEY_DISPLAY_MODE);
@@ -854,15 +860,37 @@ public final class SettingsUiSmokeTest
         assertEquals("Cá nhân", vietnamese.getString(R.string.zp_me_title));
         assertEquals("Disable event analytics",
                 vietnamese.getString(R.string.zp_tweak_disable_event_analytics));
-        assertEquals("Ngôn ngữ", vietnamese.getString(R.string.zp_language_title));
+        assertEquals("Interface language", vietnamese.getString(R.string.zp_language_title));
+        assertEquals("System default", vietnamese.getString(R.string.zp_embedded_language_system));
         assertEquals("Telemetry", vietnamese.getString(R.string.zp_telemetry_title));
         assertEquals("Self-check", vietnamese.getString(R.string.zp_self_check_page_title));
         assertEquals("Runtime environment",
                 vietnamese.getString(R.string.zp_runtime_environment_title));
         assertEquals("Root access", vietnamese.getString(R.string.zp_root_access_title));
-        assertEquals("Cần quyền root.", vietnamese.getString(R.string.zp_requirement_root));
+        assertEquals("Cần Android 10 trở lên để lưu bản ghi âm cuộc gọi.",
+                vietnamese.getString(R.string.zp_requirement_recording_storage));
         assertEquals("Có root: tự khởi động lại Zalo. Không có root: buộc dừng rồi mở lại.",
                 vietnamese.getString(R.string.zp_restart_manual_fallback_summary));
+    }
+
+    public void testChineseSettingsResourcesArePackaged() {
+        android.content.res.Configuration configuration = new android.content.res.Configuration(
+                getActivity().getResources().getConfiguration());
+        configuration.setLocale(java.util.Locale.forLanguageTag("zh"));
+        Context chinese = getActivity().createConfigurationContext(configuration);
+
+        assertEquals("Interface language", chinese.getString(R.string.zp_language_title));
+        assertEquals("System default", chinese.getString(R.string.zp_embedded_language_system));
+        assertEquals("简体中文", chinese.getString(R.string.zp_language_chinese));
+        assertEquals("“我的”页面", chinese.getString(R.string.zp_me_title));
+        assertEquals("遥测", chinese.getString(R.string.zp_telemetry_title));
+        assertEquals("功能", chinese.getString(R.string.zp_section_tweaks));
+        assertEquals("自检", chinese.getString(R.string.zp_self_check_page_title));
+        assertEquals("运行环境", chinese.getString(R.string.zp_runtime_environment_title));
+        assertEquals("Root 权限", chinese.getString(R.string.zp_root_access_title));
+        assertEquals("显示 Hook 详情", chinese.getString(R.string.zp_display_hook_detail_title));
+        assertEquals("已撤回", chinese.getString(R.string.zp_recalled_marker));
+        assertEquals("选择 emoji", chinese.getString(R.string.zp_emoji_picker_title));
     }
 
     public void testApplicationColdStartUsesSelectedLanguage() {
@@ -881,7 +909,8 @@ public final class SettingsUiSmokeTest
                     .putString(UiSettings.KEY_LANGUAGE, UiSettings.LANGUAGE_VIETNAMESE)
                     .commit());
             Context localized = UiSettings.localizedContext(context);
-            assertEquals("Ngôn ngữ", localized.getString(R.string.zp_language_title));
+            assertEquals("Cá nhân", localized.getString(R.string.zp_me_title));
+            assertEquals("Interface language", localized.getString(R.string.zp_language_title));
             assertEquals("Telemetry", localized.getString(R.string.zp_telemetry_title));
         } finally {
             SharedPreferences.Editor editor = preferences.edit();
@@ -926,7 +955,7 @@ public final class SettingsUiSmokeTest
     public void testSavedSettingsBannerLeavesLastRowFullyReachableWithoutMovingOnHide() {
         StatusActivity activity = getActivity();
         SectionActivity.SettingsFragment fragment =
-                SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_ADS);
+                SectionActivity.SettingsFragment.forSection(Tweaks.Section.ADS.id);
         open(activity, fragment);
         android.view.View banner = activity.findViewById(R.id.zp_apply_bar);
         androidx.recyclerview.widget.RecyclerView list = fragment.getListView();

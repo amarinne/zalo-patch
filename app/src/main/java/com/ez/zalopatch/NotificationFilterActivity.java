@@ -37,11 +37,11 @@ public final class NotificationFilterActivity {
                     getString(R.string.zp_filter_controls));
             ZpSection controlSection = ZpSection.in(controls);
             controlSection.add(toggle(context, target, Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS,
-                    getString(R.string.zp_filter_master_title),
-                    getString(R.string.zp_filter_master_summary)));
+                    getString(R.string.zp_tweak_hide_promo_notifications),
+                    getString(R.string.zp_tweak_hide_promo_notifications_summary)));
             controlSection.add(toggle(context, target, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY,
-                    getString(R.string.zp_history_record_title),
-                    getString(R.string.zp_history_record_summary)));
+                    getString(R.string.zp_tweak_record_notification_history),
+                    getString(R.string.zp_tweak_record_notification_history_summary)));
             ListPreference retention = retentionPreference(context, target, history);
             controlSection.addDependent(retention, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY);
             historyPage = PreferenceUi.nav(context,
@@ -55,7 +55,7 @@ public final class NotificationFilterActivity {
                         getString(R.string.zp_notification_history_title));
                 return true;
             });
-            controlSection.add(historyPage);
+            nextCard(controls).add(historyPage);
 
             PreferenceCategory lists = PreferenceUi.category(screen,
                     getString(R.string.zp_filter_custom_lists));
@@ -204,7 +204,6 @@ public final class NotificationFilterActivity {
             ZpListPreference retention = new ZpListPreference(context);
             retention.setKey(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION);
             retention.setTitle(R.string.zp_history_retention_title);
-            retention.setIcon(R.drawable.ic_zp_clock_fading);
             retention.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
             retention.setEntries(R.array.zp_history_retention_entries);
             retention.setEntryValues(R.array.zp_history_retention_values);

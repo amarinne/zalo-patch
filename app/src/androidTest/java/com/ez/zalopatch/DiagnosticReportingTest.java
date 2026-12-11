@@ -124,9 +124,10 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
 
         JSONObject product = root.getJSONObject("productMetadata");
         assertTrue(product.has("runtimeFramework"));
+        assertTrue(product.has("runtimeMode"));
+        assertTrue(product.has("configOwner"));
+        assertTrue(product.has("runtimeEvidence"));
         assertTrue(product.has("runtimeEnvironmentReported"));
-        assertTrue(product.has("resourceHooksObserved"));
-        assertTrue(product.has("resourceHooksStatus"));
         JSONObject remap = product.getJSONObject("remapEvidence");
         assertFalse(remap.getBoolean("requestedForReport"));
         assertTrue(remap.has("exactBundledProfileMapped"));
@@ -309,7 +310,9 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
         try {
             android.os.Bundle extras = new android.os.Bundle();
             extras.putString("framework", "lspatch");
-            extras.putBoolean("resource_hooks_observed", false);
+            extras.putString("runtime_mode", RuntimeMode.Loader.LSPATCH_MANAGER.wireValue);
+            extras.putString("config_owner", RuntimeMode.ConfigOwner.COMPANION.wireValue);
+            extras.putString("runtime_evidence", "wrapper_metadata:useManager=true");
             extras.putInt("module_version_code", BuildConfig.VERSION_CODE);
             extras.putLong("zalo_version_code", zaloVersion);
             android.os.Bundle response = getContext().getContentResolver().call(
@@ -320,14 +323,15 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
             RuntimeEnvironment.Snapshot provider = RuntimeEnvironment.current(getContext());
             assertTrue(provider.reported);
             assertEquals(RuntimeEnvironment.Framework.LSPATCH, provider.framework);
-            assertFalse(provider.resourceHooksObserved);
-            assertEquals(RuntimeEnvironment.ResourceHooks.PENDING, provider.resourceHooks);
+            assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, provider.loader);
+            assertEquals(RuntimeMode.ConfigOwner.COMPANION, provider.owner);
+            assertEquals("wrapper_metadata:useManager=true", provider.evidence);
 
             // A delayed report must not become evidence for the newly installed target version.
             android.os.Bundle stale = new android.os.Bundle(extras);
             stale.putLong("zalo_version_code", zaloVersion + 1L);
             stale.putString("framework", "lsposed");
-            stale.putString("resource_hooks_status", "observed");
+            stale.putString("runtime_mode", RuntimeMode.Loader.LSPOSED.wireValue);
             assertNull(getContext().getContentResolver().call(
                     android.net.Uri.parse("content://com.ez.zalopatch.config"),
                     "record_runtime_environment", null, stale));
@@ -337,7 +341,7 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
             RuntimeEnvironment.Snapshot retained = RuntimeEnvironment.current(getContext());
             assertTrue(retained.reported);
             assertEquals(RuntimeEnvironment.Framework.LSPATCH, retained.framework);
-            assertEquals(RuntimeEnvironment.ResourceHooks.PENDING, retained.resourceHooks);
+            assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, retained.loader);
             assertEquals(provider.updatedAtMs, retained.updatedAtMs);
 
             if (android.os.Build.VERSION.SDK_INT < 34) return;
@@ -345,20 +349,21 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
                     SelfCheckReceiver.ACTION_RECORD_RUNTIME_ENVIRONMENT)
                     .setComponent(new android.content.ComponentName(getContext(),
                             SelfCheckReceiver.class))
-                    .putExtra("framework", "lspatch")
-                    .putExtra("resource_hooks_status", "observed")
-                    .putExtra("resource_hooks_observed", true)
+                    .putExtra("framework", "lsposed")
+                    .putExtra("runtime_mode", RuntimeMode.Loader.LSPOSED.wireValue)
+                    .putExtra("config_owner", RuntimeMode.ConfigOwner.COMPANION.wireValue)
+                    .putExtra("runtime_evidence", "module_in_data_app")
                     .putExtra("module_version_code", BuildConfig.VERSION_CODE)
                     .putExtra("zalo_version_code", zaloVersion);
             android.app.BroadcastOptions options = android.app.BroadcastOptions.makeBasic();
             options.setShareIdentityEnabled(true);
             getContext().sendBroadcast(fallback, null, options.toBundle());
             long deadline = android.os.SystemClock.uptimeMillis() + 2_000L;
-            while (!RuntimeEnvironment.current(getContext()).resourceHooksObserved
+            while (RuntimeEnvironment.current(getContext()).loader != RuntimeMode.Loader.LSPOSED
                     && android.os.SystemClock.uptimeMillis() < deadline) {
                 android.os.SystemClock.sleep(25L);
             }
-            assertTrue(RuntimeEnvironment.current(getContext()).resourceHooksObserved);
+            assertEquals(RuntimeMode.Loader.LSPOSED, RuntimeEnvironment.current(getContext()).loader);
         } finally {
             RuntimeEnvironment.restoreForTest(getContext(), previous);
         }

@@ -45,13 +45,17 @@ final class SettingsChanges {
                 keys.remove(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION);
                 return keys.size();
             }
+            boolean translationActive = Boolean.parseBoolean(active.values.get(Tweaks.KEY_AUTO_TRANSLATE));
             int count = 0;
-            for (Settings.Setting<?> setting : Settings.all()) {
-                if (!setting.requiresRestart()) continue;
-                String saved = setting.type == Settings.Type.BOOLEAN
-                        ? String.valueOf(SettingsStore.getBoolean(context, setting.key))
-                        : String.valueOf(SettingsStore.getInt(context, setting.key));
-                String loaded = active.values.getOrDefault(setting.key, String.valueOf(setting.defaultValue));
+            for (Tweaks.SettingDef setting : Tweaks.ALL) {
+                if (!setting.requiresRestart()
+                        || (translationActive && Tweaks.isLiveTranslationKey(setting.key()))) continue;
+                String saved = setting instanceof Tweaks.Toggle
+                        ? String.valueOf(SettingsStore.getBoolean(context, setting.key()))
+                        : (setting instanceof Tweaks.StringSetting
+                        ? SettingsStore.getString(context, setting.key())
+                        : String.valueOf(SettingsStore.getInt(context, setting.key())));
+                String loaded = active.values.getOrDefault(setting.key(), String.valueOf(setting.defaultValue()));
                 if (!saved.equals(loaded)) count++;
             }
             try {
@@ -60,14 +64,22 @@ final class SettingsChanges {
                         active.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR)));
                 if (!saved.equals(loaded)) count++;
             } catch (Exception invalid) { count++; }
+            if (!translationActive) {
+                try {
+                    String savedApi = TranslationApiConfig.redactedJson(
+                            TranslationApiConfig.encode(TranslationApiStore.load(context)));
+                    String loadedApi = TranslationApiConfig.redactedJson(
+                            active.values.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR));
+                    if (!savedApi.equals(loadedApi)) count++;
+                } catch (Exception invalid) { count++; }
+            }
             return count;
         }
     }
 
     static boolean runtimeBoolean(Context context, String key) {
         ConfigSnapshot active = active(context);
-        return active == null ? Settings.defaultBoolean(key)
-                : Boolean.parseBoolean(active.values.getOrDefault(key, String.valueOf(Settings.defaultBoolean(key))));
+        return active != null && Boolean.parseBoolean(active.values.get(key));
     }
 
     static boolean acknowledge(Context context, ConfigSnapshot snapshot) {
@@ -75,7 +87,7 @@ final class SettingsChanges {
             try {
                 SharedPreferences preferences = preferences(context);
                 String before = preferences.getString(ACTIVE, null);
-                if (preferences.edit().putString(ACTIVE, snapshot.settingsOnly().encode()).commit()) return true;
+                if (preferences.edit().putString(ACTIVE, snapshot.redactedForUiAudit().encode()).commit()) return true;
                 SharedPreferences.Editor rollback = preferences.edit();
                 if (before == null) rollback.remove(ACTIVE);
                 else rollback.putString(ACTIVE, before);

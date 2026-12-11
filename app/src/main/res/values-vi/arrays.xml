@@ -31,4 +31,139 @@
         <item>30 phút</item>
         <item>1 giờ</item>
     </string-array>
+    <string-array name="zp_translate_target_lang_entries">
+        <item>Tự động (theo ngôn ngữ máy)</item>
+        <item>English</item>
+        <item>Tiếng Việt</item>
+        <item>中文 (简体)</item>
+        <item>日本語</item>
+        <item>한국어</item>
+        <item>ไทย</item>
+        <item>Bahasa Indonesia</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Русский</item>
+        <item>中文 (繁體)</item>
+        <item>Português</item>
+        <item>Italiano</item>
+        <item>Nederlands</item>
+        <item>Polski</item>
+        <item>Türkçe</item>
+        <item>العربية (Arabic)</item>
+        <item>हिन्दी (Hindi)</item>
+        <item>Bahasa Melayu</item>
+        <item>Filipino (Tagalog)</item>
+        <item>ភាសាខ្មែរ (Khmer)</item>
+        <item>ລາວ (Lao)</item>
+        <item>မြန်မာ (Burmese)</item>
+        <item>Українська (Ukrainian)</item>
+        <item>Čeština</item>
+        <item>Svenska</item>
+        <item>Norsk</item>
+        <item>Dansk</item>
+        <item>Suomi</item>
+        <item>Ελληνικά (Greek)</item>
+        <item>עברית (Hebrew)</item>
+        <item>فارسی (Persian)</item>
+        <item>বাংলা (Bengali)</item>
+        <item>اردو (Urdu)</item>
+        <item>தமிழ் (Tamil)</item>
+        <item>తెలుగు (Telugu)</item>
+        <item>मराठी (Marathi)</item>
+        <item>ગુજરાતી (Gujarati)</item>
+        <item>ਪੰਜਾਬੀ (Punjabi)</item>
+        <item>Română</item>
+        <item>Magyar</item>
+        <item>Български (Bulgarian)</item>
+        <item>Hrvatski</item>
+        <item>Slovenčina</item>
+        <item>Српски (Serbian)</item>
+        <item>Català</item>
+        <item>Қазақша (Kazakh)</item>
+        <item>Oʻzbekcha</item>
+        <item>Kiswahili</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_lang_entries">
+        <item>Tự động (theo ngôn ngữ cuộc trò chuyện)</item>
+        <item>English</item>
+        <item>Tiếng Việt</item>
+        <item>中文 (简体)</item>
+        <item>日本語</item>
+        <item>한국어</item>
+        <item>ไทย</item>
+        <item>Bahasa Indonesia</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Русский</item>
+        <item>中文 (繁體)</item>
+        <item>Português</item>
+        <item>Italiano</item>
+        <item>Nederlands</item>
+        <item>Polski</item>
+        <item>Türkçe</item>
+        <item>العربية (Arabic)</item>
+        <item>हिन्दी (Hindi)</item>
+        <item>Bahasa Melayu</item>
+        <item>Filipino (Tagalog)</item>
+        <item>ភាសាខ្មែរ (Khmer)</item>
+        <item>ລາວ (Lao)</item>
+        <item>မြန်မာ (Burmese)</item>
+        <item>Українська (Ukrainian)</item>
+        <item>Čeština</item>
+        <item>Svenska</item>
+        <item>Norsk</item>
+        <item>Dansk</item>
+        <item>Suomi</item>
+        <item>Ελληνικά (Greek)</item>
+        <item>עברית (Hebrew)</item>
+        <item>فارسی (Persian)</item>
+        <item>বাংলা (Bengali)</item>
+        <item>اردو (Urdu)</item>
+        <item>தமிழ் (Tamil)</item>
+        <item>తెలుగు (Telugu)</item>
+        <item>मराठी (Marathi)</item>
+        <item>ગુજરાતી (Gujarati)</item>
+        <item>ਪੰਜਾਬੀ (Punjabi)</item>
+        <item>Română</item>
+        <item>Magyar</item>
+        <item>Български (Bulgarian)</item>
+        <item>Hrvatski</item>
+        <item>Slovenčina</item>
+        <item>Српски (Serbian)</item>
+        <item>Català</item>
+        <item>Қазақша (Kazakh)</item>
+        <item>Oʻzbekcha</item>
+        <item>Kiswahili</item>
+    </string-array>
+    <string-array name="zp_translate_trigger_entries">
+        <item>Gợi ý dịch trong chat khác ngôn ngữ</item>
+        <item>Tự động dịch mọi cuộc trò chuyện</item>
+        <item>Chỉ qua menu nhấn giữ</item>
+    </string-array>
+    <string-array name="zp_translate_display_entries">
+        <item>Bản dịch trước (mở rộng xem gốc)</item>
+        <item>Song ngữ (gốc + bản dịch)</item>
+        <item>Chỉ hiện bản dịch</item>
+    </string-array>
+    <string-array name="zp_translate_engine_entries">
+        <item>Google Dịch (miễn phí)</item>
+        <item>AI tùy chỉnh</item>
+        <item>AI tùy chỉnh + dự phòng Google</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_entries">
+        <item>Tắt</item>
+        <item>Xem trước trực tiếp</item>
+        <item>Nút Dịch</item>
+    </string-array>
+    <string-array name="zp_translate_api_providers">
+        <item>OpenAI</item>
+        <item>Gemini</item>
+        <item>OpenRouter</item>
+        <item>DeepSeek</item>
+        <item>Groq</item>
+        <item>Cục bộ (Ollama)</item>
+        <item>Tùy chỉnh</item>
+    </string-array>
 </resources>

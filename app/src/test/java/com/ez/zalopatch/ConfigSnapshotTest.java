@@ -98,6 +98,26 @@ public final class ConfigSnapshotTest {
         assertNull(ConfigSnapshot.decodeProperty(compact, 329, null));
     }
 
+    @Test public void propertyAndUiAuditSnapshotsNeverContainPlaintextTranslationApiKey() throws Exception {
+        String apiJson = TranslationApiConfig.encode(new TranslationApiConfig(
+                "https://api.example.com/v1", "sk-super-secret-key-9876", "gpt-4o-mini", ""));
+        ConfigSnapshot snapshot = new ConfigSnapshot(Map.of(
+                Tweaks.KEY_AUTO_TRANSLATE, "true",
+                NotificationRuleStore.MIRROR_KEY, "{}",
+                ModulePreferences.KEY_TRANSLATION_API_MIRROR, apiJson), "secret-check", 3, 410);
+        String propEncoded = snapshot.propertySnapshot().encode();
+        assertFalse(propEncoded.contains("sk-super-secret-key-9876"));
+        assertFalse(propEncoded.contains(ModulePreferences.KEY_TRANSLATION_API_MIRROR));
+        String auditEncoded = snapshot.redactedForUiAudit().encode();
+        assertFalse(auditEncoded.contains("sk-super-secret-key-9876"));
+        assertTrue(auditEncoded.contains("sha256:"));
+        String providerRedacted = String.valueOf(TranslationApiConfig.redactPreferenceValue(
+                ModulePreferences.KEY_TRANSLATION_API_PREF, apiJson));
+        assertFalse(providerRedacted.contains("sk-super-secret-key-9876"));
+        assertTrue(providerRedacted.contains("sha256:"));
+        assertEquals("plain", TranslationApiConfig.redactPreferenceValue("other.key", "plain"));
+    }
+
     @Test public void invalidOrUnavailableSnapshotFailsClosed() throws Exception {
         assertNull(ConfigSnapshot.decode(null, 319));
         assertNull(ConfigSnapshot.decode("garbage", 319));
@@ -108,5 +128,23 @@ public final class ConfigSnapshotTest {
             new ConfigSnapshot(Map.of("payload", "x".repeat(ConfigSnapshot.MAX_BYTES)), "id", 1, 319).encode();
             fail("oversized snapshot accepted");
         } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void translationLiveSnapshotScopesKeysHostVersionAndRejectsNonTranslationKeys() throws Exception {
+        String encoded = ConfigSnapshot.encodeTranslationLive(Map.of(
+                Tweaks.KEY_AUTO_TRANSLATE, "true",
+                Tweaks.KEY_HIDE_DISCOVERY_TAB, "true",
+                Tweaks.KEY_TRANSLATE_TRIGGER_MODE, "2",
+                Tweaks.KEY_TRANSLATE_READ_LANGS, "ja-JP, en",
+                Tweaks.KEY_TRANSLATE_OUTGOING_MODE, "2"), HostPackages.ZALO, 7L, 420);
+        ConfigSnapshot decoded = ConfigSnapshot.decodeTranslationLive(encoded, HostPackages.ZALO, 420);
+        assertNotNull(decoded);
+        assertEquals(7L, decoded.generation);
+        assertFalse(decoded.values.containsKey(Tweaks.KEY_AUTO_TRANSLATE));
+        assertFalse(decoded.values.containsKey(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("0", decoded.values.get(Tweaks.KEY_TRANSLATE_TRIGGER_MODE));
+        assertEquals("en,ja", decoded.values.get(Tweaks.KEY_TRANSLATE_READ_LANGS));
+        assertNull(ConfigSnapshot.decodeTranslationLive(encoded, "com.zing.zalo.clone", 420));
+        assertNull(ConfigSnapshot.decodeTranslationLive(encoded, HostPackages.ZALO, 421));
     }
 }

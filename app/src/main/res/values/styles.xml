@@ -6,7 +6,7 @@
         <item name="colorSurface">@color/zp_surface</item>
         <item name="colorSurfaceVariant">@color/zp_surface_variant</item>
         <item name="android:colorAccent">@color/zp_primary</item>
-        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">@color/zp_page_background</item>
         <item name="android:statusBarColor">@color/zp_row_surface</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>

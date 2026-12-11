@@ -106,6 +106,8 @@ public final class DexKitAnchors {
         ANCHORS.add(new Anchor("symbols.bottom_tabs.me_enabled_field", Kind.FIELD));
         ANCHORS.add(new Anchor("symbols.bottom_tabs.icons_field", Kind.FIELD));
         ANCHORS.add(new Anchor("symbols.bottom_tabs.preloaded_field", Kind.FIELD));
+        ANCHORS.add(new Anchor(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS,
+                Kind.CLASS_LIST));
         // Me TabMe-builder family (item layer derived at runtime, not resolved).
         ANCHORS.add(new Anchor("symbols.me.current_builder_method", Kind.METHOD));
         // Inbox category field (normal items and adapter runtime-derived).
@@ -203,6 +205,16 @@ public final class DexKitAnchors {
         // Split typing use-case owner (26.12+) and TabMe full-Zinstant predicate.
         ANCHORS.add(new Anchor("symbols.chat.send_typing_class", Kind.CLASS));
         ANCHORS.add(new Anchor("symbols.me.full_zinstant_predicate_method", Kind.METHOD));
+        // Native message and input translation family.
+        for (String name : DexKitTranslationFingerprint.CLASSES) {
+            ANCHORS.add(new Anchor(DexKitTranslationFingerprint.PREFIX + name, Kind.CLASS));
+        }
+        for (String name : DexKitTranslationFingerprint.METHODS) {
+            ANCHORS.add(new Anchor(DexKitTranslationFingerprint.PREFIX + name, Kind.METHOD));
+        }
+        for (String name : DexKitTranslationFingerprint.FIELDS) {
+            ANCHORS.add(new Anchor(DexKitTranslationFingerprint.PREFIX + name, Kind.FIELD));
+        }
     }
 
     private DexKitAnchors() {

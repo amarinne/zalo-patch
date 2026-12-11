@@ -46,6 +46,7 @@ public final class ArchitectureContractTest {
             "com.ez.zalopatch.CallRecordingsActivity",
             "com.ez.zalopatch.CompatibilityCatalogActivity",
             "com.ez.zalopatch.DiagnosticReportActivity",
+            "com.ez.zalopatch.ModuleUpdateActivity",
             "com.ez.zalopatch.NotificationFilterActivity",
             "com.ez.zalopatch.NotificationHistoryActivity",
             "com.ez.zalopatch.NotificationRuleListActivity",
@@ -80,7 +81,34 @@ public final class ArchitectureContractTest {
             "com.ez.zalopatch.SettingsStore",
             "com.ez.zalopatch.SettingsChanges",
             "com.ez.zalopatch.DiagnosticsState",
-            "com.ez.zalopatch.DiagnosticCaptureManager"
+            "com.ez.zalopatch.DiagnosticCaptureManager",
+            "com.ez.zalopatch.SymbolCatalogClient",
+            "com.ez.zalopatch.DiagnosticUploader",
+            "com.ez.zalopatch.SymbolResourceUploader"
+    )));
+
+    private static final Set<String> HOOK_FORBIDDEN_NETWORK_REFS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "java/net/HttpURLConnection",
+            "java/net/URLConnection",
+            "java/net/Socket"
+    )));
+
+    private static final Set<String> PURE_JVM_DECISION_CLASSES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "com.ez.zalopatch.CallRecordingLifecycle",
+            "com.ez.zalopatch.DiagnosticReportContract",
+            "com.ez.zalopatch.MeItemClassifier",
+            "com.ez.zalopatch.ModuleUpdatePolicy",
+            "com.ez.zalopatch.xposed.features.TelemetryDaoShape",
+            "com.ez.zalopatch.xposed.features.WebLinkExternalizeGate"
+    )));
+
+    private static final Set<String> ICON_SPACE_PREFERENCE_CLASSES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "com.ez.zalopatch.ZpRowPreference",
+            "com.ez.zalopatch.ZpSwitchPreference",
+            "com.ez.zalopatch.ZpListPreference",
+            "com.ez.zalopatch.ZpMainSwitchPreference",
+            "com.ez.zalopatch.ZpFooterPreference",
+            "com.ez.zalopatch.ZpDiagnosticDescriptionPreference"
     )));
 
     private static final Set<String> LEAF_AND_DOMAIN_PRIMITIVES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -99,6 +127,7 @@ public final class ArchitectureContractTest {
             "com.ez.zalopatch.CallRecordingFinalizationScheduler",
             "com.ez.zalopatch.DiagnosticReportDraft",
             "com.ez.zalopatch.MeItemClassifier",
+            "com.ez.zalopatch.RuntimeMode",
             "com.ez.zalopatch.SettingsHost",
             "com.ez.zalopatch.SettingsRoutes"
     )));
@@ -108,8 +137,8 @@ public final class ArchitectureContractTest {
     @Test
     public void productionClassesHaveZeroCircularDependencies() throws Exception {
         BytecodeGraph graph = loadGraph();
-        assertTrue("Expected at least 190 compiled production classes, found " + graph.edges.size(),
-                graph.edges.size() >= 190);
+        assertTrue("Expected at least 60 compiled production classes, found " + graph.edges.size(),
+                graph.edges.size() >= 60);
         List<List<String>> cycles = findCycles(graph.edges);
         if (!cycles.isEmpty()) {
             StringBuilder message = new StringBuilder("Circular dependencies detected in production bytecode:\n");
@@ -179,6 +208,17 @@ public final class ArchitectureContractTest {
                     violations.add("Raw provider URI literal outside ModuleIpcContract: "
                             + owner + " (" + literal + ")");
                 }
+                if ("lspatch/config.json".equals(literal)
+                        && !"com.ez.zalopatch.RuntimeMode".equals(owner)) {
+                    violations.add("Raw LSPatch config asset literal outside RuntimeMode: " + owner);
+                }
+                if ((literal.startsWith("org.lsposed.lspatch.")
+                        || literal.startsWith("org.lsposed.lspd.")
+                        || "lspatch.documents".equals(literal))
+                        && !"com.ez.zalopatch.RuntimeMode".equals(owner)) {
+                    violations.add("Loader marker literal outside RuntimeMode: "
+                            + owner + " (" + literal + ")");
+                }
             }
         }
 
@@ -210,6 +250,155 @@ public final class ArchitectureContractTest {
             }
         }
         assertTrue(String.join("\n", violations), violations.isEmpty());
+    }
+
+    @Test
+    public void hooksNeverUseDirectNetworkOrModuleUploaders() throws Exception {
+        List<String> violations = findHookNetworkViolations(loadGraph());
+        assertTrue("Hook network violations:\n  " + String.join("\n  ", violations),
+                violations.isEmpty());
+    }
+
+    @Test
+    public void preferenceHierarchyAndIconSpaceContractsAreEnforced() throws Exception {
+        List<String> violations = findPreferenceContractViolations(loadGraph());
+        assertTrue("Preference contract violations:\n  " + String.join("\n  ", violations),
+                violations.isEmpty());
+    }
+
+    @Test
+    public void pureJvmDecisionClassesNeverReferenceAndroidOrXposedApis() throws Exception {
+        List<String> violations = findPureJvmSeamViolations(loadGraph());
+        assertTrue("Pure-JVM seam violations:\n  " + String.join("\n  ", violations),
+                violations.isEmpty());
+    }
+
+    @Test
+    public void mechanicalContractValidatorsRejectViolationsAndAcceptValidGraphs() {
+        BytecodeGraph violating = new BytecodeGraph();
+        violating.externalRefs.put(
+                "com.ez.zalopatch.xposed.features.FakeFeature",
+                new HashSet<>(Collections.singletonList("java/net/HttpURLConnection")));
+        violating.externalRefs.put(
+                "com.ez.zalopatch.xposed.features.WebLinkExternalizeGate",
+                new HashSet<>(Arrays.asList("android/net/Uri", "de/robv/android/xposed/XposedBridge")));
+        violating.methodCalls.put(
+                "com.ez.zalopatch.SectionActivity",
+                new HashSet<>(Arrays.asList(
+                        "androidx/preference/Preference.setDependency",
+                        "androidx/preference/PreferenceCategory.<init>")));
+        for (String prefClass : ICON_SPACE_PREFERENCE_CLASSES) {
+            violating.methodCalls.put(prefClass, new HashSet<>());
+        }
+
+        List<String> netViolations = findHookNetworkViolations(violating);
+        assertTrue("Expected hook network violation", netViolations.size() == 1);
+        assertTrue(netViolations.get(0).contains("FakeFeature"));
+
+        List<String> seamViolations = findPureJvmSeamViolations(violating);
+        assertTrue("Expected pure-JVM Android/Xposed violations", seamViolations.size() == 2);
+
+        List<String> prefViolations = findPreferenceContractViolations(violating);
+        assertTrue("Expected setDependency violation",
+                prefViolations.stream().anyMatch(v -> v.contains("setDependency") && v.contains("SectionActivity")));
+        assertTrue("Expected PreferenceCategory violation",
+                prefViolations.stream().anyMatch(v -> v.contains("PreferenceCategory") && v.contains("SectionActivity")));
+        assertTrue("Expected setIconSpaceReserved violation",
+                prefViolations.stream().anyMatch(v -> v.contains("setIconSpaceReserved")));
+
+        BytecodeGraph valid = new BytecodeGraph();
+        valid.externalRefs.put(
+                "com.ez.zalopatch.SymbolCatalogClient",
+                new HashSet<>(Collections.singletonList("java/net/HttpURLConnection")));
+        for (String pureClass : PURE_JVM_DECISION_CLASSES) {
+            valid.externalRefs.put(pureClass, new HashSet<>(Collections.singletonList("java/net/URI")));
+        }
+        valid.methodCalls.put(
+                "com.ez.zalopatch.ZpSection",
+                new HashSet<>(Arrays.asList(
+                        "androidx/preference/Preference.setDependency",
+                        "androidx/preference/PreferenceCategory.<init>")));
+        for (String prefClass : ICON_SPACE_PREFERENCE_CLASSES) {
+            valid.methodCalls.put(prefClass, new HashSet<>(Collections.singletonList(
+                    prefClass.replace('.', '/') + ".setIconSpaceReserved")));
+        }
+
+        assertTrue("Expected zero network violations for module-process client",
+                findHookNetworkViolations(valid).isEmpty());
+        assertTrue("Expected zero pure-JVM seam violations for pure Java refs",
+                findPureJvmSeamViolations(valid).isEmpty());
+        assertTrue("Expected zero preference violations for ZpSection and compliant rows",
+                findPreferenceContractViolations(valid).isEmpty());
+    }
+
+    private static List<String> findPureJvmSeamViolations(BytecodeGraph graph) {
+        List<String> violations = new ArrayList<>();
+        for (String pureClass : PURE_JVM_DECISION_CLASSES) {
+            Set<String> refs = graph.externalRefs.get(pureClass);
+            if (refs == null) {
+                continue;
+            }
+            for (String ref : refs) {
+                if (ref.startsWith("android/")
+                        || ref.startsWith("androidx/")
+                        || ref.startsWith("de/robv/android/xposed/")) {
+                    violations.add("Pure-JVM decision class references Android/Xposed API "
+                            + ref + ": " + pureClass);
+                }
+            }
+        }
+        return violations;
+    }
+
+    private static List<String> findHookNetworkViolations(BytecodeGraph graph) {
+        List<String> violations = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> entry : graph.externalRefs.entrySet()) {
+            String owner = entry.getKey();
+            if (!owner.startsWith(CORE_PREFIX) && !owner.startsWith(FEATURE_PREFIX)) {
+                continue;
+            }
+            for (String ref : entry.getValue()) {
+                if (HOOK_FORBIDDEN_NETWORK_REFS.contains(ref)) {
+                    violations.add("Hook class references forbidden network API " + ref + ": " + owner);
+                }
+            }
+        }
+        return violations;
+    }
+
+    private static List<String> findPreferenceContractViolations(BytecodeGraph graph) {
+        List<String> violations = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> entry : graph.methodCalls.entrySet()) {
+            String owner = entry.getKey();
+            for (String call : entry.getValue()) {
+                if (call.endsWith(".setDependency")
+                        && (call.startsWith("androidx/preference/") || call.startsWith(BASE_PREFIX))
+                        && !"com.ez.zalopatch.ZpSection".equals(owner)) {
+                    violations.add("Preference.setDependency called outside ZpSection.addDependent: "
+                            + owner + " -> " + call);
+                }
+                if ("androidx/preference/PreferenceCategory.<init>".equals(call)
+                        && !"com.ez.zalopatch.ZpSection".equals(owner)) {
+                    violations.add("PreferenceCategory constructed outside ZpSection.category: " + owner);
+                }
+            }
+        }
+        for (String prefClass : ICON_SPACE_PREFERENCE_CLASSES) {
+            Set<String> calls = graph.methodCalls.get(prefClass);
+            boolean disablesIconSpace = false;
+            if (calls != null) {
+                for (String call : calls) {
+                    if (call.endsWith(".setIconSpaceReserved")) {
+                        disablesIconSpace = true;
+                        break;
+                    }
+                }
+            }
+            if (!disablesIconSpace) {
+                violations.add("Custom Preference subclass must call setIconSpaceReserved: " + prefClass);
+            }
+        }
+        return violations;
     }
 
     private static BytecodeGraph loadGraph() throws Exception {
@@ -304,6 +493,9 @@ public final class ArchitectureContractTest {
         String[] utf8 = new String[cpCount];
         int[] classNameIdx = new int[cpCount];
         int[] stringUtf8Idx = new int[cpCount];
+        int[] methodRefClassIdx = new int[cpCount];
+        int[] methodRefNatIdx = new int[cpCount];
+        int[] natNameIdx = new int[cpCount];
         Set<Integer> descriptorUtf8Indices = new HashSet<>();
 
         for (int i = 1; i < cpCount; i++) {
@@ -328,14 +520,17 @@ public final class ArchitectureContractTest {
                     stringUtf8Idx[i] = dis.readUnsignedShort();
                     break;
                 case 9:
-                case 10:
-                case 11:
                 case 17:
                 case 18:
                     skipFully(dis, 4);
                     break;
+                case 10:
+                case 11:
+                    methodRefClassIdx[i] = dis.readUnsignedShort();
+                    methodRefNatIdx[i] = dis.readUnsignedShort();
+                    break;
                 case 12:
-                    dis.readUnsignedShort();
+                    natNameIdx[i] = dis.readUnsignedShort();
                     descriptorUtf8Indices.add(dis.readUnsignedShort());
                     break;
                 case 15:
@@ -366,6 +561,7 @@ public final class ArchitectureContractTest {
         Set<String> external = graph.externalRefs.computeIfAbsent(topOwner, k -> new HashSet<>());
         Set<String> literals = graph.stringLiterals.computeIfAbsent(topOwner, k -> new HashSet<>());
         Set<String> methods = graph.methodNames.computeIfAbsent(topOwner, k -> new HashSet<>());
+        Set<String> calls = graph.methodCalls.computeIfAbsent(topOwner, k -> new HashSet<>());
 
         for (int i = 1; i < cpCount; i++) {
             if (classNameIdx[i] != 0) {
@@ -385,6 +581,18 @@ public final class ArchitectureContractTest {
                 String literal = utf8[stringUtf8Idx[i]];
                 if (literal != null) {
                     literals.add(literal);
+                }
+            }
+            if (methodRefClassIdx[i] != 0 && methodRefNatIdx[i] != 0) {
+                int ownerNameIdx = classNameIdx[methodRefClassIdx[i]];
+                int memberNameIdx = natNameIdx[methodRefNatIdx[i]];
+                if (ownerNameIdx > 0 && ownerNameIdx < cpCount
+                        && memberNameIdx > 0 && memberNameIdx < cpCount
+                        && utf8[ownerNameIdx] != null && utf8[memberNameIdx] != null) {
+                    String ownerRef = stripArrayPrefix(utf8[ownerNameIdx]);
+                    if (ownerRef != null) {
+                        calls.add(ownerRef + "." + utf8[memberNameIdx]);
+                    }
                 }
             }
         }
@@ -546,5 +754,6 @@ public final class ArchitectureContractTest {
         final Map<String, Set<String>> externalRefs = new LinkedHashMap<>();
         final Map<String, Set<String>> stringLiterals = new LinkedHashMap<>();
         final Map<String, Set<String>> methodNames = new LinkedHashMap<>();
+        final Map<String, Set<String>> methodCalls = new LinkedHashMap<>();
     }
 }

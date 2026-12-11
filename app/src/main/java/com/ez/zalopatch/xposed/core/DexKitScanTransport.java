@@ -11,9 +11,11 @@ import com.ez.zalopatch.DexKitCache;
 import com.ez.zalopatch.DexKitMirror;
 import com.ez.zalopatch.DexKitPilotPolicy;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
+import com.ez.zalopatch.EmbeddedConfig;
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.HostPackages;
 import com.ez.zalopatch.ModuleIpcContract;
+import com.ez.zalopatch.RuntimeMode;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -66,6 +68,10 @@ final class DexKitScanTransport {
     }
 
     static void clearCache(Context context) {
+        if (HookConfig.isStandaloneEmbedded()) {
+            EmbeddedConfig.clearDexKitCache(context);
+            return;
+        }
         try {
             if (context.getContentResolver().call(ModuleIpcContract.providerUri(),
                     ModuleIpcContract.METHOD_CLEAR_DEXKIT_CACHE, null, null) != null) {
@@ -84,6 +90,9 @@ final class DexKitScanTransport {
     }
 
     static void recordFailure(Context context, HostIdentity host, String reason) {
+        if (HookConfig.isStandaloneEmbedded()) {
+            return;
+        }
         try {
             Bundle extras = new Bundle();
             extras.putString("reason", reason);
@@ -103,6 +112,12 @@ final class DexKitScanTransport {
     }
 
     static Bundle recordCache(Context context, String json) {
+        if (HookConfig.isStandaloneEmbedded()) {
+            boolean saved = EmbeddedConfig.writeDexKitCache(context, json);
+            Bundle result = new Bundle();
+            result.putBoolean("recorded", saved);
+            return result;
+        }
         try {
             Bundle extras = new Bundle();
             extras.putString("json", json);
@@ -122,17 +137,48 @@ final class DexKitScanTransport {
         }
     }
 
-    static Bundle claimScan(Context context, HostIdentity host) {
+    static final class ClaimResult implements AutoCloseable {
+        final Bundle bundle;
+        private final EmbeddedConfig.ScanLease lease;
+
+        ClaimResult(Bundle bundle, EmbeddedConfig.ScanLease lease) {
+            this.bundle = bundle;
+            this.lease = lease;
+        }
+
+        @Override
+        public void close() {
+            if (lease != null) {
+                lease.close();
+            }
+        }
+    }
+
+    static ClaimResult claimScan(Context context, HostIdentity host) {
+        if (HookConfig.isStandaloneEmbedded()) {
+            EmbeddedConfig.ScanLease lease = EmbeddedConfig.tryClaimDexKitScanLock(context);
+            Bundle embedded = new Bundle();
+            if (lease != null) {
+                embedded.putBoolean("allowed", true);
+                embedded.putString("reason", "embedded");
+                embedded.putInt("failures", 0);
+            } else {
+                embedded.putBoolean("allowed", false);
+                embedded.putString("reason", "embedded scan already in progress");
+                embedded.putInt("failures", 0);
+            }
+            return new ClaimResult(embedded, lease);
+        }
         Bundle provider = providerCall(context, ModuleIpcContract.METHOD_CLAIM_DEXKIT_SCAN,
                 String.valueOf(host.versionCode), claimExtras(host));
         if (provider != null) {
-            return provider;
+            return new ClaimResult(provider, null);
         }
         if (HostPackages.renamed(context)) {
             Bundle unavailable = new Bundle();
             unavailable.putBoolean("allowed", false);
             unavailable.putString("reason", "Clone provider unavailable");
-            return unavailable;
+            return new ClaimResult(unavailable, null);
         }
         DexKitMirror.Claim claim = DexKitMirror.claimFromMirror(
                 DexKitMirror.readBudget(), mirrorScope(host), System.currentTimeMillis());
@@ -140,11 +186,11 @@ final class DexKitScanTransport {
         mirror.putBoolean("allowed", claim.allowed);
         mirror.putString("reason", claim.reason.isEmpty() ? "mirror budget" : claim.reason);
         mirror.putInt("failures", claim.failures);
-        return mirror;
+        return new ClaimResult(mirror, null);
     }
 
     static boolean reportCacheFallback(Context context, String json) {
-        if (json == null || json.isEmpty()) {
+        if (HookConfig.isStandaloneEmbedded() || json == null || json.isEmpty()) {
             return false;
         }
         Bundle extras = new Bundle();
@@ -180,22 +226,52 @@ final class DexKitScanTransport {
             }
             long versionCode = android.os.Build.VERSION.SDK_INT >= 28
                     ? info.getLongVersionCode() : info.versionCode;
-            long apkSize = new File(application.sourceDir).length();
-            return new HostIdentity(versionCode, info.lastUpdateTime, application.sourceDir,
+            String dexApkPath = RuntimeMode.resolveHostDexApkPath(context, application.sourceDir);
+            long apkSize = resolveHostApkSize(application.sourceDir, dexApkPath);
+            return new HostIdentity(versionCode, info.lastUpdateTime, dexApkPath,
                     apkSize, context.getClassLoader());
         } catch (Throwable ignored) {
             return null;
         }
     }
 
+    static long resolveHostApkSize(String pmSourceDir, String dexApkPath) {
+        long installedSize = fileLength(pmSourceDir);
+        return installedSize > 0L ? installedSize : fileLength(dexApkPath);
+    }
+
+    static long fileLength(String path) {
+        try { long len = path == null || path.isEmpty() ? -1L : new File(path).length(); return len > 0L ? len : -1L; }
+        catch (Throwable ignored) { return -1L; }
+    }
+
     static CacheRead readCache(Context context, HostIdentity host) {
-        if (HostPackages.renamed(context)) return readProviderCache(context);
-        if (HookConfig.hasAuthoritativeSnapshot()) return readMirrorCache(host);
-        CacheRead provider = readProviderCache(context);
-        if (provider != null) {
-            return provider;
+        if (HookConfig.isStandaloneEmbedded()) {
+            CacheRead read = new CacheRead();
+            String json = EmbeddedConfig.readDexKitCache(context);
+            if (json != null && !json.isEmpty()) {
+                try {
+                    read.entry = DexKitCache.parse(json);
+                } catch (Throwable ignored) {
+                }
+            }
+            read.scanAllowed = true;
+            read.scanFailures = 0;
+            read.scanReason = "embedded";
+            return read;
         }
-        return readMirrorCache(host);
+        if (HostPackages.renamed(context)) return readProviderCache(context);
+        if (HookConfig.hasAuthoritativeSnapshot()) {
+            CacheRead mirror = readMirrorCache(host);
+            if (!RuntimeMode.current().hasLspatchEvidence()
+                    || (mirror != null && mirror.entry != null)) {
+                return mirror;
+            }
+            CacheRead provider = readProviderCache(context);
+            return provider != null ? provider : mirror;
+        }
+        CacheRead provider = readProviderCache(context);
+        return provider != null ? provider : readMirrorCache(host);
     }
 
     static CacheRead readProviderCache(Context context) {

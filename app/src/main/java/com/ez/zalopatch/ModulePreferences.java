@@ -9,6 +9,8 @@ public final class ModulePreferences {
     static final String KEY_SETTINGS_PENDING = "internal.settings_pending_keys";
     static final String KEY_NOTIFICATION_RULES_MIRROR = "notifications.custom_rules";
     static final String KEY_NOTIFICATION_RULES_PREF = "notifications.custom_rules_json";
+    public static final String KEY_TRANSLATION_API_MIRROR = "messages.translate_api";
+    static final String KEY_TRANSLATION_API_PREF = "messages.translate_api_json";
     public static final String KEY_RUNTIME_DISCOVERY_REQUESTED =
             "diagnostics.runtime_discovery_requested";
     public static final String KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE =
@@ -19,13 +21,8 @@ public final class ModulePreferences {
     private ModulePreferences() {
     }
 
-    @SuppressWarnings("deprecation")
     static SharedPreferences open(Context context) {
-        try {
-            return context.getSharedPreferences(Tweaks.PREFS_NAME, Context.MODE_WORLD_READABLE);
-        } catch (SecurityException ignored) {
-            return context.getSharedPreferences(Tweaks.PREFS_NAME, Context.MODE_PRIVATE);
-        }
+        return context.getSharedPreferences(Tweaks.PREFS_NAME, Context.MODE_PRIVATE);
     }
 
     static SharedPreferences uiPreferences(Context context) {

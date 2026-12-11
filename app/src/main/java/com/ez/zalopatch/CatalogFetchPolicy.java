@@ -24,8 +24,12 @@ final class CatalogFetchPolicy {
         return baseApkSha256 + ':' + hostVersionCode + ':' + moduleVersionCode;
     }
 
-    static long retryAt(long now, long intervalMs) {
-        return now + intervalMs;
+    /**
+     * Deadline after a negative answer, spread by up to a quarter interval so installs that were
+     * rejected together do not all retry at the same moment. {@code unit} is in [0, 1).
+     */
+    static long retryAt(long now, long intervalMs, double unit) {
+        return now + intervalMs + (long) (intervalMs * 0.25 * unit);
     }
 
     static boolean coolingDown(long now, long retryAt, String storedKey, String currentKey) {

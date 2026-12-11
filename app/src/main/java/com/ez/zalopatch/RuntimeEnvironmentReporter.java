@@ -1,51 +1,45 @@
 package com.ez.zalopatch;
 
 import android.content.Context;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ProviderInfo;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 
-import com.ez.zalopatch.xposed.core.XpHooks;
-
-/** Hook-process detector and bounded transport for runtime capability evidence. */
+/**
+ * Hook-process reporter that publishes the single frozen {@link RuntimeMode.Decision} to the
+ * companion app. Performs zero independent framework classification.
+ */
 public final class RuntimeEnvironmentReporter {
-    private static final String[] LSPATCH_CLASSES = {
-            "org.lsposed.lspatch.loader.LSPApplication",
-            "org.lsposed.lspatch.metaloader.LSPAppComponentFactoryStub",
-            "org.lsposed.lspatch.service.ILSPApplicationService"
-    };
-    private static final String[] LSPOSED_CLASSES = {
-            "org.lsposed.lspd.impl.LSPosedBridge",
-            "org.lsposed.lspd.nativebridge.NativeAPI",
-            "org.lsposed.lspd.nativebridge.HookBridge",
-            "org.lsposed.lspd.loader.Main"
-    };
+    private static volatile boolean latestReported;
 
     private RuntimeEnvironmentReporter() {
     }
 
-    public static void report(Context context, boolean resourceHooksObserved) {
-        report(context, resourceHooksObserved
-                ? RuntimeEnvironment.ResourceHooks.OBSERVED
-                : RuntimeEnvironment.ResourceHooks.PENDING);
+    public static RuntimeEnvironment.Framework latestFramework() {
+        return RuntimeEnvironment.Framework.fromLoader(RuntimeMode.current().loader);
     }
 
-    public static void report(Context context, RuntimeEnvironment.ResourceHooks resourceHooks) {
-        if (context == null || !HostPackages.canLoad(context.getPackageName(), context.getClassLoader())) return;
-        RuntimeEnvironment.Framework framework = RuntimeEnvironment.detect(
-                hasLspatchMarker(context), hasAnyClass(LSPOSED_CLASSES, context),
-                xposedApiVersion(), runtimeClassLoaderEvidence(context));
+    public static boolean hasLatestReport() {
+        return latestReported;
+    }
+
+    public static void report(Context context) {
+        if (context == null || !HostPackages.canLoad(context.getPackageName(), context.getClassLoader())) {
+            return;
+        }
+        RuntimeMode.Decision mode = RuntimeMode.isResolved()
+                ? RuntimeMode.current() : RuntimeMode.resolve(context);
+        RuntimeEnvironment.Framework framework = RuntimeEnvironment.Framework.fromLoader(mode.loader);
         long zaloVersion = SymbolSchema.installedZaloVersionCode(context);
+        latestReported = true;
+        if (mode.isHostOwned()) {
+            return;
+        }
         Bundle extras = new Bundle();
         extras.putString("framework", framework.value());
-        RuntimeEnvironment.ResourceHooks safeResourceHooks = resourceHooks == null
-                ? RuntimeEnvironment.ResourceHooks.PENDING : resourceHooks;
-        extras.putString("resource_hooks_status", safeResourceHooks.value());
-        extras.putBoolean("resource_hooks_observed",
-                safeResourceHooks == RuntimeEnvironment.ResourceHooks.OBSERVED);
+        extras.putString("framework_name", RuntimeMode.frameworkName());
+        extras.putString("runtime_mode", mode.loader.wireValue);
+        extras.putString("config_owner", mode.owner.wireValue);
+        extras.putString("runtime_evidence", mode.evidence);
         extras.putInt("module_version_code", BuildConfig.VERSION_CODE);
         extras.putLong("zalo_version_code", zaloVersion);
         Context providerContext = HookConfig.resolveModuleContextForHooks();
@@ -58,86 +52,6 @@ public final class RuntimeEnvironmentReporter {
         } catch (Throwable ignored) {
         }
         sendFallback(context, extras);
-    }
-
-    private static boolean hasLspatchMarker(Context context) {
-        try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(
-                    HostPackages.target(context), PackageManager.GET_PROVIDERS);
-            if (info.providers != null) {
-                for (ProviderInfo provider : info.providers) {
-                    if (provider.authority != null
-                            && provider.authority.contains("lspatch.documents")) {
-                        return true;
-                    }
-                }
-            }
-            if (info.applicationInfo != null) {
-                String application = info.applicationInfo.className;
-                if (startsWithLspatch(application)) return true;
-                if (Build.VERSION.SDK_INT >= 28
-                        && startsWithLspatch(info.applicationInfo.appComponentFactory)) {
-                    return true;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return hasAnyClass(LSPATCH_CLASSES, context);
-    }
-
-    private static boolean startsWithLspatch(String value) {
-        return value != null && value.startsWith("org.lsposed.lspatch.");
-    }
-
-    private static int xposedApiVersion() {
-        return XpHooks.apiVersion();
-    }
-
-    private static boolean hasAnyClass(String[] names, Context context) {
-        for (String name : names) {
-            for (ClassLoader loader : runtimeClassLoaders(context)) {
-                try {
-                    Class.forName(name, false, loader);
-                    return true;
-                } catch (ClassNotFoundException | LinkageError ignored) {
-                }
-            }
-        }
-        return false;
-    }
-
-    private static String[] runtimeClassLoaderEvidence(Context context) {
-        ClassLoader[] loaders = runtimeClassLoaders(context);
-        String[] evidence = new String[loaders.length * 2];
-        int index = 0;
-        for (ClassLoader loader : loaders) {
-            if (loader == null) continue;
-            try {
-                evidence[index++] = bounded(loader.getClass().getName(), 256);
-            } catch (Throwable ignored) {
-            }
-            try {
-                evidence[index++] = bounded(String.valueOf(loader), 512);
-            } catch (Throwable ignored) {
-            }
-        }
-        return evidence;
-    }
-
-    private static ClassLoader[] runtimeClassLoaders(Context context) {
-        return new ClassLoader[]{
-                XpHooks.class.getClassLoader(),
-                RuntimeEnvironmentReporter.class.getClassLoader(),
-                context == null ? null : context.getClassLoader(),
-                Thread.currentThread().getContextClassLoader(),
-                ClassLoader.getSystemClassLoader(),
-                null
-        };
-    }
-
-    private static String bounded(String value, int maxLength) {
-        if (value == null) return "";
-        return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
     private static void sendFallback(Context context, Bundle extras) {
