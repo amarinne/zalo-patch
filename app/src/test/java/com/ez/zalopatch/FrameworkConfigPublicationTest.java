@@ -85,6 +85,58 @@ public final class FrameworkConfigPublicationTest {
         assertEquals("after-rebind", rebound.values.get(ConfigSnapshot.KEY));
     }
 
+    @Test public void lspatchUnboundCompanionAllowsLocalFallbackWhileRootedFailsClosed() {
+        Preferences local = new Preferences();
+        bind(null);
+
+        assertFalse(FrameworkConfig.publishSnapshot(ConfigSnapshot.GROUP, local.prefs, "rooted", false));
+        assertEquals(0, local.commits);
+
+        assertTrue(FrameworkConfig.publishSnapshot(ConfigSnapshot.GROUP, local.prefs, "lspatch-local", true));
+        assertEquals(1, local.commits);
+        assertEquals("lspatch-local", local.values.get(ConfigSnapshot.KEY));
+    }
+
+    @Test public void hookConfigPrefersOnlyStrictlyNewerProviderSnapshot() {
+        ConfigSnapshot remoteGen31 = new ConfigSnapshot(Map.of("a", "1"), "r31", 31, BuildConfig.VERSION_CODE);
+        ConfigSnapshot providerGen31 = new ConfigSnapshot(Map.of("a", "2"), "p31", 31, BuildConfig.VERSION_CODE);
+        ConfigSnapshot providerGen30 = new ConfigSnapshot(Map.of("a", "0"), "p30", 30, BuildConfig.VERSION_CODE);
+        ConfigSnapshot providerGen33 = new ConfigSnapshot(Map.of("a", "3"), "p33", 33, BuildConfig.VERSION_CODE);
+
+        assertFalse(HookConfig.shouldPreferProviderSnapshot(remoteGen31, null));
+        assertFalse(HookConfig.shouldPreferProviderSnapshot(remoteGen31, providerGen30));
+        assertFalse(HookConfig.shouldPreferProviderSnapshot(remoteGen31, providerGen31));
+        assertTrue(HookConfig.shouldPreferProviderSnapshot(remoteGen31, providerGen33));
+        assertTrue(HookConfig.shouldPreferProviderSnapshot(null, providerGen31));
+    }
+
+    @Test public void allowsLocalPublishFallbackMatchesLspatchManagerOnly() throws Exception {
+        Field nameField = FrameworkConfig.class.getDeclaredField("serviceFrameworkName");
+        nameField.setAccessible(true);
+        Object prevName = nameField.get(null);
+        try {
+            TestContext context = new TestContext();
+            nameField.set(null, "LSPosed");
+            assertFalse(FrameworkConfig.allowsLocalPublishFallback(context));
+
+            if (!BuildConfig.LSPATCH) {
+                nameField.set(null, "LSPatch");
+                assertTrue(FrameworkConfig.allowsLocalPublishFallback(context));
+
+                nameField.set(null, "");
+                RuntimeEnvironment.record(context, "lspatch", "LSPatch", "lspatch_manager",
+                        "companion", "wrapper_metadata:useManager=true", BuildConfig.VERSION_CODE, 261102901L);
+                assertTrue(FrameworkConfig.allowsLocalPublishFallback(context));
+
+                RuntimeEnvironment.record(context, "lsposed", "LSPosed", "lsposed",
+                        "companion", "lsposed_marker", BuildConfig.VERSION_CODE, 261102901L);
+                assertFalse(FrameworkConfig.allowsLocalPublishFallback(context));
+            }
+        } finally {
+            nameField.set(null, prevName);
+        }
+    }
+
     @Test public void failedRemoteCommitCannotUseItsUpdatedCacheAsDeliveryEvidence() throws Exception {
         Preferences local = new Preferences();
         Preferences remote = new Preferences();

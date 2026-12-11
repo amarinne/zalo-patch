@@ -12,6 +12,8 @@ final class ConfigSnapshot {
     static final String GROUP = "hook_config_v1";
     static final String KEY = "internal.config_snapshot";
     static final String LEGACY_KEY = "internal.settings_snapshot";
+    static final String TRANSLATION_KEY = "internal.translation_live_snapshot";
+    private static final String TRANSLATION_HOST = "internal.translation_host";
 
     /**
      * The original keeps the historical remote group. A clone gets one deterministic group from
@@ -90,10 +92,21 @@ final class ConfigSnapshot {
 
     ConfigSnapshot propertySnapshot() throws Exception {
         Map<String, String> compact = new TreeMap<>(settingsOnly().values);
+        compact.remove(ModulePreferences.KEY_TRANSLATION_API_MIRROR);
         String rules = compact.remove(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR);
         if (rules == null) throw new IllegalArgumentException("Missing notification rules");
         compact.put(RULES_DIGEST, HashUtils.sha256(rules));
         return new ConfigSnapshot(compact, id, generation, moduleVersion);
+    }
+
+    ConfigSnapshot redactedForUiAudit() {
+        Map<String, String> selected = new TreeMap<>(settingsOnly().values);
+        String api = selected.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR);
+        if (api != null) {
+            selected.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR,
+                    TranslationApiConfig.redactedJson(api));
+        }
+        return new ConfigSnapshot(selected, id, generation, moduleVersion);
     }
 
     static ConfigSnapshot decodeProperty(String encoded, int moduleVersion, String rules) {
@@ -118,11 +131,14 @@ final class ConfigSnapshot {
 
     ConfigSnapshot settingsOnly() {
         Map<String, String> selected = new TreeMap<>();
-        for (Settings.Setting<?> setting : Settings.all()) {
-            selected.put(setting.key, values.getOrDefault(setting.key, String.valueOf(setting.defaultValue)));
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            selected.put(setting.key(), values.getOrDefault(setting.key(), String.valueOf(setting.defaultValue())));
         }
         if (values.containsKey(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR)) {
             selected.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR, values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
+        }
+        if (values.containsKey(ModulePreferences.KEY_TRANSLATION_API_MIRROR)) {
+            selected.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR, values.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR));
         }
         return new ConfigSnapshot(selected, id, generation, moduleVersion);
     }
@@ -150,6 +166,29 @@ final class ConfigSnapshot {
 
     boolean acknowledgedBy(String snapshotId, long currentGeneration) {
         return id.equals(snapshotId) && generation == currentGeneration;
+    }
+
+    static String encodeTranslationLive(Map<String, String> sourceValues, String hostPackage, long generation, int moduleVersion) throws Exception {
+        String host = hostPackage == null || hostPackage.isEmpty() ? HostPackages.ZALO : hostPackage;
+        Map<String, String> scoped = new TreeMap<>(Map.of(TRANSLATION_HOST, host,
+                ModulePreferences.KEY_TRANSLATION_API_MIRROR, TranslationApiConfig.encode(TranslationApiConfig.decode(sourceValues.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR)))));
+        Tweaks.ALL.stream().filter(s -> Tweaks.isLiveTranslationKey(s.key()))
+                .forEach(s -> scoped.put(s.key(), normalizeSettingString(s, sourceValues.get(s.key()))));
+        return new ConfigSnapshot(scoped, "tr:" + generation, generation, moduleVersion).encode();
+    }
+
+    static ConfigSnapshot decodeTranslationLive(String encoded, String expectedHost, int moduleVersion) {
+        ConfigSnapshot snap = decode(encoded, moduleVersion);
+        String host = expectedHost == null || expectedHost.isEmpty() ? HostPackages.ZALO : expectedHost;
+        return (snap != null && host.equals(snap.values.get(TRANSLATION_HOST))
+                && snap.values.keySet().stream().allMatch(k -> TRANSLATION_HOST.equals(k) || Tweaks.isLiveTranslationKey(k))) ? snap : null;
+    }
+
+    private static String normalizeSettingString(Tweaks.SettingDef setting, String raw) {
+        if (setting instanceof Tweaks.IntChoice c) {
+            try { return String.valueOf(c.coerce(raw == null ? c.defaultValue() : Integer.parseInt(raw))); } catch (NumberFormatException ignored) { return String.valueOf(c.defaultValue()); }
+        }
+        return setting instanceof Tweaks.StringSetting s ? s.normalize(raw) : String.valueOf(Boolean.parseBoolean(raw));
     }
 
     static boolean remoteSupported(long properties, long remoteCapability) {

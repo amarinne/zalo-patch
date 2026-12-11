@@ -22,6 +22,22 @@ public final class ZaloArtifactIdentityTest {
     }
 
     @Test
+    public void lightweightKeyIgnoresSpoofedSignerWhileGenerationRemainsSignerSensitive() {
+        ZaloArtifactIdentity companionView = new ZaloArtifactIdentity(
+                "com.zing.zalo", 261102901L, "26.11.02", 100L,
+                "/data/app/~~salt==/com.zing.zalo-x==/base.apk",
+                "base-digest", "lspatch-resigned-signer",
+                java.util.Collections.emptyList());
+        ZaloArtifactIdentity sigBypassHostView = new ZaloArtifactIdentity(
+                "com.zing.zalo", 261102901L, "26.11.02", 100L,
+                "/data/app/~~salt==/com.zing.zalo-x==/base.apk",
+                "base-digest", "vng-original-signer",
+                java.util.Collections.emptyList());
+        assertEquals(companionView.lightweightKey, sigBypassHostView.lightweightKey);
+        assertNotEquals(companionView.generation, sigBypassHostView.generation);
+    }
+
+    @Test
     public void canonicalHashIsDeterministicAndSensitiveToInput() {
         assertEquals(HashUtils.sha256("artifact"),
                 HashUtils.sha256("artifact"));

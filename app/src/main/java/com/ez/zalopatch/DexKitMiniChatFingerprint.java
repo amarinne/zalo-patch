@@ -83,8 +83,10 @@ public final class DexKitMiniChatFingerprint {
         Field configured = flag(config, symbols.get(PREFIX + "config_field"), false);
         Method reload = method(config, symbols.get(PREFIX + "reload_method"), void.class);
         Method eligible = method(controller, symbols.get(PREFIX + "eligible_method"), boolean.class);
-        task.getDeclaredMethod("run");
-        Class.forName(SERVICE, false, loader).getDeclaredMethod("onCreate");
+        if (task.getDeclaredMethod("run") == null
+                || Class.forName(SERVICE, false, loader).getDeclaredMethod("onCreate") == null) {
+            throw new IllegalArgumentException("Mini Chat service shape changed");
+        }
         return new Binding(legacy, configured, reload, eligible, task);
     }
 

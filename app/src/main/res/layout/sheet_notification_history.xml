@@ -15,12 +15,12 @@
         android:textAppearance="?attr/textAppearanceHeadlineSmall"
         android:textColor="@color/zp_on_surface" />
 
-    <androidx.core.widget.NestedScrollView
+    <view
+        class="com.ez.zalopatch.NotificationHistoryActivity$BoundedScrollView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:fillViewport="true"
-        android:maxHeight="420dp">
+        android:fillViewport="true">
 
         <TextView
             android:id="@+id/zp_sheet_body"
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="@color/zp_text_secondary" />
-    </androidx.core.widget.NestedScrollView>
+    </view>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/zp_sheet_close"

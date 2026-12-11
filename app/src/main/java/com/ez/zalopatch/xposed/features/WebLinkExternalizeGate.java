@@ -141,24 +141,106 @@ final class WebLinkExternalizeGate {
             return null;
         }
         String trimmed = rawUrl.trim();
-        if (trimmed.isEmpty()) {
+        if (trimmed.isEmpty() || containsWhitespace(trimmed)) {
             return null;
         }
         String candidate;
         if (isWebUrl(trimmed)) {
             candidate = trimmed;
         } else {
-            int colon = trimmed.indexOf(':');
-            int slash = trimmed.indexOf('/');
-            if (colon >= 0 && (slash < 0 || colon < slash)) {
+            if (trimmed.startsWith("/") || trimmed.startsWith("?") || trimmed.startsWith("#")) {
                 return null;
+            }
+            int colon = trimmed.indexOf(':');
+            int slash = firstDelimiter(trimmed);
+            if (colon >= 0 && (slash < 0 || colon < slash)) {
+                if (!isHostWithValidPort(trimmed, colon, slash)) {
+                    return null;
+                }
             }
             candidate = "http://" + trimmed;
         }
-        if (!isWebUrl(candidate) || isZaloOwnedUrl(candidate)) {
+        if (!hasValidAuthority(candidate) || isZaloOwnedUrl(candidate)) {
             return null;
         }
         return candidate;
+    }
+
+    private static boolean containsWhitespace(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isWhitespace(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int firstDelimiter(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isHostWithValidPort(String value, int colon, int endIndex) {
+        if (colon <= 0) {
+            return false;
+        }
+        String host = value.substring(0, colon);
+        if (host.indexOf('.') <= 0 || host.endsWith(".")) {
+            return false;
+        }
+        int portEnd = endIndex < 0 ? value.length() : endIndex;
+        return isValidPort(value, colon + 1, portEnd);
+    }
+
+    private static boolean isValidPort(String value, int start, int end) {
+        int length = end - start;
+        if (length <= 0 || length > 5) {
+            return false;
+        }
+        int port = 0;
+        for (int i = start; i < end; i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+            port = port * 10 + (c - '0');
+        }
+        return port >= 1 && port <= 65535;
+    }
+
+    private static boolean hasValidAuthority(String url) {
+        if (!isWebUrl(url)) {
+            return false;
+        }
+        int schemeEnd = url.indexOf("://");
+        int authStart = schemeEnd + 3;
+        if (authStart >= url.length()) {
+            return false;
+        }
+        int authEnd = url.length();
+        for (int i = authStart; i < url.length(); i++) {
+            char c = url.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                authEnd = i;
+                break;
+            }
+        }
+        if (authEnd <= authStart) {
+            return false;
+        }
+        int colon = url.indexOf(':', authStart);
+        if (colon >= 0 && colon < authEnd) {
+            if (colon == authStart) {
+                return false;
+            }
+            return isValidPort(url, colon + 1, authEnd);
+        }
+        return true;
     }
 
     static boolean shouldAugmentLinkContextMenu(boolean isLink, boolean isEmail,
@@ -167,14 +249,13 @@ final class WebLinkExternalizeGate {
     }
 
     static String openWithOtherAppLabel(String localeLanguage, CharSequence openWithBrowserLabel) {
-        if ("vi".equalsIgnoreCase(localeLanguage)) {
+        String normalized = localeLanguage == null ? "" : localeLanguage.trim().toLowerCase(Locale.US);
+        if ("vi".equals(normalized)
+                || (openWithBrowserLabel != null && openWithBrowserLabel.toString().trim().startsWith("M\u1edf "))) {
             return "M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c";
         }
-        if (openWithBrowserLabel != null) {
-            String browserText = openWithBrowserLabel.toString().trim();
-            if (browserText.startsWith("M\u1edf ")) {
-                return "M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c";
-            }
+        if ("zh".equals(normalized) || normalized.startsWith("zh-") || normalized.startsWith("zh_")) {
+            return "\u7528\u5176\u4ed6\u5e94\u7528\u6253\u5f00";
         }
         return "Open with other app";
     }

@@ -293,8 +293,7 @@ public final class DexKitChatFingerprint {
             return false;
         }
         try {
-            type.getDeclaredConstructor(String.class, Integer.TYPE, Boolean.TYPE, Boolean.TYPE);
-            return true;
+            return type.getDeclaredConstructor(String.class, Integer.TYPE, Boolean.TYPE, Boolean.TYPE) != null;
         } catch (Throwable ignored) {
             return false;
         }

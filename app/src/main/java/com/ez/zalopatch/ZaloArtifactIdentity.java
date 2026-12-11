@@ -104,10 +104,10 @@ final class ZaloArtifactIdentity {
         value.append(packageName).append('\n')
                 .append(versionCode).append('\n')
                 .append(lastUpdateTime).append('\n')
-                .append(sourceDir).append('\n')
-                .append(signerSha256).append('\n');
+                .append(sourceDir).append('\n');
         if (includeHashes) {
-            value.append(baseApkSha256).append('\n');
+            value.append(signerSha256).append('\n')
+                    .append(baseApkSha256).append('\n');
         }
         for (Split split : splits) {
             value.append(split.name).append('=').append(split.path);

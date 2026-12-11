@@ -3,6 +3,7 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <package android:name="com.zing.zalo" />
@@ -18,6 +19,7 @@
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Zalo Patch"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ZaloPatch">
@@ -26,6 +28,16 @@
             android:name=".ConfigProvider"
             android:authorities="com.ez.zalopatch.config"
             android:exported="true" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/zp_update_paths" />
+        </provider>
 
         <!-- LibXposed API 102 entry: META-INF/xposed/java_init.list declares
             com.ez.zalopatch.ZaloPatchModule, scope.list pins com.zing.zalo.

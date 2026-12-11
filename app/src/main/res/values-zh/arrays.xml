@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="zp_history_retention_entries">
+        <item>100 条通知</item>
+        <item>250 条通知</item>
+        <item>500 条通知</item>
+        <item>1000 条通知</item>
+        <item>5000 条通知</item>
+        <item>不限制</item>
+    </string-array>
+    <string-array name="zp_inbox_filter_entries">
+        <item>全部</item>
+        <item>聊天</item>
+        <item>群组</item>
+        <item>OA</item>
+        <item>陌生人</item>
+    </string-array>
+    <string-array name="zp_backup_interval_entries">
+        <item>1 小时</item>
+        <item>3 小时</item>
+        <item>6 小时</item>
+        <item>12 小时</item>
+    </string-array>
+    <string-array name="zp_passcode_grace_entries">
+        <item>30 秒</item>
+        <item>1 分钟</item>
+        <item>2 分钟</item>
+        <item>5 分钟</item>
+        <item>10 分钟</item>
+        <item>15 分钟</item>
+        <item>30 分钟</item>
+        <item>1 小时</item>
+    </string-array>
+    <string-array name="zp_translate_target_lang_entries">
+        <item>自动（跟随系统语言）</item>
+        <item>English</item>
+        <item>Tiếng Việt</item>
+        <item>中文 (简体)</item>
+        <item>日本語</item>
+        <item>한국어</item>
+        <item>ไทย</item>
+        <item>Bahasa Indonesia</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Русский</item>
+        <item>中文 (繁體)</item>
+        <item>Português</item>
+        <item>Italiano</item>
+        <item>Nederlands</item>
+        <item>Polski</item>
+        <item>Türkçe</item>
+        <item>العربية (Arabic)</item>
+        <item>हिन्दी (Hindi)</item>
+        <item>Bahasa Melayu</item>
+        <item>Filipino (Tagalog)</item>
+        <item>ភាសាខ្មែរ (Khmer)</item>
+        <item>ລາວ (Lao)</item>
+        <item>မြန်မာ (Burmese)</item>
+        <item>Українська (Ukrainian)</item>
+        <item>Čeština</item>
+        <item>Svenska</item>
+        <item>Norsk</item>
+        <item>Dansk</item>
+        <item>Suomi</item>
+        <item>Ελληνικά (Greek)</item>
+        <item>עברית (Hebrew)</item>
+        <item>فارسی (Persian)</item>
+        <item>বাংলা (Bengali)</item>
+        <item>اردو (Urdu)</item>
+        <item>தமிழ் (Tamil)</item>
+        <item>తెలుగు (Telugu)</item>
+        <item>मराठी (Marathi)</item>
+        <item>ગુજરાતી (Gujarati)</item>
+        <item>ਪੰਜਾਬੀ (Punjabi)</item>
+        <item>Română</item>
+        <item>Magyar</item>
+        <item>Български (Bulgarian)</item>
+        <item>Hrvatski</item>
+        <item>Slovenčina</item>
+        <item>Српски (Serbian)</item>
+        <item>Català</item>
+        <item>Қазақша (Kazakh)</item>
+        <item>Oʻzbekcha</item>
+        <item>Kiswahili</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_lang_entries">
+        <item>自动（匹配当前聊天语言）</item>
+        <item>English</item>
+        <item>Tiếng Việt</item>
+        <item>中文 (简体)</item>
+        <item>日本語</item>
+        <item>한국어</item>
+        <item>ไทย</item>
+        <item>Bahasa Indonesia</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Русский</item>
+        <item>中文 (繁體)</item>
+        <item>Português</item>
+        <item>Italiano</item>
+        <item>Nederlands</item>
+        <item>Polski</item>
+        <item>Türkçe</item>
+        <item>العربية (Arabic)</item>
+        <item>हिन्दी (Hindi)</item>
+        <item>Bahasa Melayu</item>
+        <item>Filipino (Tagalog)</item>
+        <item>ភាសាខ្មែរ (Khmer)</item>
+        <item>ລາວ (Lao)</item>
+        <item>မြန်မာ (Burmese)</item>
+        <item>Українська (Ukrainian)</item>
+        <item>Čeština</item>
+        <item>Svenska</item>
+        <item>Norsk</item>
+        <item>Dansk</item>
+        <item>Suomi</item>
+        <item>Ελληνικά (Greek)</item>
+        <item>עברית (Hebrew)</item>
+        <item>فارسی (Persian)</item>
+        <item>বাংলা (Bengali)</item>
+        <item>اردو (Urdu)</item>
+        <item>தமிழ் (Tamil)</item>
+        <item>తెలుగు (Telugu)</item>
+        <item>मराठी (Marathi)</item>
+        <item>ગુજરાતી (Gujarati)</item>
+        <item>ਪੰਜਾਬੀ (Punjabi)</item>
+        <item>Română</item>
+        <item>Magyar</item>
+        <item>Български (Bulgarian)</item>
+        <item>Hrvatski</item>
+        <item>Slovenčina</item>
+        <item>Српски (Serbian)</item>
+        <item>Català</item>
+        <item>Қазақша (Kazakh)</item>
+        <item>Oʻzbekcha</item>
+        <item>Kiswahili</item>
+    </string-array>
+    <string-array name="zp_translate_trigger_entries">
+        <item>外语会话自动显示翻译栏</item>
+        <item>全部会话自动翻译</item>
+        <item>仅长按菜单</item>
+    </string-array>
+    <string-array name="zp_translate_display_entries">
+        <item>译文优先（可展开原文）</item>
+        <item>双语（原文 + 译文）</item>
+        <item>仅显示译文</item>
+    </string-array>
+    <string-array name="zp_translate_engine_entries">
+        <item>Google 翻译（免费）</item>
+        <item>自定义 AI</item>
+        <item>自定义 AI + Google 回退</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_entries">
+        <item>关闭</item>
+        <item>实时预览</item>
+        <item>翻译按钮</item>
+    </string-array>
+    <string-array name="zp_translate_api_providers">
+        <item>OpenAI</item>
+        <item>Gemini</item>
+        <item>OpenRouter</item>
+        <item>DeepSeek</item>
+        <item>Groq</item>
+        <item>本地 (Ollama)</item>
+        <item>自定义</item>
+    </string-array>
+</resources>

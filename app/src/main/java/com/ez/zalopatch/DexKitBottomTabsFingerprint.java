@@ -45,6 +45,8 @@ public final class DexKitBottomTabsFingerprint {
     public static final String ANCHOR_GROUP_FLAG = "symbols.bottom_tabs.group_flag_method";
     public static final String ANCHOR_LIST = "symbols.bottom_tabs.tabs_field";
     public static final String ANCHOR_SIZE = "symbols.bottom_tabs.size_method";
+    public static final String ANCHOR_CONSUMER_ADAPTERS =
+            "symbols.bottom_tabs.consumer_adapter_classes";
 
     public static final String QUERY_STATE_CANDIDATES = "bottomtabs.state_candidates";
 
@@ -193,160 +195,77 @@ public final class DexKitBottomTabsFingerprint {
         return hash < 0 ? qualified : qualified.substring(hash + 1);
     }
 
+    private static int[] countShape(String owner, List<MethodHit> hits) {
+        int[] c = new int[5]; // [ints, bools, voids, selfSingletons, enumToInts]
+        if (hits == null) return c;
+        for (MethodHit hit : hits) {
+            if (hit == null || !owner.equals(hit.owner)) continue;
+            if (isIntGetter(hit)) c[0]++;
+            else if (isBoolGetter(hit)) c[1]++;
+            else if (isVoidMethod(hit)) c[2]++;
+            else if (hit.isStatic && hit.paramTypes.isEmpty() && owner.equals(hit.returnType)) c[3]++;
+            else if (hit.isStatic && "int".equals(hit.returnType) && hit.paramTypes.size() == 1
+                    && isEnumType(hit.paramTypes.get(0))) c[4]++;
+        }
+        return c;
+    }
+
     /** Per-candidate shape counts for scan forensics: "8i/0b/3v/1s/1e". */
     public static Map<String, String> shapeSummary(Map<String, List<MethodHit>> dumps) {
         Map<String, String> summary = new LinkedHashMap<>();
-        if (dumps == null) {
-            return summary;
-        }
+        if (dumps == null) return summary;
         for (Map.Entry<String, List<MethodHit>> candidate : dumps.entrySet()) {
-            if (candidate.getKey() == null || candidate.getKey().isEmpty()) {
-                continue;
-            }
-            int ints = 0;
-            int bools = 0;
-            int voids = 0;
-            int selfSingletons = 0;
-            int enumToInts = 0;
-            if (candidate.getValue() != null) {
-                for (MethodHit hit : candidate.getValue()) {
-                    if (hit == null || !candidate.getKey().equals(hit.owner)) {
-                        continue;
-                    }
-                    if (isIntGetter(hit)) {
-                        ints++;
-                    } else if (isBoolGetter(hit)) {
-                        bools++;
-                    } else if (isVoidMethod(hit)) {
-                        voids++;
-                    } else if (hit.isStatic && hit.paramTypes.isEmpty()
-                            && candidate.getKey().equals(hit.returnType)) {
-                        selfSingletons++;
-                    } else if (hit.isStatic && "int".equals(hit.returnType)
-                            && hit.paramTypes.size() == 1
-                            && isEnumType(hit.paramTypes.get(0))) {
-                        enumToInts++;
-                    }
-                }
-            }
+            if (candidate.getKey() == null || candidate.getKey().isEmpty()) continue;
+            int[] c = countShape(candidate.getKey(), candidate.getValue());
             summary.put(candidate.getKey(),
-                    ints + "i/" + bools + "b/" + voids + "v/" + selfSingletons + "s/"
-                            + enumToInts + "e");
+                    c[0] + "i/" + c[1] + "b/" + c[2] + "v/" + c[3] + "s/" + c[4] + "e");
         }
         return summary;
     }
 
-    /**
-     * Picks the state class from method dumps keyed by candidate class. Exactly one
-     * candidate may carry the legacy getter shape or the compact October shape.
-     * Both still require one static self-singleton and enum-to-int method; compact
-     * candidates must subsequently prove the complete rebuild field/enum linkage.
-     */
     public static String selectStateClass(Map<String, List<MethodHit>> dumps) {
         return selectStateClass(dumps, null);
     }
 
-    /**
-     * Picks the state class from method dumps keyed by candidate class.
-     *
-     * <p>A single full-shape candidate wins outright. When several classes carry the shape
-     * (for example a sibling state holder with the same counters), a candidate referenced by
-     * the stable tab widget wins if it is the only referenced one. Anything else stays
-     * unavailable: corroboration can break a tie, but it can never outvote a different shape.
-     */
     public static String selectStateClass(Map<String, List<MethodHit>> dumps,
                                           java.util.Set<String> stableReferenced) {
-        if (dumps == null) {
-            return "";
-        }
+        if (dumps == null) return "";
         List<String> shaped = new ArrayList<>();
         for (Map.Entry<String, List<MethodHit>> candidate : dumps.entrySet()) {
-            if (candidate.getKey() == null || candidate.getKey().isEmpty()) {
-                continue;
-            }
-            if (hasFullShape(candidate.getKey(), candidate.getValue())) {
+            if (candidate.getKey() != null && !candidate.getKey().isEmpty()
+                    && hasFullShape(candidate.getKey(), candidate.getValue())) {
                 shaped.add(candidate.getKey());
             }
         }
-        if (shaped.size() == 1) {
-            return shaped.get(0);
-        }
+        if (shaped.size() == 1) return shaped.get(0);
         if (shaped.size() > 1 && stableReferenced != null && !stableReferenced.isEmpty()) {
             List<String> corroborated = new ArrayList<>();
             for (String candidate : shaped) {
-                if (stableReferenced.contains(candidate)) {
-                    corroborated.add(candidate);
-                }
+                if (stableReferenced.contains(candidate)) corroborated.add(candidate);
             }
-            if (corroborated.size() == 1) {
-                return corroborated.get(0);
-            }
+            if (corroborated.size() == 1) return corroborated.get(0);
         }
         return "";
     }
 
     /** Owner class of one qualified used-field entry ({@code owner#name}). */
     public static String ownerOfQualified(String qualified) {
-        if (qualified == null) {
-            return "";
-        }
+        if (qualified == null) return "";
         int hash = qualified.indexOf('#');
         return hash < 0 ? "" : qualified.substring(0, hash);
     }
 
     static boolean hasFullShape(String owner, List<MethodHit> hits) {
-        if (hits == null) {
-            return false;
-        }
-        int ints = 0;
-        int voids = 0;
-        int bools = 0;
-        int selfSingletons = 0;
-        int enumToInts = 0;
-        for (MethodHit hit : hits) {
-            if (hit == null || !owner.equals(hit.owner)) {
-                continue;
-            }
-            if (isIntGetter(hit)) {
-                ints++;
-            } else if (isBoolGetter(hit)) {
-                bools++;
-            } else if (isVoidMethod(hit)) {
-                voids++;
-            } else if (hit.isStatic && hit.paramTypes.isEmpty()
-                    && owner.equals(hit.returnType)) {
-                selfSingletons++;
-            } else if (hit.isStatic && "int".equals(hit.returnType)
-                    && hit.paramTypes.size() == 1
-                    && isEnumType(hit.paramTypes.get(0))) {
-                enumToInts++;
-            }
-        }
-        return selfSingletons == 1 && enumToInts == 1
-                && ((ints == 8 && voids == 3) || (ints == 4 && bools == 1 && voids == 1));
+        int[] c = countShape(owner, hits);
+        return c[3] == 1 && c[4] == 1
+                && ((c[0] == 8 && c[2] == 3) || (c[0] == 4 && c[1] == 1 && c[2] == 1));
     }
 
+    private static final java.util.Set<String> PRIMITIVE_TYPES = java.util.Set.of(
+            "void", "boolean", "byte", "char", "short", "int", "long", "float", "double");
+
     private static boolean isEnumType(String type) {
-        if (type == null || type.isEmpty()) {
-            return false;
-        }
-        switch (type) {
-            case "void":
-            case "boolean":
-            case "byte":
-            case "char":
-            case "short":
-            case "int":
-            case "long":
-            case "float":
-            case "double":
-                return false;
-            default:
-                break;
-        }
-        // R8 emits default-package class names without a dot (261102901: state scf, enum
-        // qcf). Package prefixes are the only reliable exclusion; a parameter's own shape
-        // is checked by the GROUP constant and the singleton calibration.
+        if (type == null || type.isEmpty() || PRIMITIVE_TYPES.contains(type)) return false;
         return !type.startsWith("java.") && !type.startsWith("javax.")
                 && !type.startsWith("android.") && !type.startsWith("androidx.")
                 && !type.startsWith("kotlin.") && !type.startsWith("kotlinx.");
@@ -414,9 +333,10 @@ public final class DexKitBottomTabsFingerprint {
         anchors.put(ANCHOR_SINGLETON, singleton);
         anchors.put(ANCHOR_ICON, icon);
         anchors.put(ANCHOR_REBUILD, voids.get("rebuild"));
-        if (compact) {
+        if (!layout.listField.isEmpty()) {
             anchors.put(ANCHOR_LIST, layout.listField);
-        } else {
+        }
+        if (!compact) {
             anchors.put(ANCHOR_REFRESH, voids.get("refresh"));
             anchors.put(ANCHOR_GROUP_FLAG, flags.get("group_flag"));
         }
@@ -440,15 +360,9 @@ public final class DexKitBottomTabsFingerprint {
     }
 
     static boolean layoutGate(FieldLayout layout) {
-        if (layout.intFields.size() != 8 || layout.boolFields.size() < 5
-                || layout.boolFields.size() > 6) {
-            return false;
-        }
-        if (layout.intArrayField.isEmpty() || layout.boolArrayField.isEmpty()
-                || !layout.hasListField) {
-            return false;
-        }
-        return true;
+        return layout.intFields.size() == 8 && layout.boolFields.size() >= 5
+                && layout.boolFields.size() <= 6 && !layout.intArrayField.isEmpty()
+                && !layout.boolArrayField.isEmpty() && layout.hasListField;
     }
 
     /**
@@ -459,17 +373,11 @@ public final class DexKitBottomTabsFingerprint {
     static Map<String, String> resolveVoids(String stateClass, List<MethodHit> hits) {
         List<MethodHit> voids = new ArrayList<>();
         for (MethodHit hit : hits) {
-            if (hit != null && stateClass.equals(hit.owner) && isVoidMethod(hit)) {
-                voids.add(hit);
-            }
+            if (hit != null && stateClass.equals(hit.owner) && isVoidMethod(hit)) voids.add(hit);
         }
-        if (voids.size() != 3) {
-            return null;
-        }
-        Map<String, String> byName = new LinkedHashMap<>();
-        for (MethodHit hit : voids) {
-            byName.put(hit.name, hit.name);
-        }
+        if (voids.size() != 3) return null;
+        java.util.Set<String> voidNames = new java.util.HashSet<>();
+        for (MethodHit hit : voids) voidNames.add(hit.name);
         String refresh = null;
         String rebuild = null;
         for (MethodHit hit : voids) {
@@ -478,24 +386,20 @@ public final class DexKitBottomTabsFingerprint {
                 int hash = invoked.indexOf('#');
                 String invokedOwner = hash < 0 ? "" : invoked.substring(0, hash);
                 String invokedName = hash < 0 ? invoked : invoked.substring(hash + 1);
-                if (stateClass.equals(invokedOwner) && byName.containsKey(invokedName)
+                if (stateClass.equals(invokedOwner) && voidNames.contains(invokedName)
                         && !invokedName.equals(hit.name)) {
                     siblings.add(invokedName);
                 }
             }
             if (siblings.size() == 1) {
-                if (refresh != null) {
-                    return null;
-                }
+                if (refresh != null) return null;
                 refresh = hit.name;
                 rebuild = siblings.get(0);
             } else if (!siblings.isEmpty()) {
                 return null;
             }
         }
-        if (refresh == null || rebuild == null) {
-            return null;
-        }
+        if (refresh == null || rebuild == null) return null;
         Map<String, String> resolved = new LinkedHashMap<>();
         resolved.put("rebuild", rebuild);
         resolved.put("refresh", refresh);
@@ -610,8 +514,8 @@ public final class DexKitBottomTabsFingerprint {
         }
         if (!present(leaves, "symbols.bottom_tabs.icons_field")
                 || !present(leaves, "symbols.bottom_tabs.preloaded_field")) return false;
-        if (present(leaves, ANCHOR_LIST)) {
-            if (present(leaves, ANCHOR_REFRESH) || present(leaves, ANCHOR_GROUP_FLAG)) return false;
+        if (!present(leaves, ANCHOR_REFRESH)) {
+            if (!present(leaves, ANCHOR_LIST) || present(leaves, ANCHOR_GROUP_FLAG)) return false;
             for (String role : INDEX_ROLES) {
                 boolean retained = "message_index".equals(role) || "group_index".equals(role)
                         || "discovery_index".equals(role) || "timeline_index".equals(role);
@@ -619,7 +523,7 @@ public final class DexKitBottomTabsFingerprint {
             }
             return true;
         }
-        if (!present(leaves, ANCHOR_REFRESH) || !present(leaves, ANCHOR_GROUP_FLAG)) return false;
+        if (!present(leaves, ANCHOR_GROUP_FLAG)) return false;
         for (String role : INDEX_ROLES) {
             if (!present(leaves, anchorForIndexRole(role))) return false;
         }
@@ -640,29 +544,19 @@ public final class DexKitBottomTabsFingerprint {
         String groupReader = null;
         String discoveryReader = null;
         for (MethodHit hit : hits) {
-            if (hit == null || !isBoolGetter(hit)) {
-                continue;
-            }
+            if (hit == null || !isBoolGetter(hit)) continue;
             String field = singleUsedField(hit);
-            if (field.isEmpty()) {
-                continue;
-            }
+            if (field.isEmpty()) continue;
             if (field.equals(layout.boolFields.get(0))) {
-                if (groupReader != null) {
-                    return null;
-                }
+                if (groupReader != null) return null;
                 groupReader = hit.name;
             } else if (layout.boolFields.size() > 2 && field.equals(layout.boolFields.get(2))) {
-                if (discoveryReader != null) {
-                    return null;
-                }
+                if (discoveryReader != null) return null;
                 discoveryReader = hit.name;
             }
         }
         if (groupReader == null || groupReader.isEmpty()
-                || discoveryReader == null || discoveryReader.isEmpty()) {
-            return null;
-        }
+                || discoveryReader == null || discoveryReader.isEmpty()) return null;
         Map<String, String> resolved = new LinkedHashMap<>();
         resolved.put("group_flag", groupReader);
         resolved.put("hide_discovery", discoveryReader);

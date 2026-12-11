@@ -37,19 +37,33 @@ public final class SettingsBackup {
 
     public static String exportJson(Context context) throws Exception {
         TweakStore.initialize(context);
+        return encodeSettings(collectPortableValues(ModulePreferences.open(context)),
+                System.currentTimeMillis(), BuildConfig.VERSION_NAME,
+                NotificationRuleStore.load(context));
+    }
+
+    static LinkedHashMap<String, Object> collectPortableValues(SharedPreferences prefs) {
         LinkedHashMap<String, Object> values = new LinkedHashMap<>();
-        for (Settings.Setting<?> setting : Settings.all()) {
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
             if (!portable(setting)) {
                 continue;
             }
-            if (setting.type == Settings.Type.BOOLEAN) {
-                values.put(setting.key, SettingsStore.getBoolean(context, setting.key));
-            } else if (setting.type == Settings.Type.INT) {
-                values.put(setting.key, SettingsStore.getInt(context, setting.key));
-            }
+            values.put(setting.key(), setting instanceof Tweaks.IntChoice choice
+                    ? (Object) choice.coerce(prefs.getInt(choice.key(), choice.defaultValue()))
+                    : (setting instanceof Tweaks.StringSetting str
+                    ? str.normalize(prefs.getString(str.key(), str.defaultValue()))
+                    : prefs.getBoolean(setting.key(), false)));
         }
-        return encodeSettings(values, System.currentTimeMillis(), BuildConfig.VERSION_NAME,
-                NotificationRuleStore.load(context));
+        return values;
+    }
+
+    static Map<String, Object> buildImportUpdates(BackupData backup) throws Exception {
+        Map<String, Object> updates = new LinkedHashMap<>(backup.settings);
+        updates.put(Tweaks.KEY_PREFS_SCHEMA_VERSION, Tweaks.PREFS_SCHEMA_VERSION);
+        if (backup.hasRules) {
+            updates.put(NotificationRuleStore.PREF_KEY, NotificationRuleStore.encode(backup.rules));
+        }
+        return updates;
     }
 
     static String encodeSettings(Map<String, Object> values, long exportedAt, String moduleVersion)
@@ -64,7 +78,7 @@ public final class SettingsBackup {
             NotificationRuleStore.RuleSet rules) throws Exception {
         JSONObject jsonValues = new JSONObject();
         for (Map.Entry<String, Object> entry : values.entrySet()) {
-            Settings.Setting<?> setting = Settings.find(entry.getKey());
+            Tweaks.SettingDef setting = Tweaks.find(entry.getKey());
             if (setting == null || !portable(setting)) {
                 throw new IllegalArgumentException("Unknown setting: " + entry.getKey());
             }
@@ -82,13 +96,10 @@ public final class SettingsBackup {
 
     public static int importJson(Context context, InputStream input) throws Exception {
         BackupData backup = decodeBackup(read(input));
-        Map<String, Object> values = backup.settings;
-        Map<String, Object> updates = new LinkedHashMap<>(values);
-        updates.put(Tweaks.KEY_PREFS_SCHEMA_VERSION, Tweaks.PREFS_SCHEMA_VERSION);
-        if (backup.hasRules) updates.put(NotificationRuleStore.PREF_KEY, NotificationRuleStore.encode(backup.rules));
+        Map<String, Object> updates = buildImportUpdates(backup);
         if (!SettingsStore.save(context, updates)) throw new IOException("Preference write failed");
         TweakStore.initialize(context);
-        return values.size() + (backup.hasRules ? backup.rules.total() : 0);
+        return backup.settings.size() + (backup.hasRules ? backup.rules.total() : 0);
     }
 
     static Map<String, Object> decodeSettings(String json) throws Exception {
@@ -113,14 +124,15 @@ public final class SettingsBackup {
         Iterator<String> keys = jsonValues.keys();
         while (keys.hasNext()) {
             String key = keys.next();
-            Settings.Setting<?> setting = Settings.find(key);
+            Tweaks.SettingDef setting = Tweaks.find(key);
             if (setting == null || !portable(setting)) {
                 throw new IllegalArgumentException("Unknown setting: " + key);
             }
             Object value = jsonValues.get(key);
             validateValue(setting, value);
-            values.put(key, setting.type == Settings.Type.INT
-                    ? Settings.coerceInt(key, ((Number) value).intValue()) : value);
+            values.put(key, setting instanceof Tweaks.IntChoice
+                    ? Tweaks.coerceInt(key, ((Number) value).intValue())
+                    : (setting instanceof Tweaks.StringSetting s ? s.normalize((String) value) : value));
         }
         JSONObject jsonRules = root.optJSONObject("notification_rules");
         boolean hasRules = formatVersion >= FORMAT_VERSION;
@@ -143,23 +155,26 @@ public final class SettingsBackup {
         return output.toString(StandardCharsets.UTF_8.name());
     }
 
-    static boolean portable(Settings.Setting<?> setting) {
-        return setting.visible
-                && !setting.key.startsWith("calls.");
+    static boolean portable(Tweaks.SettingDef setting) {
+        return setting.visible()
+                && !setting.key().startsWith("calls.");
     }
 
-    private static void validateValue(Settings.Setting<?> setting, Object value) {
-        if (setting.type == Settings.Type.BOOLEAN && !(value instanceof Boolean)) {
-            throw new IllegalArgumentException("Expected boolean: " + setting.key);
+    private static void validateValue(Tweaks.SettingDef setting, Object value) {
+        if (setting instanceof Tweaks.Toggle && !(value instanceof Boolean)) {
+            throw new IllegalArgumentException("Expected boolean: " + setting.key());
         }
-        if (setting.type == Settings.Type.INT) {
+        if (setting instanceof Tweaks.StringSetting && !(value instanceof String)) {
+            throw new IllegalArgumentException("Expected string: " + setting.key());
+        }
+        if (setting instanceof Tweaks.IntChoice) {
             if (!(value instanceof Number)) {
-                throw new IllegalArgumentException("Expected integer: " + setting.key);
+                throw new IllegalArgumentException("Expected integer: " + setting.key());
             }
             double numeric = ((Number) value).doubleValue();
             int integer = ((Number) value).intValue();
             if (!Double.isFinite(numeric) || numeric != integer) {
-                throw new IllegalArgumentException("Expected integer: " + setting.key);
+                throw new IllegalArgumentException("Expected integer: " + setting.key());
             }
         }
     }

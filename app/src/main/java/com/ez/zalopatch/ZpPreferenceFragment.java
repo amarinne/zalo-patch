@@ -7,6 +7,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.preference.Preference;
+import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.RecyclerView;
@@ -19,9 +20,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
  */
 public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
     static final String ARG_FOCUS_KEY = "focus_key";
-
-    private View restartBanner;
-    private View.OnLayoutChangeListener restartBannerLayout;
 
     final SettingsHost settingsHost() {
         return (SettingsHost) requireActivity();
@@ -83,19 +81,8 @@ public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
         list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
         int horizontal = getResources().getDimensionPixelSize(R.dimen.zp_page_padding);
         list.setPadding(horizontal, Math.round(8 * density), horizontal, Math.round(16 * density));
-        restartBanner = requireActivity().findViewById(R.id.zp_apply_bar);
-        if (restartBanner != null) {
-            Runnable reserveSpace = () -> {
-                // Keep the viewport fixed and retain clearance when the banner hides, so a
-                // reversal cannot move the row underneath the user's next tap.
-                int bottom = Math.max(list.getPaddingBottom(),
-                        restartBanner.getHeight() + Math.round(16 * density));
-                list.setPadding(horizontal, list.getPaddingTop(), horizontal, bottom);
-            };
-            restartBannerLayout = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                    reserveSpace.run();
-            restartBanner.addOnLayoutChangeListener(restartBannerLayout);
-            reserveSpace.run();
+        if (requireActivity() instanceof ZpSettingsActivity) {
+            ((ZpSettingsActivity) requireActivity()).reserveApplyBarSpace(list);
         }
         list.setItemAnimator(new DefaultItemAnimator());
 
@@ -111,11 +98,17 @@ public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
         }
     }
 
-    @Override
-    public void onDestroyView() {
-        if (restartBanner != null) restartBanner.removeOnLayoutChangeListener(restartBannerLayout);
-        restartBanner = null;
-        restartBannerLayout = null;
-        super.onDestroyView();
+    /**
+     * Starts a new connected card in {@code group} after a small gap. Rows inside one card share
+     * leading geometry, so rows with and without icons go in separate cards.
+     */
+    static ZpSection nextCard(PreferenceGroup group) {
+        Preference spacer = new Preference(group.getContext());
+        spacer.setLayoutResource(R.layout.zp_preference_spacer);
+        spacer.setSelectable(false);
+        spacer.setPersistent(false);
+        spacer.setIconSpaceReserved(false);
+        group.addPreference(spacer);
+        return ZpSection.in(group);
     }
 }

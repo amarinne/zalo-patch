@@ -149,6 +149,15 @@ public final class WebLinkExternalizeGateTest {
                 WebLinkExternalizeGate.normalizeExternalMenuUrl(" https://example.com/a "));
         assertEquals("http://example.com/page",
                 WebLinkExternalizeGate.normalizeExternalMenuUrl("example.com/page"));
+        assertEquals("http://example.com:8080/page",
+                WebLinkExternalizeGate.normalizeExternalMenuUrl("example.com:8080/page"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("example.com:99999/page"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("http://"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("http:///path"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("http://:8080/path"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("//example.com/page"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("hello world"));
+        assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("http://exa mple.com"));
         assertEquals(null, WebLinkExternalizeGate.normalizeExternalMenuUrl("https://zalo.me/x"));
         assertEquals(null,
                 WebLinkExternalizeGate.normalizeExternalMenuUrl("https://bankcard-action.zalo.me/?a=1"));
@@ -182,6 +191,12 @@ public final class WebLinkExternalizeGateTest {
         assertEquals("M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c",
                 WebLinkExternalizeGate.openWithOtherAppLabel("vi", "Open link with browser"));
         assertEquals("M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c",
+                WebLinkExternalizeGate.openWithOtherAppLabel(" vi ", "Open link with browser"));
+        assertEquals("M\u1edf b\u1eb1ng \u1ee9ng d\u1ee5ng kh\u00e1c",
                 WebLinkExternalizeGate.openWithOtherAppLabel("en", "M\u1edf link b\u1eb1ng tr\u00ecnh duy\u1ec7t"));
+        assertEquals("\u7528\u5176\u4ed6\u5e94\u7528\u6253\u5f00",
+                WebLinkExternalizeGate.openWithOtherAppLabel("zh", "Open link with browser"));
+        assertEquals("\u7528\u5176\u4ed6\u5e94\u7528\u6253\u5f00",
+                WebLinkExternalizeGate.openWithOtherAppLabel(" zh-CN ", "Open link with browser"));
     }
 }

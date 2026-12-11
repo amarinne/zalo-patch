@@ -125,16 +125,22 @@ public final class InstanceStateEvidenceTest {
         Context cloneA = HostPackages.scoped(module, CLONE_A);
         Context cloneB = HostPackages.scoped(module, CLONE_B);
 
-        assertTrue(RuntimeEnvironment.record(cloneA, "lspatch", "observed",
+        assertTrue(RuntimeEnvironment.record(cloneA, "lspatch",
+                RuntimeMode.Loader.LSPATCH_MANAGER.wireValue,
+                RuntimeMode.ConfigOwner.COMPANION.wireValue,
+                "wrapper_metadata:useManager=true",
                 BuildConfig.VERSION_CODE, ZALO_VERSION));
         RuntimeEnvironment.Snapshot first = RuntimeEnvironment.current(cloneA, ZALO_VERSION);
         assertTrue(first.reported);
         assertEquals(RuntimeEnvironment.Framework.LSPATCH, first.framework);
-        assertTrue(first.resourceHooksObserved);
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, first.loader);
         assertFalse(RuntimeEnvironment.current(module, ZALO_VERSION).reported);
         assertFalse(RuntimeEnvironment.current(cloneB, ZALO_VERSION).reported);
 
-        assertTrue(RuntimeEnvironment.record(module, "lsposed", "pending",
+        assertTrue(RuntimeEnvironment.record(module, "lsposed",
+                RuntimeMode.Loader.LSPOSED.wireValue,
+                RuntimeMode.ConfigOwner.COMPANION.wireValue,
+                "module_in_data_app",
                 BuildConfig.VERSION_CODE, ZALO_VERSION));
         assertEquals(RuntimeEnvironment.Framework.LSPOSED,
                 RuntimeEnvironment.current(module, ZALO_VERSION).framework);

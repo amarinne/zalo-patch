@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In-Zalo settings host and custom AI dialog copy. Kept separate from strings.xml. -->
+    <string name="zp_dexkit_cached">Cached</string>
+    <string name="zp_reset">Reset</string>
+    <string name="zp_translate_api_endpoint_empty">URL required</string>
+    <string name="zp_translate_api_endpoint_query_fragment">Remove ? or #</string>
+    <string name="zp_translate_api_endpoint_malformed">Invalid URL</string>
+    <string name="zp_translate_api_endpoint_credentials">Remove user info from URL</string>
+    <string name="zp_translate_api_endpoint_insecure">HTTPS required</string>
+</resources>

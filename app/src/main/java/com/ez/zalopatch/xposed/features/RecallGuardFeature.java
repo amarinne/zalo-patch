@@ -204,7 +204,7 @@ public final class RecallGuardFeature extends Feature {
         }
         undoHandler.setAccessible(true);
         Class<?> id = Class.forName(DexKitRecallFingerprint.MESSAGE_ID, false, classLoader);
-        Class<?> writer = Class.forName(schema.string(prefix + "writer_class", ""),
+        Class.forName(schema.string(prefix + "writer_class", ""),
                 false, classLoader);
         Class<?> utility = Class.forName("com.zing.zalocore.CoreUtility", false, classLoader);
         Method identityJson = id.getDeclaredMethod(

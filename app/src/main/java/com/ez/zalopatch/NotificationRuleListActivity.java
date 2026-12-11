@@ -60,6 +60,8 @@ public final class NotificationRuleListActivity {
                 });
                 section.add(row);
             }
+            // The add action carries an icon, so it sits in its own card below the plain items.
+            if (!values.isEmpty()) section = nextCard(current);
             ZpRowPreference add = PreferenceUi.action(context,
                     getString(R.string.zp_rule_add_item),
                     getString(R.string.zp_rule_add_summary));
@@ -78,7 +80,7 @@ public final class NotificationRuleListActivity {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(getString(R.string.zp_rule_add_to,
                             type.title(requireContext()).toLowerCase(java.util.Locale.US)))
-                    .setView(input)
+                    .setView(inset(input))
                     .setNegativeButton(R.string.zp_cancel, null)
                     .setPositiveButton(R.string.zp_add, (dialog, which) -> {
                         List<String> additions = Arrays.asList(input.getText().toString().split("[,\\n]"));
@@ -94,7 +96,7 @@ public final class NotificationRuleListActivity {
             EditText input = input(oldValue);
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.zp_rule_edit_item)
-                    .setView(input)
+                    .setView(inset(input))
                     .setNeutralButton(R.string.zp_cancel, null)
                     .setNegativeButton(R.string.zp_delete, (dialog, which) -> {
                         ArrayList<String> updated = currentValues();
@@ -118,9 +120,16 @@ public final class NotificationRuleListActivity {
             input.setSingleLine(false);
             input.setText(value);
             input.setSelection(input.length());
-            int padding = Math.round(24 * getResources().getDisplayMetrics().density);
-            input.setPadding(padding, padding / 2, padding, padding / 2);
             return input;
+        }
+
+        /** Dialog content inset, so the field underline lines up with the text. */
+        private android.view.View inset(EditText input) {
+            int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+            android.widget.FrameLayout container = new android.widget.FrameLayout(requireContext());
+            container.setPadding(padding, 0, padding, 0);
+            container.addView(input);
+            return container;
         }
 
         private ArrayList<String> currentValues() {

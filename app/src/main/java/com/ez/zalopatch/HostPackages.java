@@ -91,6 +91,7 @@ public final class HostPackages {
 
     public static boolean admitted(Context context) {
         if (ZALO.equals(context.getPackageName())) return true;
+        if (RuntimeMode.resolve(context).isHostOwned()) return true;
         try {
             Bundle result = context.getContentResolver().call(ModuleIpcContract.prefsUri(),
                     ModuleIpcContract.METHOD_IS_HOST_ALLOWED, context.getPackageName(), null);

@@ -1,38 +1,20 @@
 package com.ez.zalopatch;
 
+import android.os.Build;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Predicate;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
+@NullMarked
 public final class Tweaks {
-    public enum Requirement {
-        NONE,
-        ROOT,
-        RESOURCE_HOOKS,
-        SHARED_RECORDINGS
-    }
-    /**
-     * The only preference file the hooked Zalo process can read. It is opened world-readable and
-     * mirrored to system properties for exactly that reason, so nothing private belongs in it.
-     * Module-process-only state goes in {@link UiSettings#PREFS_NAME} or SettingsChanges instead;
-     * the three files look similarly named and the separation is deliberate.
-     */
     public static final String PREFS_NAME = "tweaks";
     public static final String KEY_PREFS_SCHEMA_VERSION = "internal.prefs_schema_version";
     public static final int PREFS_SCHEMA_VERSION = 7;
-
-    // Stable identity keys. User-facing section names live in resources.
-    public static final String SECTION_NAVIGATION = "navigation";
-    public static final String SECTION_ME = "me";
-    public static final String SECTION_TELEMETRY = "telemetry";
-    public static final String SECTION_INBOX = "inbox";
-    public static final String SECTION_CHAT = "chat";
-    public static final String SECTION_CALLS = "calls";
-    public static final String SECTION_ADS = "ads";
-    public static final String SECTION_NOTIFICATIONS = "notifications";
-    public static final String SECTION_BACKUP = "backup";
-    public static final String SECTION_SECURITY = "security";
-    public static final String SECTION_DEVELOPER = "developer";
 
     public static final String KEY_HIDE_DISCOVERY_TAB = "ui.hide_discovery_tab";
     public static final String KEY_HIDE_TIMELINE_TAB = "ui.hide_timeline_tab";
@@ -47,7 +29,6 @@ public final class Tweaks {
     public static final String KEY_DISABLE_CRASHLYTICS = "telemetry.disable_crashlytics";
     public static final String KEY_DISABLE_AD_ID = "telemetry.disable_ad_id";
     public static final String KEY_DISABLE_MEASUREMENT_BIND = "telemetry.disable_measurement_bind";
-
     public static final String KEY_HIDE_MEDIA_BOX = "inbox.hide_media_box";
     public static final String KEY_HIDE_ZCLOUD_BANNER = "inbox.hide_zcloud_banner";
     public static final String KEY_FILTER_POPOVER_CATEGORIES = "inbox.filter_popover";
@@ -83,316 +64,662 @@ public final class Tweaks {
     public static final String KEY_PREFER_ORIGINAL_PHOTO = "media.prefer_original_photo";
     public static final String KEY_KEEP_EXPIRED_MEDIA = "messages.keep_expired_media";
     public static final String KEY_KEEP_RECALLED_TEXT = "messages.keep_recalled_text";
+    public static final String KEY_AUTO_TRANSLATE = "messages.auto_translate";
+    public static final String KEY_TRANSLATE_TARGET_LANG = "messages.translate_target_lang";
+    public static final String KEY_TRANSLATE_READ_LANGS = "messages.translate_read_langs";
+    public static final String KEY_TRANSLATE_TRIGGER_MODE = "messages.translate_trigger_mode";
+    public static final String KEY_TRANSLATE_DISPLAY_MODE = "messages.translate_display_mode";
+    public static final String KEY_TRANSLATE_HIDE_ATTRIBUTION = "messages.translate_hide_attribution";
+    public static final String KEY_TRANSLATE_ENGINE_MODE = "messages.translate_engine_mode";
+    public static final String KEY_TRANSLATE_OUTGOING_MODE = "messages.translate_outgoing_mode";
+    public static final String KEY_TRANSLATE_OUTGOING_LANG = "messages.translate_outgoing_lang";
+    public static final String ROW_TRANSLATE_API = "messages.translate_api_row";
     public static final String KEY_PASSCODE_GRACE = "security.passcode_grace";
     public static final String KEY_PASSCODE_GRACE_MS = "security.passcode_grace_ms";
 
-    public static final List<String> TELEMETRY_KEYS = Collections.unmodifiableList(Arrays.asList(
-            KEY_DISABLE_EVENT_ANALYTICS,
-            KEY_DISABLE_SCREEN_ANALYTICS,
-            KEY_DISABLE_SESSION_ANALYTICS,
-            KEY_DISABLE_VIEW_ANALYTICS,
-            KEY_DISABLE_CRASHLYTICS,
-            KEY_DISABLE_AD_ID,
-            KEY_DISABLE_MEASUREMENT_BIND
-    ));
+    public enum Requirement {
+        NONE(0),
+        SHARED_RECORDINGS(R.string.zp_requirement_recording_storage),
+        COMPANION(R.string.zp_embedded_companion_required);
 
-    public static final class Group {
-        public enum SpecialBlock {
-            NONE,
-            TELEMETRY,
-            BOTTOM_TABS_STATUS,
-            DEVELOPER_TOOLS
+        public final int messageRes;
+
+        Requirement(int messageRes) {
+            this.messageRes = messageRes;
         }
 
+        public boolean isMet(RuntimeMode.ConfigOwner owner, int sdkInt) {
+            return this == NONE || (owner == RuntimeMode.ConfigOwner.COMPANION
+                    && (this == COMPANION || sdkInt >= Build.VERSION_CODES.Q));
+        }
+    }
+
+    public enum Section {
+        NAVIGATION(R.string.zp_tabs_title, R.drawable.ic_zp_panel_bottom),
+        INBOX(R.string.zp_inbox_title, R.drawable.ic_zp_inbox),
+        CHAT(R.string.zp_chats_title, R.drawable.ic_zp_messages_square),
+        ME(R.string.zp_me_title, R.drawable.ic_zp_circle_user_round),
+        ADS(R.string.zp_ads_title, R.drawable.ic_zp_ad),
+        NOTIFICATIONS(R.string.zp_notification_filter_title, R.drawable.ic_zp_funnel),
+        TELEMETRY(R.string.zp_telemetry_title, R.drawable.ic_zp_eye_off),
+        CALLS(R.string.zp_calls_title, R.drawable.ic_zp_phone),
+        BACKUP(R.string.zp_backup_push_title, R.drawable.ic_zp_database_backup),
+        SECURITY(R.string.zp_security_title, R.drawable.ic_zp_key_round),
+        DEVELOPER(R.string.zp_developer_tools_title, R.drawable.ic_zp_square_terminal);
+
+        public final String id = name().toLowerCase(Locale.ROOT);
         public final int titleRes;
-        public final List<String> keys;
-        public final SpecialBlock specialBlock;
+        public final int iconRes;
 
-        private Group(int titleRes, String... keys) {
-            this(titleRes, SpecialBlock.NONE, keys);
-        }
-
-        private Group(int titleRes, SpecialBlock specialBlock, String... keys) {
+        Section(int titleRes, int iconRes) {
             this.titleRes = titleRes;
-            this.keys = Collections.unmodifiableList(Arrays.asList(keys));
-            this.specialBlock = specialBlock;
+            this.iconRes = iconRes;
+        }
+
+        public static @Nullable Section of(@Nullable String id) {
+            for (Section section : values()) {
+                if (section.id.equals(id)) return section;
+            }
+            return null;
         }
     }
 
-    public static List<Group> groups(String section) {
-        if (SECTION_NAVIGATION.equals(section)) {
-            return Arrays.asList(
-                    new Group(R.string.zp_group_bottom_tabs, Group.SpecialBlock.BOTTOM_TABS_STATUS,
-                            KEY_HIDE_DISCOVERY_TAB,
-                            KEY_HIDE_TIMELINE_TAB, KEY_KEEP_GROUP_TAB),
-                    new Group(R.string.zp_group_startup, KEY_FORCE_MESSAGES_AS_HOME));
-        }
-        if (SECTION_INBOX.equals(section)) {
-            return Arrays.asList(
-                    new Group(R.string.zp_group_inbox_sections, KEY_HIDE_MEDIA_BOX,
-                            KEY_HIDE_ZCLOUD_BANNER),
-                    new Group(R.string.zp_group_category_controls, KEY_FILTER_POPOVER_CATEGORIES,
-                            KEY_DEFAULT_INBOX_FILTER, KEY_CATEGORY_GROUPS,
-                            KEY_CATEGORY_STRANGERS, KEY_CATEGORY_OA));
-        }
-        if (SECTION_TELEMETRY.equals(section)) {
-            return Arrays.asList(
-                    new Group(R.string.zp_group_all_sinks, Group.SpecialBlock.TELEMETRY),
-                    new Group(R.string.zp_group_analytics_database, KEY_DISABLE_EVENT_ANALYTICS,
-                            KEY_DISABLE_SCREEN_ANALYTICS, KEY_DISABLE_SESSION_ANALYTICS,
-                            KEY_DISABLE_VIEW_ANALYTICS),
-                    new Group(R.string.zp_group_identifiers_reports, KEY_DISABLE_CRASHLYTICS,
-                            KEY_DISABLE_AD_ID, KEY_DISABLE_MEASUREMENT_BIND));
-        }
-        if (SECTION_ADS.equals(section)) {
-            return Collections.singletonList(new Group(R.string.zp_group_in_app_ads,
-                    KEY_HIDE_MESSAGE_ADS, KEY_HIDE_FEED_ADS, KEY_HIDE_STORY_ADS, KEY_HIDE_VIDEO_ADS,
-                    KEY_DISABLE_SPONSORED_PLACEMENTS, KEY_HIDE_PROMO_SERVICES, KEY_DISABLE_ADTIMA_OFFLINE_TRACKING));
-        }
-        if (SECTION_NOTIFICATIONS.equals(section)) {
-            return Collections.singletonList(new Group(R.string.zp_filter_controls,
-                    KEY_HIDE_PROMO_NOTIFICATIONS, KEY_RECORD_NOTIFICATION_HISTORY));
-        }
-        if (SECTION_ME.equals(section)) {
-            return Collections.singletonList(new Group(R.string.zp_group_me_services,
-                    KEY_HIDE_QR_WALLET, KEY_HIDE_ZCLOUD, KEY_HIDE_ZSTYLE, KEY_HIDE_ZBUSINESS));
-        }
-        if (SECTION_CHAT.equals(section)) {
-            return Arrays.asList(
-                    new Group(R.string.zp_group_message_rendering, KEY_HIDE_REACTION_ROW,
-                            KEY_CUSTOM_REACTION, KEY_NATIVE_MINI_CHAT),
-                    new Group(R.string.zp_group_external_links,
-                            KEY_OPEN_LINKS_EXTERNALLY, KEY_ASK_LINK_HANDLER),
-                    new Group(R.string.zp_group_status_privacy,
-                            KEY_BLOCK_SEEN_STATUS, KEY_BLOCK_TYPING_STATUS,
-                            KEY_VIEW_STORIES_ANONYMOUSLY),
-                    new Group(R.string.zp_group_recall, KEY_KEEP_RECALLED_TEXT),
-                    new Group(R.string.zp_group_media, KEY_KEEP_EXPIRED_MEDIA, KEY_PREFER_ORIGINAL_PHOTO));
-        }
-        if (SECTION_CALLS.equals(section)) {
-            return Collections.singletonList(
-                    new Group(R.string.zp_group_call_recording, KEY_AUTO_RECORD_CALLS,
-                            KEY_CALL_RECORDING_NOTIFICATIONS));
-        }
-        if (SECTION_BACKUP.equals(section)) {
-            return Collections.singletonList(
-                    new Group(R.string.zp_group_backup_schedule,
-                            KEY_BACKUP_FREQUENT_PUSH, KEY_BACKUP_PUSH_INTERVAL));
-        }
-        if (SECTION_SECURITY.equals(section)) {
-            return Collections.singletonList(
-                    new Group(R.string.zp_group_security,
-                            KEY_PASSCODE_GRACE, KEY_PASSCODE_GRACE_MS));
-        }
-        if (SECTION_DEVELOPER.equals(section)) {
-            return Arrays.asList(
-                    new Group(R.string.zp_group_call_diagnostics, KEY_CALL_RECORDING_PROBE),
-                    new Group(R.string.zp_group_developer_tools,
-                            Group.SpecialBlock.DEVELOPER_TOOLS));
-        }
-        return Collections.emptyList();
-    }
+    public enum Group {
+        BOTTOM_TABS(Section.NAVIGATION, R.string.zp_group_bottom_tabs,
+                "bottom_tabs.state", "bottom_tabs.consumers"),
+        STARTUP(Section.NAVIGATION, R.string.zp_group_startup),
+        INBOX_SECTIONS(Section.INBOX, R.string.zp_group_inbox_sections),
+        CATEGORY_CONTROLS(Section.INBOX, R.string.zp_group_category_controls),
+        MESSAGE_RENDERING(Section.CHAT, R.string.zp_group_message_rendering),
+        EXTERNAL_LINKS(Section.CHAT, R.string.zp_group_external_links),
+        STATUS_PRIVACY(Section.CHAT, R.string.zp_group_status_privacy),
+        RECALL(Section.CHAT, R.string.zp_group_recall),
+        TRANSLATION(Section.CHAT, R.string.zp_group_translation),
+        MEDIA(Section.CHAT, R.string.zp_group_media),
+        ME_SERVICES(Section.ME, R.string.zp_group_me_services),
+        IN_APP_ADS(Section.ADS, R.string.zp_group_in_app_ads),
+        NOTIFICATION_CONTROLS(Section.NOTIFICATIONS, R.string.zp_filter_controls),
+        ALL_SINKS(Section.TELEMETRY, R.string.zp_group_all_sinks, "telemetry.analytics_db",
+                "telemetry.firebase", "telemetry.ad_id", "telemetry.measurement_bind"),
+        ANALYTICS_DATABASE(Section.TELEMETRY, R.string.zp_group_analytics_database),
+        IDENTIFIERS_REPORTS(Section.TELEMETRY, R.string.zp_group_identifiers_reports),
+        CALL_RECORDING(Section.CALLS, R.string.zp_group_call_recording),
+        BACKUP_SCHEDULE(Section.BACKUP, R.string.zp_group_backup_schedule),
+        PASSCODE(Section.SECURITY, R.string.zp_group_security),
+        CALL_DIAGNOSTICS(Section.DEVELOPER, R.string.zp_group_call_diagnostics),
+        DEVELOPER_TOOLS(Section.DEVELOPER, R.string.zp_group_developer_tools);
 
-    public static final class Item {
-        public final String section;
-        public final String key;
+        public final Section section;
         public final int titleRes;
-        public final int summaryRes;
-        public final boolean implemented;
-        public final boolean defaultEnabled;
-        public final Requirement requirement;
+        public final List<String> statusFeatures;
 
-        public Item(String section, String key, int titleRes, int summaryRes,
-                    boolean implemented, boolean defaultEnabled) {
-            this(section, key, titleRes, summaryRes, implemented, defaultEnabled,
-                    Requirement.NONE);
-        }
-
-        public Item(String section, String key, int titleRes, int summaryRes,
-                    boolean implemented, boolean defaultEnabled, Requirement requirement) {
+        Group(Section section, int titleRes, String... statusFeatures) {
             this.section = section;
-            this.key = key;
             this.titleRes = titleRes;
-            this.summaryRes = summaryRes;
-            this.implemented = implemented;
-            this.defaultEnabled = defaultEnabled;
-            this.requirement = requirement == null ? Requirement.NONE : requirement;
+            this.statusFeatures = Collections.unmodifiableList(Arrays.asList(statusFeatures));
+        }
+
+        public static List<Group> in(@Nullable String sectionId) {
+            List<Group> groups = new ArrayList<>();
+            for (Group group : values()) {
+                if (group.section.id.equals(sectionId)) groups.add(group);
+            }
+            return groups;
+        }
+
+        public List<SettingDef> defs() {
+            List<SettingDef> defs = new ArrayList<>();
+            for (SettingDef def : ALL) {
+                if (def.group() == this) defs.add(def);
+            }
+            return defs;
         }
     }
 
-    public static final List<Item> ITEMS = Collections.unmodifiableList(Arrays.asList(
-            new Item(SECTION_NAVIGATION, KEY_HIDE_DISCOVERY_TAB,
-                    R.string.zp_tweak_hide_discovery, 0,
-                    true, false),
-            new Item(SECTION_NAVIGATION, KEY_HIDE_TIMELINE_TAB,
-                    R.string.zp_tweak_hide_timeline, 0,
-                    true, false),
-            new Item(SECTION_NAVIGATION, KEY_KEEP_GROUP_TAB,
-                    R.string.zp_tweak_keep_group, R.string.zp_tweak_keep_group_summary,
-                    true, false),
-            new Item(SECTION_NAVIGATION, KEY_FORCE_MESSAGES_AS_HOME,
-                    R.string.zp_tweak_force_messages_home, R.string.zp_tweak_force_messages_home_summary,
-                    true, false),
+    public sealed interface SettingDef permits Toggle, IntChoice, StringSetting {
+        String key();
 
-            new Item(SECTION_ME, KEY_HIDE_QR_WALLET,
-                    R.string.zp_tweak_hide_qr_wallet, 0,
-                    true, false),
-            new Item(SECTION_ME, KEY_HIDE_ZCLOUD,
-                    R.string.zp_tweak_hide_zcloud, 0,
-                    true, false),
-            new Item(SECTION_ME, KEY_HIDE_ZSTYLE,
-                    R.string.zp_tweak_hide_zstyle, 0,
-                    true, false),
-            new Item(SECTION_ME, KEY_HIDE_ZBUSINESS,
-                    R.string.zp_tweak_hide_zbusiness, R.string.zp_tweak_hide_zbusiness_summary,
-                    true, false),
+        @Nullable Group group();
 
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_EVENT_ANALYTICS,
-                    R.string.zp_tweak_disable_event_analytics, R.string.zp_tweak_disable_event_analytics_summary,
-                    true, false),
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_SCREEN_ANALYTICS,
-                    R.string.zp_tweak_disable_screen_analytics, R.string.zp_tweak_disable_screen_analytics_summary,
-                    true, false),
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_SESSION_ANALYTICS,
-                    R.string.zp_tweak_disable_session_analytics, R.string.zp_tweak_disable_session_analytics_summary,
-                    true, false),
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_VIEW_ANALYTICS,
-                    R.string.zp_tweak_disable_view_analytics, R.string.zp_tweak_disable_view_analytics_summary,
-                    true, false),
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_CRASHLYTICS,
-                    R.string.zp_tweak_disable_crashlytics, R.string.zp_tweak_disable_crashlytics_summary,
-                    true, false),
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_AD_ID,
-                    R.string.zp_tweak_disable_ad_id, R.string.zp_tweak_disable_ad_id_summary,
-                    true, false),
-            new Item(SECTION_TELEMETRY, KEY_DISABLE_MEASUREMENT_BIND,
-                    R.string.zp_tweak_disable_measurement_bind, R.string.zp_tweak_disable_measurement_bind_summary,
-                    true, false),
+        int titleRes();
 
-            new Item(SECTION_INBOX, KEY_HIDE_MEDIA_BOX,
-                    R.string.zp_tweak_hide_media_box, 0,
-                    true, false),
-            new Item(SECTION_INBOX, KEY_HIDE_ZCLOUD_BANNER,
-                    R.string.zp_tweak_hide_zcloud_banner, 0,
-                    true, false, Requirement.RESOURCE_HOOKS),
-            new Item(SECTION_INBOX, KEY_FILTER_POPOVER_CATEGORIES,
+        default int summaryRes() {
+            return 0;
+        }
+
+        Requirement requirement();
+
+        @Nullable String dependsOn();
+
+        Object defaultValue();
+
+        default boolean visible() {
+            return group() != null;
+        }
+
+        default @Nullable Section section() {
+            Group group = group();
+            return group == null ? null : group.section;
+        }
+
+        default boolean requiresRestart() {
+            return visible() && !KEY_NOTIFICATION_HISTORY_RETENTION.equals(key());
+        }
+    }
+
+    public record Toggle(String key, Group group, int titleRes, int summaryRes,
+                         Requirement requirement, @Nullable String dependsOn,
+                         @Nullable String exclusiveWith, Hook hook) implements SettingDef {
+        @Override
+        public Boolean defaultValue() {
+            return Boolean.FALSE;
+        }
+
+        public HookPath hookPath(SymbolProfile schema) {
+            HookPath path = new HookPath(schema);
+            hook.trace(path);
+            return path;
+        }
+    }
+
+    public record IntChoice(String key, @Nullable Group group, int titleRes, int iconRes,
+                            int entriesRes, int valuesRes, Requirement requirement,
+                            @Nullable String dependsOn, Integer defaultValue,
+                            List<Integer> allowed) implements SettingDef {
+        public int coerce(int value) {
+            return allowed.isEmpty() || allowed.contains(value) ? value : defaultValue;
+        }
+    }
+
+    public record StringSetting(String key, @Nullable Group group, int titleRes, int summaryRes,
+                                Requirement requirement, @Nullable String dependsOn,
+                                String defaultValue) implements SettingDef {
+        public String normalize(@Nullable String value) {
+            return KEY_TRANSLATE_READ_LANGS.equals(key)
+                    ? TranslationModes.normalizeReadLangs(value)
+                    : (value == null ? defaultValue : value);
+        }
+    }
+
+    public interface Hook {
+        void trace(HookPath path);
+    }
+
+    public static final class HookPath {
+        private final SymbolProfile schema;
+        private final StringBuilder text = new StringBuilder();
+        private final List<String> drift = new ArrayList<>();
+
+        HookPath(SymbolProfile schema) {
+            this.schema = schema;
+        }
+
+        public String path() {
+            return text.toString();
+        }
+
+        public List<String> driftSymbols() {
+            return Collections.unmodifiableList(drift);
+        }
+
+        public boolean driftProne() {
+            return !drift.isEmpty();
+        }
+
+        String s(String key, String fallback) {
+            return schema.string(key, fallback);
+        }
+
+        HookPath t(String plain) {
+            text.append(plain);
+            return this;
+        }
+
+        HookPath d(String symbol) {
+            drift.add(symbol);
+            return t(symbol);
+        }
+
+        HookPath c(String key, String fallback) {
+            return d(s(key, fallback));
+        }
+
+        HookPath m(String key, String fallback, String args) {
+            return d("#" + s(key, fallback) + args);
+        }
+    }
+
+    private static Toggle toggle(String key, Group group, int titleRes, int summaryRes, Hook hook) {
+        return new Toggle(key, group, titleRes, summaryRes, Requirement.NONE, null, null, hook);
+    }
+
+    private static Toggle dependent(String key, Group group, int titleRes, int summaryRes,
+                                    String dependsOn, Hook hook) {
+        return new Toggle(key, group, titleRes, summaryRes, Requirement.NONE, dependsOn, null, hook);
+    }
+
+    private static IntChoice choice(String key, Group group, int titleRes, int iconRes,
+                                    int entriesRes, int valuesRes, String dependsOn,
+                                    Requirement requirement, int defaultValue, Integer... allowed) {
+        return new IntChoice(key, group, titleRes, iconRes, entriesRes, valuesRes, requirement,
+                dependsOn, defaultValue, Collections.unmodifiableList(Arrays.asList(allowed)));
+    }
+
+    public static final List<SettingDef> ALL = Collections.unmodifiableList(Arrays.asList(
+            toggle(KEY_HIDE_DISCOVERY_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_hide_discovery, 0,
+                    p -> bottomTabs(p, "p()", "q()", "h()", "a()", "e()", "m()")),
+            toggle(KEY_HIDE_TIMELINE_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_hide_timeline, 0,
+                    p -> bottomTabs(p, "p()", "q()", "h()", "n()", "m()")),
+            toggle(KEY_KEEP_GROUP_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_keep_group,
+                    R.string.zp_tweak_keep_group_summary,
+                    p -> bottomTabs(p, "p()", "q()", "h()", "b()", "f()", "m()")),
+            toggle(KEY_FORCE_MESSAGES_AS_HOME, Group.STARTUP, R.string.zp_tweak_force_messages_home,
+                    R.string.zp_tweak_force_messages_home_summary,
+                    p -> p.t(p.s("symbols.bottom_tabs.main_tab_view_class",
+                            "com.zing.zalo.ui.maintab.MainTabView")).d("#onPageSelected()")
+                            .t(" -> ViewPager#setCurrentItem()")),
+
+            toggle(KEY_HIDE_MEDIA_BOX, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_media_box, 0,
+                    Tweaks::inboxList),
+            toggle(KEY_HIDE_ZCLOUD_BANNER, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_zcloud_banner,
+                    0, p -> p.t("LayoutInflater#inflate(messageslist/fixed_banner_container)")),
+            toggle(KEY_FILTER_POPOVER_CATEGORIES, Group.CATEGORY_CONTROLS,
                     R.string.zp_tweak_inbox_chip_bar, R.string.zp_tweak_inbox_chip_bar_summary,
-                    true, false),
-            new Item(SECTION_INBOX, KEY_CATEGORY_GROUPS,
-                    R.string.zp_tweak_groups_chip, R.string.zp_tweak_groups_chip_summary,
-                    true, false),
-            new Item(SECTION_INBOX, KEY_CATEGORY_STRANGERS,
+                    p -> inboxList(p.t("RecyclerView#setAdapter() + "))),
+            choice(KEY_DEFAULT_INBOX_FILTER, Group.CATEGORY_CONTROLS,
+                    R.string.zp_default_inbox_filter, 0,
+                    R.array.zp_inbox_filter_entries, R.array.zp_inbox_filter_values,
+                    KEY_FILTER_POPOVER_CATEGORIES, Requirement.NONE, 0, 0, 1, 2, 3, 4),
+            dependent(KEY_CATEGORY_GROUPS, Group.CATEGORY_CONTROLS, R.string.zp_tweak_groups_chip,
+                    R.string.zp_tweak_groups_chip_summary, KEY_FILTER_POPOVER_CATEGORIES,
+                    p -> inboxList(p).t(" + ")
+                            .c("symbols.inbox.normal_item_class", "<conversation row>")
+                            .m("symbols.inbox.row_uid_method", "<uid>", "()").t("/")
+                            .d("group_ prefix")),
+            dependent(KEY_CATEGORY_STRANGERS, Group.CATEGORY_CONTROLS,
                     R.string.zp_tweak_strangers_chip, R.string.zp_tweak_strangers_chip_summary,
-                    true, false),
-            new Item(SECTION_INBOX, KEY_CATEGORY_OA,
-                    R.string.zp_tweak_oa_chip, R.string.zp_tweak_oa_chip_summary,
-                    true, false),
+                    KEY_FILTER_POPOVER_CATEGORIES, p -> p.d("StrangerMessagesView native route")),
+            dependent(KEY_CATEGORY_OA, Group.CATEGORY_CONTROLS, R.string.zp_tweak_oa_chip,
+                    R.string.zp_tweak_oa_chip_summary, KEY_FILTER_POPOVER_CATEGORIES,
+                    p -> inboxList(p).t(" + ").d("topOut marker").t("/").d("native category")),
 
-            new Item(SECTION_CHAT, KEY_HIDE_REACTION_ROW,
+            new Toggle(KEY_HIDE_REACTION_ROW, Group.MESSAGE_RENDERING,
                     R.string.zp_tweak_hide_reaction_row, R.string.zp_tweak_hide_reaction_row_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_CUSTOM_REACTION,
-                    R.string.zp_tweak_custom_reaction, R.string.zp_tweak_custom_reaction_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_NATIVE_MINI_CHAT,
-                    R.string.zp_tweak_native_mini_chat, R.string.zp_tweak_native_mini_chat_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_OPEN_LINKS_EXTERNALLY,
+                    Requirement.NONE, null, KEY_CUSTOM_REACTION,
+                    p -> p.t("View#performLongClick() + PopupWindow/Dialog#show()")),
+            new Toggle(KEY_CUSTOM_REACTION, Group.MESSAGE_RENDERING, R.string.zp_tweak_custom_reaction,
+                    R.string.zp_tweak_custom_reaction_summary, Requirement.NONE, null,
+                    KEY_HIDE_REACTION_ROW, Tweaks::customReaction),
+            toggle(KEY_NATIVE_MINI_CHAT, Group.MESSAGE_RENDERING, R.string.zp_tweak_native_mini_chat,
+                    R.string.zp_tweak_native_mini_chat_summary,
+                    p -> p.c(DexKitMiniChatFingerprint.PREFIX + "capability_class",
+                                    "<native chat-head capabilities>").t(" + ")
+                            .c(DexKitMiniChatFingerprint.PREFIX + "config_class",
+                                    "<bubble configuration>").t(" + ")
+                            .c(DexKitMiniChatFingerprint.PREFIX + "task_class", "<native launch>")
+                            .t(" + " + DexKitMiniChatFingerprint.SERVICE)),
+            toggle(KEY_OPEN_LINKS_EXTERNALLY, Group.EXTERNAL_LINKS,
                     R.string.zp_tweak_open_links_externally,
-                    R.string.zp_tweak_open_links_externally_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_ASK_LINK_HANDLER,
-                    R.string.zp_tweak_ask_link_handler,
-                    R.string.zp_tweak_ask_link_handler_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_BLOCK_SEEN_STATUS,
-                    R.string.zp_tweak_block_seen_status, R.string.zp_tweak_block_seen_status_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_BLOCK_TYPING_STATUS,
-                    R.string.zp_tweak_block_typing_status, R.string.zp_tweak_block_typing_status_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_VIEW_STORIES_ANONYMOUSLY,
+                    R.string.zp_tweak_open_links_externally_summary, Tweaks::webview),
+            dependent(KEY_ASK_LINK_HANDLER, Group.EXTERNAL_LINKS, R.string.zp_tweak_ask_link_handler,
+                    R.string.zp_tweak_ask_link_handler_summary, KEY_OPEN_LINKS_EXTERNALLY,
+                    Tweaks::webview),
+            toggle(KEY_BLOCK_SEEN_STATUS, Group.STATUS_PRIVACY, R.string.zp_tweak_block_seen_status,
+                    R.string.zp_tweak_block_seen_status_summary, Tweaks::seenStatus),
+            toggle(KEY_BLOCK_TYPING_STATUS, Group.STATUS_PRIVACY,
+                    R.string.zp_tweak_block_typing_status,
+                    R.string.zp_tweak_block_typing_status_summary,
+                    p -> p.d(p.s("symbols.chat.send_typing_class", p.s(
+                                    "symbols.chat.message_repository_class", "<message repository>")))
+                            .m("symbols.chat.send_typing_method", "<send typing>", "()")),
+            toggle(KEY_VIEW_STORIES_ANONYMOUSLY, Group.STATUS_PRIVACY,
                     R.string.zp_tweak_view_stories_anonymously,
                     R.string.zp_tweak_view_stories_anonymously_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_KEEP_EXPIRED_MEDIA,
-                    R.string.zp_tweak_keep_expired_media, R.string.zp_tweak_keep_expired_media_summary,
-                    true, false),
-            new Item(SECTION_CHAT, KEY_KEEP_RECALLED_TEXT,
-                    R.string.zp_tweak_keep_recalled_text,
-                    R.string.zp_tweak_keep_recalled_text_summary,
-                    true, false),
+                    p -> p.c(DexKitStoryFingerprint.ANCHOR_SEEN_CLASS, "<story request>")
+                            .m(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD, "<seen>", "(int,String)")
+                            .t(" + ").c(DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS,
+                                    "<suggested story request>")
+                            .m(DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD, "<suggested seen>",
+                                    "(int,int,String)")),
+            toggle(KEY_KEEP_RECALLED_TEXT, Group.RECALL, R.string.zp_tweak_keep_recalled_text,
+                    R.string.zp_tweak_keep_recalled_text_summary, Tweaks::recall),
+            toggle(KEY_AUTO_TRANSLATE, Group.TRANSLATION, R.string.zp_tweak_auto_translate,
+                    R.string.zp_tweak_auto_translate_summary, Tweaks::translation),
+            choice(KEY_TRANSLATE_TARGET_LANG, Group.TRANSLATION,
+                    R.string.zp_translate_target_lang_title, 0,
+                    R.array.zp_translate_target_lang_entries,
+                    R.array.zp_translate_lang_values,
+                    KEY_AUTO_TRANSLATE, Requirement.NONE, TranslationModes.LANG_AUTO,
+                    TranslationModes.CHOICE_VALUES),
+            new StringSetting(KEY_TRANSLATE_READ_LANGS, Group.TRANSLATION,
+                    R.string.zp_translate_read_langs_title, 0,
+                    Requirement.NONE, KEY_AUTO_TRANSLATE, ""),
+            choice(KEY_TRANSLATE_TRIGGER_MODE, Group.TRANSLATION,
+                    R.string.zp_translate_trigger_mode_title, 0,
+                    R.array.zp_translate_trigger_entries,
+                    R.array.zp_translate_trigger_values,
+                    KEY_AUTO_TRANSLATE, Requirement.NONE, TranslationModes.TRIGGER_PER_CHAT_BAR,
+                    0, 1, 3),
+            choice(KEY_TRANSLATE_DISPLAY_MODE, Group.TRANSLATION,
+                    R.string.zp_translate_display_mode_title, 0,
+                    R.array.zp_translate_display_entries,
+                    R.array.zp_translate_display_values,
+                    KEY_AUTO_TRANSLATE, Requirement.NONE, TranslationModes.DISPLAY_TRANSLATED_FIRST,
+                    0, 1, 2),
+            dependent(KEY_TRANSLATE_HIDE_ATTRIBUTION, Group.TRANSLATION,
+                    R.string.zp_translate_hide_attribution_title,
+                    R.string.zp_translate_hide_attribution_summary,
+                    KEY_AUTO_TRANSLATE, Tweaks::translation),
+            choice(KEY_TRANSLATE_ENGINE_MODE, Group.TRANSLATION,
+                    R.string.zp_translate_engine_mode_title, 0,
+                    R.array.zp_translate_engine_entries,
+                    R.array.zp_translate_engine_values,
+                    KEY_AUTO_TRANSLATE, Requirement.NONE, TranslationModes.ENGINE_GOOGLE_FREE,
+                    0, 1, 2),
+            choice(KEY_TRANSLATE_OUTGOING_MODE, Group.TRANSLATION,
+                    R.string.zp_translate_outgoing_mode_title, 0,
+                    R.array.zp_translate_outgoing_entries,
+                    R.array.zp_translate_outgoing_values,
+                    KEY_AUTO_TRANSLATE, Requirement.NONE, TranslationModes.OUTGOING_BUTTON,
+                    0, 1, 2),
+            choice(KEY_TRANSLATE_OUTGOING_LANG, Group.TRANSLATION,
+                    R.string.zp_translate_outgoing_lang_title, 0,
+                    R.array.zp_translate_outgoing_lang_entries,
+                    R.array.zp_translate_lang_values,
+                    KEY_AUTO_TRANSLATE, Requirement.NONE, TranslationModes.LANG_AUTO,
+                    TranslationModes.CHOICE_VALUES),
+            toggle(KEY_KEEP_EXPIRED_MEDIA, Group.MEDIA, R.string.zp_tweak_keep_expired_media,
+                    R.string.zp_tweak_keep_expired_media_summary,
+                    p -> p.c("symbols.media.state_classifier_class", "<media classifier>")
+                            .m("symbols.media.state_classifier_method", "<classify>", "()")),
+            toggle(KEY_PREFER_ORIGINAL_PHOTO, Group.MEDIA, R.string.zp_tweak_prefer_original_photo,
+                    R.string.zp_tweak_prefer_original_photo_summary, Tweaks::originalPhoto),
 
-            new Item(SECTION_CHAT, KEY_PREFER_ORIGINAL_PHOTO,
-                    R.string.zp_tweak_prefer_original_photo, R.string.zp_tweak_prefer_original_photo_summary,
-                    true, false),
+            toggle(KEY_HIDE_QR_WALLET, Group.ME_SERVICES, R.string.zp_tweak_hide_qr_wallet, 0,
+                    Tweaks::meServices),
+            toggle(KEY_HIDE_ZCLOUD, Group.ME_SERVICES, R.string.zp_tweak_hide_zcloud, 0,
+                    Tweaks::meServices),
+            toggle(KEY_HIDE_ZSTYLE, Group.ME_SERVICES, R.string.zp_tweak_hide_zstyle, 0,
+                    Tweaks::meServices),
+            toggle(KEY_HIDE_ZBUSINESS, Group.ME_SERVICES, R.string.zp_tweak_hide_zbusiness,
+                    R.string.zp_tweak_hide_zbusiness_summary, Tweaks::meServices),
 
-            new Item(SECTION_CALLS, KEY_AUTO_RECORD_CALLS,
-                    R.string.zp_tweak_auto_record_calls, R.string.zp_tweak_auto_record_calls_summary,
-                    true, false, Requirement.SHARED_RECORDINGS),
-            new Item(SECTION_CALLS, KEY_CALL_RECORDING_NOTIFICATIONS,
-                    R.string.zp_tweak_recording_notifications, R.string.zp_tweak_recording_notifications_summary,
-                    true, false),
-            new Item(SECTION_BACKUP, KEY_BACKUP_FREQUENT_PUSH,
-                    R.string.zp_tweak_backup_frequent, R.string.zp_tweak_backup_frequent_summary,
-                    true, false),
-            new Item(SECTION_SECURITY, KEY_PASSCODE_GRACE,
-                    R.string.zp_tweak_passcode_grace, R.string.zp_tweak_passcode_grace_summary,
-                    true, false),
-            new Item(SECTION_DEVELOPER, KEY_CALL_RECORDING_PROBE,
-                    R.string.zp_tweak_call_recording_probe, R.string.zp_tweak_call_recording_probe_summary,
-                    true, false),
-
-            new Item(SECTION_ADS, KEY_HIDE_MESSAGE_ADS,
-                    R.string.zp_tweak_hide_message_ads, R.string.zp_tweak_hide_message_ads_summary,
-                    true, false),
-            new Item(SECTION_ADS, KEY_HIDE_STORY_ADS,
-                    R.string.zp_tweak_hide_story_ads, R.string.zp_tweak_hide_story_ads_summary,
-                    true, false),
-            new Item(SECTION_ADS, KEY_HIDE_FEED_ADS,
-                    R.string.zp_tweak_hide_feed_ads, R.string.zp_tweak_hide_feed_ads_summary,
-                    true, false),
-            new Item(SECTION_ADS, KEY_DISABLE_SPONSORED_PLACEMENTS,
+            toggle(KEY_HIDE_MESSAGE_ADS, Group.IN_APP_ADS, R.string.zp_tweak_hide_message_ads, 0,
+                    p -> p.t(p.s("symbols.zinstant.ad_item_view_class",
+                                    "com.zing.zalo.ui.widget.ZinstantAdItemView"))
+                            .m("symbols.zinstant.ad_bind_method", "<bind>", "()")
+                            .t(" + Activity#onResume()")),
+            toggle(KEY_HIDE_FEED_ADS, Group.IN_APP_ADS, R.string.zp_tweak_hide_feed_ads, 0,
+                    p -> p.t(p.s("symbols.zinstant.feed_ads_class",
+                                    "com.zing.zalo.social.presentation.timeline.components.ads.FeedItemZInstantAds"))
+                            .m("symbols.zinstant.feed_bind_method", "<bind>", "()")
+                            .t(" + Activity#onResume()")),
+            toggle(KEY_HIDE_STORY_ADS, Group.IN_APP_ADS, R.string.zp_tweak_hide_story_ads, 0,
+                    p -> p.c(DexKitStoryAdFingerprint.ANCHOR_CLASS, "<story ad view>")
+                            .m(DexKitStoryAdFingerprint.ANCHOR_BIND, "<bind>", "()")
+                            .t(" + constructors (after collapse)")),
+            toggle(KEY_HIDE_VIDEO_ADS, Group.IN_APP_ADS, R.string.zp_tweak_hide_video_ads, 0,
+                    Tweaks::videoAds),
+            toggle(KEY_DISABLE_SPONSORED_PLACEMENTS, Group.IN_APP_ADS,
                     R.string.zp_tweak_disable_sponsored_placements,
-                    R.string.zp_tweak_disable_sponsored_placements_summary,
-                    true, false),
-            new Item(SECTION_ADS, KEY_HIDE_VIDEO_ADS,
-                    R.string.zp_tweak_hide_video_ads, R.string.zp_tweak_hide_video_ads_summary,
-                    true, false),
-            new Item(SECTION_ADS, KEY_HIDE_PROMO_SERVICES,
-                    R.string.zp_tweak_hide_promo_services, R.string.zp_tweak_hide_promo_services_summary,
-                    true, false),
-            new Item(SECTION_ADS, KEY_DISABLE_ADTIMA_OFFLINE_TRACKING,
-                    R.string.zp_tweak_disable_adtima_offline_tracking,
-                    R.string.zp_tweak_disable_adtima_offline_tracking_summary,
-                    true, false),
-            new Item(SECTION_NOTIFICATIONS, KEY_HIDE_PROMO_NOTIFICATIONS,
-                    R.string.zp_tweak_hide_promo_notifications, R.string.zp_tweak_hide_promo_notifications_summary,
-                    true, false),
-            new Item(SECTION_NOTIFICATIONS, KEY_RECORD_NOTIFICATION_HISTORY,
-                    R.string.zp_tweak_record_notification_history, R.string.zp_tweak_record_notification_history_summary,
-                    true, false)
+                    R.string.zp_tweak_disable_sponsored_placements_summary, Tweaks::sponsored),
+            toggle(KEY_HIDE_PROMO_SERVICES, Group.IN_APP_ADS, R.string.zp_tweak_hide_promo_services,
+                    R.string.zp_tweak_hide_promo_services_summary,
+                    p -> p.t("ZinstantCommunicatorHelper#sendHttpRequest()/get()/post()"
+                            + " + ScriptHelperImpl#downloadScripts()")),
+            toggle(KEY_DISABLE_ADTIMA_OFFLINE_TRACKING, Group.IN_APP_ADS,
+                    R.string.zp_tweak_disable_adtima_offline_tracking, 0,
+                    p -> p.c(DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS,
+                                    "<Adtima offline-window owner>")
+                            .m(DexKitAdtimaFingerprint.OFFLINE_WINDOW_METHOD, "<offline window>",
+                                    "()Z").t(" + ")
+                            .c(DexKitAdtimaFingerprint.TRACKING_GATE_CLASS, "<Adtima tracking owner>")
+                            .m(DexKitAdtimaFingerprint.TRACKING_GATE_METHOD, "<tracking gate>",
+                                    "()Z")),
+
+            toggle(KEY_HIDE_PROMO_NOTIFICATIONS, Group.NOTIFICATION_CONTROLS,
+                    R.string.zp_tweak_hide_promo_notifications,
+                    R.string.zp_tweak_hide_promo_notifications_summary,
+                    p -> p.t("NotificationManager#notify*()")),
+            new Toggle(KEY_RECORD_NOTIFICATION_HISTORY, Group.NOTIFICATION_CONTROLS,
+                    R.string.zp_tweak_record_notification_history,
+                    R.string.zp_tweak_record_notification_history_summary, Requirement.COMPANION,
+                    null, null, p -> p.t("NotificationManager#notify*()")),
+            choice(KEY_NOTIFICATION_HISTORY_RETENTION, Group.NOTIFICATION_CONTROLS,
+                    R.string.zp_history_retention_title, 0,
+                    R.array.zp_history_retention_entries, R.array.zp_history_retention_values,
+                    KEY_RECORD_NOTIFICATION_HISTORY, Requirement.COMPANION, 500,
+                    100, 250, 500, 1000, 5000, 0),
+
+            toggle(KEY_DISABLE_EVENT_ANALYTICS, Group.ANALYTICS_DATABASE,
+                    R.string.zp_tweak_disable_event_analytics,
+                    R.string.zp_tweak_disable_event_analytics_summary,
+                    p -> analytics(p, "analytics_event_accessor")),
+            toggle(KEY_DISABLE_SCREEN_ANALYTICS, Group.ANALYTICS_DATABASE,
+                    R.string.zp_tweak_disable_screen_analytics,
+                    R.string.zp_tweak_disable_screen_analytics_summary,
+                    p -> analytics(p, "analytics_screen_accessor")),
+            toggle(KEY_DISABLE_SESSION_ANALYTICS, Group.ANALYTICS_DATABASE,
+                    R.string.zp_tweak_disable_session_analytics,
+                    R.string.zp_tweak_disable_session_analytics_summary,
+                    p -> analytics(p, "analytics_session_accessor")),
+            toggle(KEY_DISABLE_VIEW_ANALYTICS, Group.ANALYTICS_DATABASE,
+                    R.string.zp_tweak_disable_view_analytics,
+                    R.string.zp_tweak_disable_view_analytics_summary,
+                    p -> analytics(p, "analytics_view_accessor")),
+            toggle(KEY_DISABLE_CRASHLYTICS, Group.IDENTIFIERS_REPORTS,
+                    R.string.zp_tweak_disable_crashlytics, R.string.zp_tweak_disable_crashlytics_summary,
+                    p -> p.t("FirebaseCrashlytics#recordException()/log()/setCustomKey()")),
+            toggle(KEY_DISABLE_AD_ID, Group.IDENTIFIERS_REPORTS, R.string.zp_tweak_disable_ad_id,
+                    R.string.zp_tweak_disable_ad_id_summary,
+                    p -> p.t("AdvertisingIdClient#getAdvertisingIdInfo()/getInfo()")),
+            toggle(KEY_DISABLE_MEASUREMENT_BIND, Group.IDENTIFIERS_REPORTS,
+                    R.string.zp_tweak_disable_measurement_bind,
+                    R.string.zp_tweak_disable_measurement_bind_summary,
+                    p -> p.t("ContextImpl/ContextWrapper#*Service(Intent)")),
+
+            new Toggle(KEY_AUTO_RECORD_CALLS, Group.CALL_RECORDING, R.string.zp_tweak_auto_record_calls,
+                    R.string.zp_tweak_auto_record_calls_summary, Requirement.SHARED_RECORDINGS,
+                    null, null,
+                    p -> p.t("PeerJNI#zrtc_peer_start_record_audio() + CallCallback callbacks")),
+            new Toggle(KEY_CALL_RECORDING_NOTIFICATIONS, Group.CALL_RECORDING,
+                    R.string.zp_tweak_recording_notifications,
+                    R.string.zp_tweak_recording_notifications_summary, Requirement.COMPANION,
+                    KEY_AUTO_RECORD_CALLS, null,
+                    p -> p.t("CallRecordingNotificationReceiver#onReceive()")),
+
+            toggle(KEY_BACKUP_FREQUENT_PUSH, Group.BACKUP_SCHEDULE, R.string.zp_tweak_backup_frequent,
+                    R.string.zp_tweak_backup_frequent_summary,
+                    p -> p.c("symbols.backup.interval_reader_class", "<Zalo preference helper>")
+                            .m("symbols.backup.interval_reader_method", "<long read>", "()")),
+            choice(KEY_BACKUP_PUSH_INTERVAL, Group.BACKUP_SCHEDULE, R.string.zp_backup_interval_title,
+                    0, R.array.zp_backup_interval_entries, R.array.zp_backup_interval_values,
+                    KEY_BACKUP_FREQUENT_PUSH, Requirement.NONE, 6, 1, 3, 6, 12),
+
+            toggle(KEY_PASSCODE_GRACE, Group.PASSCODE, R.string.zp_tweak_passcode_grace,
+                    R.string.zp_tweak_passcode_grace_summary,
+                    p -> p.c("symbols.passcode.prefs_int_reader_class", "<Zalo int preference reader>")
+                            .m("symbols.passcode.prefs_int_reader_method", "<int read>",
+                                    "(I,String,Z)I")),
+            choice(KEY_PASSCODE_GRACE_MS, Group.PASSCODE, R.string.zp_passcode_grace_title, 0,
+                    R.array.zp_passcode_grace_entries, R.array.zp_passcode_grace_values,
+                    KEY_PASSCODE_GRACE, Requirement.NONE, 30000,
+                    30000, 60000, 120000, 300000, 600000, 900000, 1800000, 3600000),
+
+            toggle(KEY_CALL_RECORDING_PROBE, Group.CALL_DIAGNOSTICS,
+                    R.string.zp_tweak_call_recording_probe,
+                    R.string.zp_tweak_call_recording_probe_summary,
+                    p -> p.t("PeerJNI/CallCallback callbacks + ZmInCallActivity lifecycle")),
+
+            new IntChoice(KEY_PREFS_SCHEMA_VERSION, null, 0, 0, 0, 0, Requirement.NONE, null,
+                    PREFS_SCHEMA_VERSION, Collections.emptyList())
     ));
+
+    public static final List<String> TELEMETRY_KEYS = keysIn(Section.TELEMETRY);
 
     private Tweaks() {
     }
 
-    public static boolean defaultEnabled(String key) {
-        for (Item item : ITEMS) {
-            if (item.key.equals(key)) {
-                return item.defaultEnabled;
-            }
+    public static @Nullable SettingDef find(@Nullable String key) {
+        for (SettingDef def : ALL) {
+            if (def.key().equals(key)) return def;
         }
-        return false;
+        return null;
     }
 
-    public static boolean isImplemented(String key) {
-        for (Item item : ITEMS) {
-            if (item.key.equals(key)) {
-                return item.implemented;
-            }
-        }
-        return false;
+    public static int defaultInt(String key) {
+        return find(key) instanceof IntChoice choice ? choice.defaultValue() : 0;
     }
 
+    public static int coerceInt(String key, int value) {
+        return find(key) instanceof IntChoice choice ? choice.coerce(value) : value;
+    }
+
+    public static String defaultString(String key) {
+        return find(key) instanceof StringSetting s ? s.defaultValue() : "";
+    }
+
+    public static String normalizeString(String key, @Nullable String value) {
+        return find(key) instanceof StringSetting s ? s.normalize(value) : (value == null ? "" : value);
+    }
+
+    public static boolean isLiveTranslationKey(@Nullable String key) {
+        return KEY_TRANSLATE_TARGET_LANG.equals(key)
+                || KEY_TRANSLATE_TRIGGER_MODE.equals(key)
+                || KEY_TRANSLATE_DISPLAY_MODE.equals(key)
+                || KEY_TRANSLATE_HIDE_ATTRIBUTION.equals(key)
+                || KEY_TRANSLATE_ENGINE_MODE.equals(key)
+                || KEY_TRANSLATE_OUTGOING_MODE.equals(key)
+                || KEY_TRANSLATE_OUTGOING_LANG.equals(key)
+                || KEY_TRANSLATE_READ_LANGS.equals(key)
+                || "messages.translate_api_json".equals(key)
+                || "messages.translate_api".equals(key);
+    }
+
+    public static boolean isRowEnabled(String key, Predicate<String> enabled) {
+        SettingDef def = find(key);
+        if (def == null) return true;
+        String parent = def.dependsOn();
+        String other = def instanceof Toggle toggle ? toggle.exclusiveWith() : null;
+        return (parent == null || enabled.test(parent))
+                && (other == null || enabled.test(key) || !enabled.test(other));
+    }
+
+    public static boolean isTranslationRowEnabled(
+            String key, boolean translationOn, int engineMode, int outgoingMode) {
+        return translationOn
+                && (!ROW_TRANSLATE_API.equals(key) || engineMode != TranslationModes.ENGINE_GOOGLE_FREE)
+                && (!KEY_TRANSLATE_OUTGOING_LANG.equals(key) || outgoingMode != TranslationModes.OUTGOING_OFF);
+    }
+
+    private static List<String> keysIn(Section section) {
+        List<String> keys = new ArrayList<>();
+        for (SettingDef def : ALL) {
+            if (def.section() == section) keys.add(def.key());
+        }
+        return Collections.unmodifiableList(keys);
+    }
+
+    private static void bottomTabs(HookPath p, String... methods) {
+        List<String> states = p.schema.strings("symbols.bottom_tabs.current_state_classes");
+        p.d(states.isEmpty() ? "<bottom-tab state>" : states.get(0)).d("#" + methods[0]);
+        for (int i = 1; i < methods.length; i++) p.t("/").d(methods[i]);
+    }
+
+    private static HookPath inboxList(HookPath p) {
+        return p.c("symbols.inbox.message_adapter_class", "<message adapter>").t("#<List setter>(List)");
+    }
+
+    private static void meServices(HookPath p) {
+        p.t(p.s("symbols.me.tab_me_class", "com.zing.zalo.ui.maintab.me.TabMeView"))
+                .m("symbols.me.current_builder_method", "<builder>", "()").t(" + TextView#setText()");
+    }
+
+    private static void analytics(HookPath p, String accessor) {
+        p.t(p.s("symbols.telemetry.analytics_db_class",
+                        "com.zing.zalo.analytics.db.AnalyticsRoomDatabase_Impl"))
+                .m("symbols.telemetry." + accessor, "<DAO accessor>", "()");
+    }
+
+    private static void webview(HookPath p) {
+        p.c("symbols.webview.companion_class", "<webview dispatcher>")
+                .m("symbols.webview.open_dispatch_method", "<open dispatch>", "()").t(" + ")
+                .c("symbols.webview.zalo_web_view_class", "<webview>")
+                .m("symbols.webview.redirect_transform_method", "<redirect>", "(Uri)");
+    }
+
+    private static void translation(HookPath p) {
+        String pre = DexKitTranslationFingerprint.PREFIX;
+        p.t("ChatRow#setMessage(").c(pre + "model_class", "<message>").t(") + ")
+                .c(pre + "slot_class", "<translation slot>").t(" + ChatRowHasCaption")
+                .m(pre + "caption_prepare_method", "<prepare>", "()");
+    }
+
+    private static void customReaction(HookPath p) {
+        String reaction = p.s(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, "<reaction>");
+        p.d(DexKitReactionSendFingerprint.PICKER_CLASS)
+                .t("#" + DexKitReactionSendFingerprint.LISTENER_GETTER + "() -> ")
+                .c(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, "<listener>")
+                .m(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, "<reaction callback>",
+                        "(" + reaction + ",String)").t(" + ").d(reaction)
+                .m(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, "<factory>", "(int,String)");
+    }
+
+    private static void seenStatus(HookPath p) {
+        if (!p.s("symbols.chat.seen_transport_class", "").isEmpty()) {
+            p.c("symbols.chat.seen_transport_class", "<seen transport>")
+                    .m("symbols.chat.seen_transport_seen_method", "<send seen>", "()").t("/")
+                    .d(p.s("symbols.chat.seen_transport_marker_method", "<seen marker>") + "()");
+            return;
+        }
+        p.c("symbols.chat.send_seen_manager_class", "<seen manager>")
+                .m("symbols.chat.send_seen_single_method", "<enqueue>", "()").t("/")
+                .d(p.s("symbols.chat.send_seen_batch_method", "<enqueue batch>") + "()").t(" + ")
+                .c("symbols.chat.message_repository_class", "<message repository>")
+                .m("symbols.chat.send_ack_method", "<send ack>", "()");
+    }
+
+    private static void originalPhoto(HookPath p) {
+        p.c(DexKitOriginalPhotoFingerprint.PICKER, "<photo picker>")
+                .m(DexKitOriginalPhotoFingerprint.GET_QUALITY, "<quality>", "()")
+                .t(" + " + DexKitOriginalPhotoFingerprint.MEDIA_ITEM)
+                .m(DexKitOriginalPhotoFingerprint.APPLY, "<apply quality>", "(int)").t(" + ")
+                .c(DexKitOriginalPhotoFingerprint.OUTGOING, "<photo conversion>")
+                .m(DexKitOriginalPhotoFingerprint.OUTGOING_METHOD, "<convert>", "()")
+                .t(" + " + DexKitOriginalPhotoFingerprint.SHARE_VIEW)
+                .m(DexKitOriginalPhotoFingerprint.SHARE, "<photo share>", "(Bundle)");
+    }
+
+    private static void recall(HookPath p) {
+        String prefix = DexKitRecallFingerprint.PREFIX;
+        p.c(prefix + "undo_handler_class", "<undo handler>")
+                .m(prefix + "undo_handler_method", "<undo>", "(message)").t(" -> ")
+                .c(prefix + "coordinator_class", "<recall coordinator>")
+                .m(prefix + "coordinator_method", "<recall>", "(Object)").t(" -> ")
+                .c(prefix + "writer_class", "<message writer>")
+                .m(prefix + "writer_method", "<writer>", "(message, boolean, undo)").t(" -> ")
+                .m(prefix + "update_method", "<tombstone update>", "(record, id, boolean)");
+    }
+
+    private static void sponsored(HookPath p) {
+        String reader = p.s("symbols.remote_config.int_reader_class", "");
+        String method = p.s("symbols.remote_config.int_reader_method", "");
+        if (reader.isEmpty()) p.t("DexKit keyed config reader");
+        else p.d(reader);
+        if (!method.isEmpty()) p.d("#" + method);
+        p.t("(String,int)int");
+    }
+
+    private static void videoAds(HookPath p) {
+        String separator = "";
+        for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
+            p.t(separator).c(route.anchor("view_class"), "<" + route.id + ">")
+                    .m(route.anchor("marker_method"), "<marker>", "()");
+            separator = " + ";
+        }
+        if (p.s(DexKitVideoAdsFingerprint.Route.OUTSTREAM.anchor("view_class"), "").isEmpty()) {
+            p.text.setLength(0);
+            p.t("Qualified Zalo Video ad roots: constructor and native bind after-hooks");
+        }
+    }
 }

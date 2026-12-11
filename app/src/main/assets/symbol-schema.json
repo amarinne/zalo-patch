@@ -2241,7 +2241,7 @@
             "qr wallet",
             "qr code",
             "my qr",
-            "m\u00e3 qr",
+            "mã qr",
             "vi qr"
           ],
           "tracking_ids": [
@@ -2255,7 +2255,7 @@
             "zcloud",
             "z cloud",
             "zalo cloud",
-            "cloud c\u1ee7a t\u00f4i",
+            "cloud của tôi",
             "my cloud"
           ],
           "tracking_ids": [
@@ -2280,9 +2280,9 @@
             "z business",
             "zalo business",
             "zalo for business",
-            "t\u00e0i kho\u1ea3n kinh doanh",
+            "tài khoản kinh doanh",
             "tai khoan kinh doanh",
-            "doanh nghi\u1ec7p",
+            "doanh nghiệp",
             "doanh nghiep"
           ],
           "tracking_ids": [
@@ -2560,7 +2560,7 @@
             "qr wallet",
             "qr code",
             "my qr",
-            "m\u00e3 qr",
+            "mã qr",
             "vi qr"
           ],
           "tracking_ids": [
@@ -2574,7 +2574,7 @@
             "zcloud",
             "z cloud",
             "zalo cloud",
-            "cloud c\u1ee7a t\u00f4i",
+            "cloud của tôi",
             "my cloud"
           ],
           "tracking_ids": [
@@ -2599,9 +2599,9 @@
             "z business",
             "zalo business",
             "zalo for business",
-            "t\u00e0i kho\u1ea3n kinh doanh",
+            "tài khoản kinh doanh",
             "tai khoan kinh doanh",
-            "doanh nghi\u1ec7p",
+            "doanh nghiệp",
             "doanh nghiep"
           ],
           "tracking_ids": [
@@ -2894,7 +2894,7 @@
             "qr wallet",
             "qr code",
             "my qr",
-            "m\u00e3 qr",
+            "mã qr",
             "vi qr"
           ],
           "tracking_ids": [
@@ -2908,7 +2908,7 @@
             "zcloud",
             "z cloud",
             "zalo cloud",
-            "cloud c\u1ee7a t\u00f4i",
+            "cloud của tôi",
             "my cloud"
           ],
           "tracking_ids": [
@@ -2933,9 +2933,9 @@
             "z business",
             "zalo business",
             "zalo for business",
-            "t\u00e0i kho\u1ea3n kinh doanh",
+            "tài khoản kinh doanh",
             "tai khoan kinh doanh",
-            "doanh nghi\u1ec7p",
+            "doanh nghiệp",
             "doanh nghiep"
           ],
           "tracking_ids": [
@@ -3171,6 +3171,34 @@
           "callback_method": "s4",
           "reaction_class": "stk",
           "factory_method": "a"
+        },
+        "translation": {
+          "model_class": "vv3",
+          "slot_class": "p7g",
+          "entry_class": "o7g",
+          "controller_class": "r94",
+          "presenter_class": "e94",
+          "row_delegate_class": "au3",
+          "slot_getter_method": "a",
+          "model_text_getter_method": "N0",
+          "identity_json_method": "k1",
+          "caption_prepare_method": "I2",
+          "controller_translate_method": "e",
+          "presenter_hide_method": "W4",
+          "row_change_lang_method": "L",
+          "slot_source_field": "a",
+          "slot_target_field": "b",
+          "slot_visible_field": "c",
+          "slot_map_field": "d",
+          "model_slot_field": "o3",
+          "model_identity_field": "b",
+          "model_text_field": "f",
+          "caption_primary_text_field": "n7",
+          "caption_drawer_text_field": "w7",
+          "caption_drawer_spans_field": "x7",
+          "caption_drawer_cache_a_field": "r7",
+          "caption_drawer_cache_b_field": "s7",
+          "caption_has_translation_field": "u7"
         }
       }
     },
@@ -3610,6 +3638,34 @@
           "seen_request_method": "v",
           "suggested_seen_request_class": "dzb",
           "suggested_seen_request_method": "w"
+        },
+        "translation": {
+          "model_class": "ry3",
+          "slot_class": "mdg",
+          "entry_class": "ldg",
+          "controller_class": "qc4",
+          "presenter_class": "ec4",
+          "row_delegate_class": "rw3",
+          "slot_getter_method": "a",
+          "model_text_getter_method": "N0",
+          "identity_json_method": "l1",
+          "caption_prepare_method": "I2",
+          "controller_translate_method": "e",
+          "presenter_hide_method": "V4",
+          "row_change_lang_method": "G",
+          "slot_source_field": "a",
+          "slot_target_field": "b",
+          "slot_visible_field": "c",
+          "slot_map_field": "d",
+          "model_slot_field": "o3",
+          "model_identity_field": "b",
+          "model_text_field": "f",
+          "caption_primary_text_field": "n7",
+          "caption_drawer_text_field": "w7",
+          "caption_drawer_spans_field": "x7",
+          "caption_drawer_cache_a_field": "r7",
+          "caption_drawer_cache_b_field": "s7",
+          "caption_has_translation_field": "u7"
         }
       }
     },
@@ -4053,6 +4109,34 @@
             "get",
             "post"
           ]
+        },
+        "translation": {
+          "model_class": "h04",
+          "slot_class": "gmg",
+          "entry_class": "fmg",
+          "controller_class": "de4",
+          "presenter_class": "rd4",
+          "row_delegate_class": "gy3",
+          "slot_getter_method": "a",
+          "model_text_getter_method": "N0",
+          "identity_json_method": "l1",
+          "caption_prepare_method": "I2",
+          "controller_translate_method": "e",
+          "presenter_hide_method": "a5",
+          "row_change_lang_method": "K",
+          "slot_source_field": "a",
+          "slot_target_field": "b",
+          "slot_visible_field": "c",
+          "slot_map_field": "d",
+          "model_slot_field": "n3",
+          "model_identity_field": "b",
+          "model_text_field": "f",
+          "caption_primary_text_field": "n7",
+          "caption_drawer_text_field": "w7",
+          "caption_drawer_spans_field": "x7",
+          "caption_drawer_cache_a_field": "r7",
+          "caption_drawer_cache_b_field": "s7",
+          "caption_has_translation_field": "u7"
         }
       }
     }

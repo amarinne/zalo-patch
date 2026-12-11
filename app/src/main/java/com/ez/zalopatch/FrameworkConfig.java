@@ -16,28 +16,37 @@ final class FrameworkConfig {
     private static final Object serviceLock = new Object();
     private static volatile XposedService service;
     private static volatile boolean remoteExpected;
+    private static volatile String serviceFrameworkName = "";
 
     private FrameworkConfig() {}
 
     static void initialize(Context context) {
+        SettingsStore.setRemoteTranslationPublisher(FrameworkConfig::publishTranslationLiveRemote);
         // A legacy framework has no service; never inherit modern transport expectation.
-        if (BuildConfig.LSPATCH) { remoteExpected = false; return; }
-        remoteExpected = context.getSharedPreferences("config_transport", Context.MODE_PRIVATE)
-                .getBoolean("remote_expected", false);
+        if (BuildConfig.LSPATCH) { remoteExpected = false; serviceFrameworkName = ""; return; }
+        SharedPreferences transportPrefs = context.getSharedPreferences(
+                "config_transport", Context.MODE_PRIVATE);
+        remoteExpected = transportPrefs.getBoolean("remote_expected", false);
+        serviceFrameworkName = transportPrefs.getString("framework_name", "");
         XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
             @Override public void onServiceBind(XposedService bound) {
                 try {
                     boolean supported = ConfigSnapshot.remoteSupported(bound.getFrameworkProperties(),
                             XposedService.PROP_CAP_REMOTE);
+                    String boundName = bound.getFrameworkName();
+                    String trimmedName = boundName == null ? "" : boundName.trim();
                     synchronized (serviceLock) {
                         remoteExpected = supported;
+                        serviceFrameworkName = trimmedName;
                         context.getSharedPreferences("config_transport", Context.MODE_PRIVATE).edit()
-                                .putBoolean("remote_expected", remoteExpected).apply();
+                                .putBoolean("remote_expected", remoteExpected)
+                                .putString("framework_name", trimmedName)
+                                .apply();
                         service = supported ? bound : null;
                     }
                     if (supported) Log.i("ZaloPatch", "Config service framework=" + bound.getFrameworkName()
                             + " version=" + bound.getFrameworkVersion() + " remote=true");
-                    new Thread(() -> refreshState(context), "config-service-sync").start();
+                    new Thread(() -> { refreshState(context); SettingsStore.publishTranslationLive(context); }, "config-service-sync").start();
                 } catch (Throwable error) {
                     Log.i("ZaloPatch", "Config service unavailable " + error.getClass().getSimpleName());
                 }
@@ -51,6 +60,16 @@ final class FrameworkConfig {
     }
 
     static boolean hasRemoteService() { return service != null; }
+
+    static String serviceFrameworkName(Context context) {
+        String current = serviceFrameworkName;
+        if (current != null && !current.isEmpty()) return current;
+        if (context == null || BuildConfig.LSPATCH) return "";
+        String stored = context.getApplicationContext()
+                .getSharedPreferences("config_transport", Context.MODE_PRIVATE)
+                .getString("framework_name", "");
+        return stored == null ? "" : stored.trim();
+    }
 
     static boolean usesRemoteTransport() { return remoteExpected || service != null; }
 
@@ -86,15 +105,14 @@ final class FrameworkConfig {
         if (published == null) return false;
         String hostPackage = HostPackages.transportHost(context);
         boolean success = true;
-        for (Settings.Setting<?> setting : Settings.all()) {
-            String value = published.values.get(setting.key);
-            if (setting.type == Settings.Type.BOOLEAN) {
-                if (!SettingsPropertyMirror.writeBoolean(hostPackage, setting.key,
-                        Boolean.parseBoolean(value))) return false;
-            } else if (setting.type == Settings.Type.INT) {
-                if (!SettingsPropertyMirror.writeInt(hostPackage, setting.key,
-                        Integer.parseInt(value))) return false;
-            }
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            String value = published.values.get(setting.key());
+            boolean written = setting instanceof Tweaks.Toggle
+                    ? SettingsPropertyMirror.writeBoolean(hostPackage, setting.key(), Boolean.parseBoolean(value))
+                    : (setting instanceof Tweaks.StringSetting
+                    ? SettingsPropertyMirror.writeBlob(hostPackage, setting.key(), value)
+                    : SettingsPropertyMirror.writeInt(hostPackage, setting.key(), Integer.parseInt(value)));
+            if (!written) return false;
         }
         mirrorArtifactStateLegacy(hostPackage, prefs);
         try {
@@ -149,13 +167,18 @@ final class FrameworkConfig {
             if (!applySettings && previous == null) return false;
             Map<String, String> values = new TreeMap<>();
             if (applySettings) {
-                for (Settings.Setting<?> setting : Settings.all()) {
-                    Object value = persisted.get(setting.key);
-                    values.put(setting.key, String.valueOf(value == null ? setting.defaultValue : value));
+                for (Tweaks.SettingDef setting : Tweaks.ALL) {
+                    Object value = persisted.get(setting.key());
+                    values.put(setting.key(), String.valueOf(value == null ? setting.defaultValue() : value));
                 }
                 values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
                         NotificationRuleStore.encode(NotificationRuleStore.resolve(null,
                                 (String) persisted.get(ModulePreferences.KEY_NOTIFICATION_RULES_PREF))));
+                values.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR,
+                        TranslationApiConfig.encode(TranslationApiConfig.decode(
+                                persisted.get(ModulePreferences.KEY_TRANSLATION_API_PREF) instanceof String
+                                        ? (String) persisted.get(ModulePreferences.KEY_TRANSLATION_API_PREF)
+                                        : null)));
             } else {
                 values.putAll(previous.values);
             }
@@ -179,35 +202,49 @@ final class FrameworkConfig {
                     applySettings ? generation : previous.generation,
                     BuildConfig.VERSION_CODE);
             return publishSnapshot(ConfigSnapshot.remoteGroup(HostPackages.transportHost(context)),
-                    local, snapshot.encode());
+                    local, snapshot.encode(), allowsLocalPublishFallback(context));
         } catch (Throwable error) {
             Log.i("ZaloPatch", "Config publication failed " + error.getClass().getSimpleName());
             return false;
         }
     }
 
-    /** Canonical publication remains the default for existing callers and fixtures. */
+    static boolean allowsLocalPublishFallback(Context context) {
+        if (context == null || BuildConfig.LSPATCH) return false;
+        String name = serviceFrameworkName(context);
+        if (!name.isEmpty()) return RuntimeMode.isLspatchFrameworkName(name);
+        return RuntimeEnvironment.lastReportedLoader(context) == RuntimeMode.Loader.LSPATCH_MANAGER;
+    }
+
     static boolean publishSnapshot(SharedPreferences local, String encoded) {
-        return publishSnapshot(ConfigSnapshot.GROUP, local, encoded);
+        return publishSnapshot(ConfigSnapshot.GROUP, local, encoded, false);
     }
 
     static boolean publishSnapshot(String group, SharedPreferences local, String encoded) {
+        return publishSnapshot(group, local, encoded, false);
+    }
+
+    static boolean publishSnapshot(String group, SharedPreferences local, String encoded, boolean allowLocalFallback) {
         XposedService bound;
         synchronized (serviceLock) {
             bound = service;
-            if (bound == null && remoteExpected) return false;
+            if (bound == null && remoteExpected && !allowLocalFallback) return false;
         }
         // commit() is the IPC acknowledgment. A service-library readback may only be local cache.
         return ConfigSnapshot.publish(bound == null ? null
-                        : () -> bound.getRemotePreferences(group).edit()
-                                .putString(ConfigSnapshot.KEY, encoded).commit(),
+                        : () -> bound.getRemotePreferences(group).edit().putString(ConfigSnapshot.KEY, encoded).commit(),
                 () -> {
                     synchronized (serviceLock) {
-                        // A replacement service has not acknowledged this publication.
-                        if (service != bound || (bound == null && remoteExpected)) return false;
+                        if (service != bound || (bound == null && remoteExpected && !allowLocalFallback)) return false;
                         return local.edit().putString(ConfigSnapshot.KEY, encoded).commit();
                     }
                 });
+    }
+
+    private static boolean publishTranslationLiveRemote(String group, String encoded) {
+        XposedService bound;
+        synchronized (serviceLock) { bound = service; }
+        return bound == null || bound.getRemotePreferences(group).edit().putString(ConfigSnapshot.TRANSLATION_KEY, encoded).commit();
     }
 
     static synchronized void acknowledge(Context context, String snapshotId) {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zp_emoji_picker_title">选择 emoji</string>
+    <string name="zp_emoji_picker_cancel">取消</string>
+    <string name="zp_emoji_picker_add">添加 emoji 回应</string>
+    <string name="zp_emoji_picker_add_label">Emoji</string>
+</resources>

@@ -8,61 +8,51 @@ import static org.junit.Assert.assertTrue;
 
 public final class RuntimeEnvironmentTest {
     @Test
-    public void lspatchMarkerWinsOverSharedLsposedBridge() {
-        assertEquals(RuntimeEnvironment.Framework.LSPATCH, RuntimeEnvironment.detect(
-                true, true, 102, "/data/adb/lspd/framework/lspd.dex"));
+    public void frameworkMappingMatchesRuntimeModeLoader() {
+        assertEquals(RuntimeEnvironment.Framework.LSPOSED,
+                RuntimeEnvironment.Framework.fromLoader(RuntimeMode.Loader.LSPOSED));
+        assertEquals(RuntimeEnvironment.Framework.LSPATCH,
+                RuntimeEnvironment.Framework.fromLoader(RuntimeMode.Loader.LSPATCH_MANAGER));
+        assertEquals(RuntimeEnvironment.Framework.LSPATCH,
+                RuntimeEnvironment.Framework.fromLoader(RuntimeMode.Loader.LSPATCH_INTEGRATED));
+        assertEquals(RuntimeEnvironment.Framework.UNKNOWN,
+                RuntimeEnvironment.Framework.fromLoader(RuntimeMode.Loader.UNKNOWN));
+        assertEquals(RuntimeEnvironment.Framework.UNKNOWN,
+                RuntimeEnvironment.Framework.fromLoader(null));
     }
 
     @Test
-    public void lsposedUsesBoundedClassApiAndLoaderEvidence() {
-        assertEquals(RuntimeEnvironment.Framework.LSPOSED, RuntimeEnvironment.detect(
-                false, true, 82));
-        assertEquals(RuntimeEnvironment.Framework.LSPOSED, RuntimeEnvironment.detect(
-                false, false, 102));
-        assertEquals(RuntimeEnvironment.Framework.LSPOSED, RuntimeEnvironment.detect(
-                false, false, 82, "/data/adb/modules/zygisk_lsposed/bin/daemon"));
-        assertEquals(RuntimeEnvironment.Framework.UNKNOWN, RuntimeEnvironment.detect(
-                false, false, 82, "/data/app/com.ez.zalopatch/base.apk"));
+    public void recordPersistsLoaderOwnerAndEvidenceWithinSameEpoch() {
+        FrameworkConfigPublicationTest.TestContext context =
+                new FrameworkConfigPublicationTest.TestContext();
+        assertTrue(RuntimeEnvironment.record(context, "lsposed",
+                RuntimeMode.Loader.LSPOSED.wireValue,
+                RuntimeMode.ConfigOwner.COMPANION.wireValue,
+                "module_in_data_app",
+                BuildConfig.VERSION_CODE, 261201901L));
+
+        RuntimeEnvironment.Snapshot snap = RuntimeEnvironment.current(context, 261201901L);
+        assertTrue(snap.reported);
+        assertEquals(RuntimeEnvironment.Framework.LSPOSED, snap.framework);
+        assertEquals(RuntimeMode.Loader.LSPOSED, snap.loader);
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, snap.owner);
+        assertEquals("module_in_data_app", snap.evidence);
+
+        assertFalse(RuntimeEnvironment.current(context, 261201902L).reported);
     }
 
     @Test
-    public void resourceObservationIsMonotonicOnlyWithinSameEpoch() {
-        RuntimeEnvironment.Snapshot first = snapshot(
-                RuntimeEnvironment.Framework.LSPOSED,
-                RuntimeEnvironment.ResourceHooks.PENDING, 1, 100L, 1L);
-        RuntimeEnvironment.Snapshot observed = snapshot(
-                RuntimeEnvironment.Framework.LSPOSED,
-                RuntimeEnvironment.ResourceHooks.OBSERVED, 1, 100L, 2L);
-        RuntimeEnvironment.Snapshot merged = RuntimeEnvironment.merge(first, observed);
-        assertTrue(merged.resourceHooksObserved);
+    public void recordPersistsReportedFrameworkNameForVectorAndOtherFrameworks() {
+        FrameworkConfigPublicationTest.TestContext context =
+                new FrameworkConfigPublicationTest.TestContext();
+        assertTrue(RuntimeEnvironment.record(context, "lsposed", "Vector",
+                RuntimeMode.Loader.LSPOSED.wireValue,
+                RuntimeMode.ConfigOwner.COMPANION.wireValue,
+                "lsposed_runtime_evidence",
+                BuildConfig.VERSION_CODE, 261201901L));
 
-        RuntimeEnvironment.Snapshot laterFalse = snapshot(
-                RuntimeEnvironment.Framework.LSPOSED,
-                RuntimeEnvironment.ResourceHooks.PENDING, 1, 100L, 3L);
-        assertTrue(RuntimeEnvironment.merge(merged, laterFalse).resourceHooksObserved);
-
-        RuntimeEnvironment.Snapshot unavailable = snapshot(
-                RuntimeEnvironment.Framework.LSPOSED,
-                RuntimeEnvironment.ResourceHooks.UNAVAILABLE, 1, 100L, 4L);
-        assertEquals(RuntimeEnvironment.ResourceHooks.UNAVAILABLE,
-                RuntimeEnvironment.merge(first, unavailable).resourceHooks);
-        assertEquals(RuntimeEnvironment.ResourceHooks.OBSERVED,
-                RuntimeEnvironment.merge(unavailable, observed).resourceHooks);
-        assertEquals(RuntimeEnvironment.ResourceHooks.OBSERVED,
-                RuntimeEnvironment.merge(observed, unavailable).resourceHooks);
-
-        RuntimeEnvironment.Snapshot lspatch = snapshot(
-                RuntimeEnvironment.Framework.LSPATCH,
-                RuntimeEnvironment.ResourceHooks.UNAVAILABLE, 1, 100L, 5L);
-        assertFalse(RuntimeEnvironment.merge(merged, lspatch).resourceHooksObserved);
-        assertEquals(RuntimeEnvironment.ResourceHooks.UNAVAILABLE,
-                RuntimeEnvironment.merge(merged, lspatch).resourceHooks);
-    }
-
-    private static RuntimeEnvironment.Snapshot snapshot(
-            RuntimeEnvironment.Framework framework, RuntimeEnvironment.ResourceHooks resources,
-            int moduleVersion, long zaloVersion, long updatedAt) {
-        return new RuntimeEnvironment.Snapshot(true, framework, resources,
-                moduleVersion, zaloVersion, updatedAt);
+        RuntimeEnvironment.Snapshot snap = RuntimeEnvironment.current(context, 261201901L);
+        assertTrue(snap.reported);
+        assertEquals("Vector", snap.frameworkName);
     }
 }

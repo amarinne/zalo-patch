@@ -13,7 +13,7 @@ public final class SettingsChangesTest {
     private FrameworkConfigPublicationTest.TestContext baseline() throws Exception {
         FrameworkConfigPublicationTest.TestContext context = new FrameworkConfigPublicationTest.TestContext();
         Map<String, String> values = new HashMap<>();
-        for (Settings.Setting<?> setting : Settings.all()) values.put(setting.key, String.valueOf(setting.defaultValue));
+        for (Tweaks.SettingDef setting : Tweaks.ALL) values.put(setting.key(), String.valueOf(setting.defaultValue()));
         values.put(NotificationRuleStore.MIRROR_KEY, NotificationRuleStore.encode(NotificationRuleStore.RuleSet.empty()));
         assertTrue(SettingsChanges.acknowledge(context,
                 new ConfigSnapshot(values, "running", 0, BuildConfig.VERSION_CODE)));
@@ -129,5 +129,26 @@ public final class SettingsChangesTest {
         assertTrue(SettingsChanges.needsRestart(context));
         assertTrue(SettingsChanges.acknowledge(context, new ConfigSnapshot(Map.of(), "old", 0, BuildConfig.VERSION_CODE - 1)));
         assertTrue(SettingsChanges.needsRestart(context));
+    }
+
+    @Test public void d5ExemptsNonMasterTranslationKeysOnlyWhenMasterActive() throws Exception {
+        var context = baseline();
+        // First-time enabling master toggle requires restart.
+        assertTrue(SettingsStore.putBoolean(context, Tweaks.KEY_AUTO_TRANSLATE, true));
+        assertEquals(1, SettingsChanges.pendingCount(context));
+
+        // Once master toggle is acknowledged active, non-master translation edits stay live (pending=0).
+        Map<String, String> activeVals = new HashMap<>();
+        for (Tweaks.SettingDef s : Tweaks.ALL) activeVals.put(s.key(), String.valueOf(s.defaultValue()));
+        activeVals.put(Tweaks.KEY_AUTO_TRANSLATE, "true");
+        activeVals.put(NotificationRuleStore.MIRROR_KEY, NotificationRuleStore.encode(NotificationRuleStore.RuleSet.empty()));
+        assertTrue(SettingsChanges.acknowledge(context, new ConfigSnapshot(activeVals, "tr-on", 1, BuildConfig.VERSION_CODE)));
+        assertEquals(0, SettingsChanges.pendingCount(context));
+
+        assertTrue(SettingsStore.putInt(context, Tweaks.KEY_TRANSLATE_DISPLAY_MODE, TranslationModes.DISPLAY_BILINGUAL));
+        assertTrue(SettingsStore.putString(context, Tweaks.KEY_TRANSLATE_READ_LANGS, "en,ja"));
+        assertTrue(TranslationApiStore.save(context, new TranslationApiConfig("https://api.example.com/v1", "sk-live", "gpt-4o-mini", "")));
+        assertEquals(0, SettingsChanges.pendingCount(context));
+        assertFalse(SettingsChanges.needsRestart(context));
     }
 }

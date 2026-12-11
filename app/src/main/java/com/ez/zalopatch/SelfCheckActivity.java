@@ -3,16 +3,26 @@ package com.ez.zalopatch;
 import android.content.Context;
 import android.os.Bundle;
 
-import androidx.appcompat.app.AlertDialog;
-import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class SelfCheckActivity {
     private SelfCheckActivity() {
+    }
+
+    /** Runtime environment in the same words as the Module updates page. */
+    static String runtimeEnvironmentLabel(Context context, Context target) {
+        if (!RuntimeEnvironment.current(target).reported) {
+            return context.getString(R.string.zp_runtime_environment_pending);
+        }
+        return ModuleUpdateUiCopy.modeLabel(context.getResources(),
+                ModuleUpdateStore.resolveCompanionMode(target,
+                        FrameworkConfig.serviceFrameworkName(context)));
     }
 
     public static final class SelfCheckFragment extends ZpPreferenceFragment {
@@ -42,19 +52,12 @@ public final class SelfCheckActivity {
                     getString(R.string.zp_about_version, BuildConfig.VERSION_NAME),
                     getString(R.string.zp_about_meta, BuildConfig.VERSION_CODE,
                             schema.schemaVersion, schema.schemaRevision, schema.source)));
-            Preference spacer = new Preference(context);
-            spacer.setLayoutResource(R.layout.zp_preference_spacer);
-            spacer.setSelectable(false);
-            spacer.setPersistent(false);
-            spacer.setIconSpaceReserved(false);
-            screen.addPreference(spacer);
-
-            metrics = PreferenceUi.metrics(context,
-                    getString(R.string.zp_self_check_heading), null);
             runtimeEnvironment = PreferenceUi.info(context,
                     getString(R.string.zp_runtime_environment_title), null);
-            screen.addPreference(runtimeEnvironment);
-            screen.addPreference(metrics);
+            nextCard(screen).add(runtimeEnvironment);
+            metrics = PreferenceUi.metrics(context,
+                    getString(R.string.zp_self_check_heading), null);
+            nextCard(screen).add(metrics);
 
             failedCategory = PreferenceUi.category(screen, "");
             staleCategory = PreferenceUi.category(screen, "");
@@ -68,19 +71,7 @@ public final class SelfCheckActivity {
                 return;
             }
             Context target = targetContext();
-            RuntimeEnvironment.Snapshot environment = RuntimeEnvironment.current(target);
-            if (!environment.reported) {
-                runtimeEnvironment.value(getString(R.string.zp_runtime_environment_pending));
-            } else {
-                int frameworkRes = environment.framework == RuntimeEnvironment.Framework.LSPOSED
-                        ? R.string.zp_runtime_framework_lsposed
-                        : environment.framework == RuntimeEnvironment.Framework.LSPATCH
-                        ? R.string.zp_runtime_framework_lspatch
-                        : R.string.zp_runtime_framework_unknown;
-                runtimeEnvironment.value(getString(R.string.zp_runtime_environment_summary,
-                        getString(frameworkRes), getString(resourceHooksStatusRes(
-                                environment.resourceHooks))));
-            }
+            runtimeEnvironment.value(runtimeEnvironmentLabel(requireContext(), target));
             runtimeEnvironment.refreshStyle();
             List<SelfCheckData.Row> rows = SelfCheckData.load(target);
             SelfCheckData.Counts counts = SelfCheckData.counts(rows);
@@ -92,16 +83,6 @@ public final class SelfCheckActivity {
             metrics.refreshStyle();
             refreshAttentionCategory(failedCategory, rows, "failed");
             refreshAttentionCategory(staleCategory, rows, "stale");
-        }
-
-        private int resourceHooksStatusRes(RuntimeEnvironment.ResourceHooks status) {
-            if (status == RuntimeEnvironment.ResourceHooks.OBSERVED) {
-                return R.string.zp_capability_observed;
-            }
-            if (status == RuntimeEnvironment.ResourceHooks.UNAVAILABLE) {
-                return R.string.zp_capability_unavailable;
-            }
-            return R.string.zp_capability_pending;
         }
 
         private String headline(SelfCheckData.Counts counts) {
@@ -157,10 +138,10 @@ public final class SelfCheckActivity {
         }
 
         private void showDetails(SelfCheckData.Row row) {
-            new AlertDialog.Builder(requireContext())
+            new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(row.feature)
                     .setMessage(row.debugDetails(requireContext()))
-                    .setPositiveButton(android.R.string.ok, null)
+                    .setPositiveButton(R.string.zp_close, null)
                     .show();
         }
     }

@@ -41,7 +41,7 @@ final class DiagnosticReportContract {
             Pattern.compile("\\bAIza[0-9A-Za-z_-]{30,}\\b"),
             Pattern.compile("\\bxox[baprs]-[A-Za-z0-9-]{16,}\\b"),
             Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._-]{20,}\\b"),
-            Pattern.compile("(?i)\\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|authorization)\\s*[:=]\\s*['\"]?[A-Za-z0-9._-]{16,}['\"]?"),
+            Pattern.compile("(?i)(?:^|[^A-Za-z0-9])(?:[A-Za-z0-9_-]*[_-])?(?:api[_-]?key|access[_-]?token|secret[_-]?key|authorization)\\s*[:=]\\s*['\"]?[A-Za-z0-9._-]{16,}['\"]?"),
     };
 
     private static final String ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

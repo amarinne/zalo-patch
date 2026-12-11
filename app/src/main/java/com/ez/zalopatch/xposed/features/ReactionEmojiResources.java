@@ -8,8 +8,10 @@ import android.content.res.Resources;
 import android.util.DisplayMetrics;
 
 import com.ez.zalopatch.R;
+import com.ez.zalopatch.RuntimeMode;
 
 import java.io.File;
+import java.util.Locale;
 
 /** Trusted module APK identity used only when host package visibility hides this module. */
 public final class ReactionEmojiResources {
@@ -42,13 +44,32 @@ public final class ReactionEmojiResources {
         setModuleApplicationInfo(info);
     }
 
+    public static void setModuleApkPathIfUnset(String path) {
+        if (moduleApplicationInfo == null && path != null && !path.isEmpty()) {
+            setModuleApkPath(path);
+        }
+    }
+
     /**
      * Loads the module resource table without asking the host to discover this package.
      * Resources are rebuilt for each host configuration so density and night mode stay live.
      */
     @SuppressWarnings("deprecation")
     static Resources load(Context host) throws PackageManager.NameNotFoundException {
+        return load(host, null);
+    }
+
+    @SuppressWarnings("deprecation")
+    static Resources load(Context host, Locale overrideLocale)
+            throws PackageManager.NameNotFoundException {
         ApplicationInfo identity = moduleApplicationInfo;
+        if (identity == null) {
+            String fallbackPath = RuntimeMode.moduleApkPath();
+            if (fallbackPath != null && !fallbackPath.isEmpty()) {
+                setModuleApkPathIfUnset(fallbackPath);
+                identity = moduleApplicationInfo;
+            }
+        }
         if (host == null || identity == null) {
             return null;
         }
@@ -59,8 +80,11 @@ public final class ReactionEmojiResources {
         }
         DisplayMetrics metrics = new DisplayMetrics();
         metrics.setTo(host.getResources().getDisplayMetrics());
-        Resources configured = new Resources(module.getAssets(), metrics,
-                new Configuration(host.getResources().getConfiguration()));
+        Configuration config = new Configuration(host.getResources().getConfiguration());
+        if (overrideLocale != null) {
+            config.setLocale(overrideLocale);
+        }
+        Resources configured = new Resources(module.getAssets(), metrics, config);
         return valid(configured) ? configured : null;
     }
 

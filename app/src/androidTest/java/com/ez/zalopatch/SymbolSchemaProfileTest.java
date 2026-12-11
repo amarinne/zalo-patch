@@ -71,10 +71,10 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertWebviewSymbols(active, "com.zing.zalo.ui.zviews.xs", "j", "z8");
 
         assertHookIdentities(active);
-        assertTrue(TweakHookInfo.forKey(Tweaks.KEY_DISABLE_EVENT_ANALYTICS, active)
-                .path.contains("#z()"));
-        assertTrue(TweakHookInfo.forKey(Tweaks.KEY_DISABLE_EVENT_ANALYTICS, active).driftProne);
-        assertFalse(TweakHookInfo.forKey(Tweaks.KEY_DISABLE_CRASHLYTICS, active).driftProne);
+        assertTrue(((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_DISABLE_EVENT_ANALYTICS)).hookPath(active)
+                .path().contains("#z()"));
+        assertTrue(((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_DISABLE_EVENT_ANALYTICS)).hookPath(active).driftProne());
+        assertFalse(((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_DISABLE_CRASHLYTICS)).hookPath(active).driftProne());
     }
 
     public void testSelectsAugustExactProfile() throws Exception {
@@ -170,8 +170,8 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertEquals("d97dfad8327be5a811bc0890fb3577108b0d7acd762ffb53a35ec26baa7bb454",
                 active.string("artifact.base_apk_sha256", ""));
         assertEquals("static-verified", active.string("artifact.verification", ""));
-        assertTrue(TweakHookInfo.forKey(Tweaks.KEY_BLOCK_TYPING_STATUS, active)
-                .path.contains("bnn#a()"));
+        assertTrue(((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_BLOCK_TYPING_STATUS)).hookPath(active)
+                .path().contains("bnn#a()"));
         assertHookIdentities(active);
     }
 
@@ -349,20 +349,20 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         SymbolProfile active = SymbolSchema.select(
                 profile.toString(), "Synthetic overlay", 261002901L);
         assertTrue(active.validation, active.valid);
-        TweakHookInfo.Info info = TweakHookInfo.forKey(Tweaks.KEY_CUSTOM_REACTION, active);
+        Tweaks.HookPath info = ((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_CUSTOM_REACTION)).hookPath(active);
 
         assertEquals("com.zing.zalo.ui.widget.reaction.ReactionPickerView#getListener() -> "
-                + "lo1.r#Z(m00.i,String) + m00.i#a(int,String)", info.path);
-        assertFalse("Resolved overlay must not display a placeholder", info.path.contains("<"));
+                + "lo1.r#Z(m00.i,String) + m00.i#a(int,String)", info.path());
+        assertFalse("Resolved overlay must not display a placeholder", info.path().contains("<"));
         assertEquals(java.util.Arrays.asList(
                 "com.zing.zalo.ui.widget.reaction.ReactionPickerView",
                 "lo1.r",
                 "#Z(m00.i,String)",
                 "m00.i",
-                "#a(int,String)"), info.driftSymbols);
-        for (String symbol : info.driftSymbols) {
+                "#a(int,String)"), info.driftSymbols());
+        for (String symbol : info.driftSymbols()) {
             assertFalse("Placeholder drift symbol " + symbol, symbol.contains("<"));
-            assertTrue("Hook path omits drift symbol " + symbol, info.path.contains(symbol));
+            assertTrue("Hook path omits drift symbol " + symbol, info.path().contains(symbol));
         }
     }
 
@@ -559,61 +559,62 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                 !active.string("symbols.backup.interval_reader_class", "").isEmpty());
         assertEquals(backupMapped,
                 !active.string("symbols.backup.interval_reader_method", "").isEmpty());
-        for (Tweaks.Item item : Tweaks.ITEMS) {
-            TweakHookInfo.Info info = TweakHookInfo.forKey(item.key, active);
-            assertNotNull("Missing hook metadata for " + item.key, info);
-            assertFalse("Missing hook path for " + item.key, info.path.isEmpty());
-            assertFalse("Placeholder hook path for " + item.key,
-                    "No runtime hook".equals(info.path));
-            if (Tweaks.KEY_BACKUP_FREQUENT_PUSH.equals(item.key) && !backupMapped) {
-                assertTrue(info.path.contains("<Zalo preference helper>"));
+        for (Tweaks.SettingDef def : Tweaks.ALL) {
+            if (!(def instanceof Tweaks.Toggle item)) continue;
+            Tweaks.HookPath info = item.hookPath(active);
+            assertNotNull("Missing hook metadata for " + item.key(), info);
+            assertFalse("Missing hook path for " + item.key(), info.path().isEmpty());
+            assertFalse("Placeholder hook path for " + item.key(),
+                    "No runtime hook".equals(info.path()));
+            if (Tweaks.KEY_BACKUP_FREQUENT_PUSH.equals(item.key()) && !backupMapped) {
+                assertTrue(info.path().contains("<Zalo preference helper>"));
                 continue;
             }
             // Partial profiles expose missing bindings without inventing historical names.
-            if (Tweaks.KEY_KEEP_EXPIRED_MEDIA.equals(item.key)
+            if (Tweaks.KEY_KEEP_EXPIRED_MEDIA.equals(item.key())
                     && active.string("symbols.media.state_classifier_class", "").isEmpty()) {
                 assertEquals("", active.string("symbols.media.state_classifier_method", ""));
-                assertTrue(info.path.contains("<media classifier>"));
+                assertTrue(info.path().contains("<media classifier>"));
                 continue;
             }
-            if (Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY.equals(item.key)
+            if (Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY.equals(item.key())
                     && active.string(DexKitStoryFingerprint.ANCHOR_SEEN_CLASS, "").isEmpty()) {
                 assertMissingAnchors(active, java.util.Arrays.asList(
                         DexKitStoryFingerprint.ANCHOR_SEEN_CLASS,
                         DexKitStoryFingerprint.ANCHOR_SEEN_METHOD,
                         DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS,
                         DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD));
-                assertTrue(info.path.contains("<story request>"));
+                assertTrue(info.path().contains("<story request>"));
                 continue;
             }
-            if (Tweaks.KEY_PREFER_ORIGINAL_PHOTO.equals(item.key)
+            if (Tweaks.KEY_PREFER_ORIGINAL_PHOTO.equals(item.key())
                     && active.string(DexKitOriginalPhotoFingerprint.PICKER, "").isEmpty()) {
                 assertMissingAnchors(active, DexKitOriginalPhotoFingerprint.ANCHORS);
                 assertEquals("<photo picker>#<quality>() + "
                         + DexKitOriginalPhotoFingerprint.MEDIA_ITEM
                         + "#<apply quality>(int) + <photo conversion>#<convert>() + "
                         + DexKitOriginalPhotoFingerprint.SHARE_VIEW
-                        + "#<photo share>(Bundle)", info.path);
+                        + "#<photo share>(Bundle)", info.path());
                 continue;
             }
             // A profile that maps the Zinstant view classes but leaves the bind methods to the
             // runtime family must display both placeholders instead of a half-resolved identity.
-            if ((Tweaks.KEY_HIDE_MESSAGE_ADS.equals(item.key)
-                    || Tweaks.KEY_HIDE_FEED_ADS.equals(item.key))
+            if ((Tweaks.KEY_HIDE_MESSAGE_ADS.equals(item.key())
+                    || Tweaks.KEY_HIDE_FEED_ADS.equals(item.key()))
                     && active.string("symbols.zinstant.ad_bind_method", "").isEmpty()) {
                 assertEquals("", active.string("symbols.zinstant.feed_bind_method", ""));
-                assertTrue(info.path.contains("#<bind>()"));
+                assertTrue(info.path().contains("#<bind>()"));
                 continue;
             }
-            if (Tweaks.KEY_HIDE_STORY_ADS.equals(item.key)
+            if (Tweaks.KEY_HIDE_STORY_ADS.equals(item.key())
                     && active.string(DexKitStoryAdFingerprint.ANCHOR_CLASS, "").isEmpty()) {
                 assertMissingAnchors(active, java.util.Arrays.asList(
                         DexKitStoryAdFingerprint.ANCHOR_CLASS,
                         DexKitStoryAdFingerprint.ANCHOR_BIND));
-                assertEquals("<story ad view>#<bind>() + constructors (after collapse)", info.path);
+                assertEquals("<story ad view>#<bind>() + constructors (after collapse)", info.path());
                 continue;
             }
-            if (Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING.equals(item.key)
+            if (Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING.equals(item.key())
                     && active.string(DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS, "").isEmpty()) {
                 assertMissingAnchors(active, java.util.Arrays.asList(
                         DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS,
@@ -621,10 +622,10 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                         DexKitAdtimaFingerprint.TRACKING_GATE_CLASS,
                         DexKitAdtimaFingerprint.TRACKING_GATE_METHOD));
                 assertEquals("<Adtima offline-window owner>#<offline window>()Z + "
-                        + "<Adtima tracking owner>#<tracking gate>()Z", info.path);
+                        + "<Adtima tracking owner>#<tracking gate>()Z", info.path());
                 continue;
             }
-            if (Tweaks.KEY_HIDE_VIDEO_ADS.equals(item.key)
+            if (Tweaks.KEY_HIDE_VIDEO_ADS.equals(item.key())
                     && active.string(DexKitVideoAdsFingerprint.Route.OUTSTREAM
                             .anchor("view_class"), "").isEmpty()) {
                 java.util.ArrayList<String> missingSymbols = new java.util.ArrayList<>();
@@ -635,52 +636,52 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                     missingSymbols.add("#<marker>()");
                 }
                 assertEquals("Qualified Zalo Video ad roots: constructor and native bind after-hooks",
-                        info.path);
-                assertEquals(missingSymbols, info.driftSymbols);
+                        info.path());
+                assertEquals(missingSymbols, info.driftSymbols());
                 continue;
             }
-            if (Tweaks.KEY_BLOCK_TYPING_STATUS.equals(item.key)
+            if (Tweaks.KEY_BLOCK_TYPING_STATUS.equals(item.key())
                     && active.string("symbols.chat.send_typing_method", "").isEmpty()) {
-                assertTrue(info.path.contains("<send typing>"));
+                assertTrue(info.path().contains("<send typing>"));
                 continue;
             }
-            if ((Tweaks.KEY_HIDE_DISCOVERY_TAB.equals(item.key)
-                    || Tweaks.KEY_HIDE_TIMELINE_TAB.equals(item.key)
-                    || Tweaks.KEY_KEEP_GROUP_TAB.equals(item.key))
+            if ((Tweaks.KEY_HIDE_DISCOVERY_TAB.equals(item.key())
+                    || Tweaks.KEY_HIDE_TIMELINE_TAB.equals(item.key())
+                    || Tweaks.KEY_KEEP_GROUP_TAB.equals(item.key()))
                     && active.strings("symbols.bottom_tabs.current_state_classes").isEmpty()) {
-                assertTrue(info.path.contains("<bottom-tab state>"));
+                assertTrue(info.path().contains("<bottom-tab state>"));
                 continue;
             }
             // The reaction-send family is resolved at runtime, so no bundled profile carries
             // it. Absence of its first anchor must mean every anchor is absent, and the
             // displayed identity is the honest placeholder set instead of a guessed name.
-            if (Tweaks.KEY_CUSTOM_REACTION.equals(item.key)
+            if (Tweaks.KEY_CUSTOM_REACTION.equals(item.key())
                     && active.string(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS,
                     "").isEmpty()) {
                 assertMissingAnchors(active, DexKitReactionSendFingerprint.ANCHORS);
                 assertEquals(DexKitReactionSendFingerprint.PICKER_CLASS + "#"
                         + DexKitReactionSendFingerprint.LISTENER_GETTER
                         + "() -> <listener>#<reaction callback>(<reaction>,String) + "
-                        + "<reaction>#<factory>(int,String)", info.path);
+                        + "<reaction>#<factory>(int,String)", info.path());
                 assertEquals(java.util.Arrays.asList(
                         DexKitReactionSendFingerprint.PICKER_CLASS,
                         "<listener>",
                         "#<reaction callback>(<reaction>,String)",
                         "<reaction>",
-                        "#<factory>(int,String)"), info.driftSymbols);
+                        "#<factory>(int,String)"), info.driftSymbols());
                 continue;
             }
             // The recall route is also resolved at runtime: no bundled profile carries
             // it, so the displayed identity stays an honest placeholder set until the
             // scan resolves against the installed host.
-            if (Tweaks.KEY_KEEP_RECALLED_TEXT.equals(item.key)
+            if (Tweaks.KEY_KEEP_RECALLED_TEXT.equals(item.key())
                     && active.string(DexKitRecallFingerprint.PREFIX + "coordinator_class",
                     "").isEmpty()) {
                 assertMissingAnchors(active, DexKitRecallFingerprint.paths());
                 assertEquals("<undo handler>#<undo>(message) -> "
                         + "<recall coordinator>#<recall>(Object) -> "
                         + "<message writer>#<writer>(message, boolean, undo) -> "
-                        + "#<tombstone update>(record, id, boolean)", info.path);
+                        + "#<tombstone update>(record, id, boolean)", info.path());
                 assertEquals(java.util.Arrays.asList(
                         "<undo handler>",
                         "#<undo>(message)",
@@ -688,24 +689,35 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                         "#<recall>(Object)",
                         "<message writer>",
                         "#<writer>(message, boolean, undo)",
-                        "#<tombstone update>(record, id, boolean)"), info.driftSymbols);
+                        "#<tombstone update>(record, id, boolean)"), info.driftSymbols());
                 continue;
             }
             // Mini Chat is discovered per host; older profiles contain no invented names.
-            if (Tweaks.KEY_NATIVE_MINI_CHAT.equals(item.key)
+            if (Tweaks.KEY_NATIVE_MINI_CHAT.equals(item.key())
                     && active.string(DexKitMiniChatFingerprint.PREFIX + "task_class", "").isEmpty()) {
                 assertMissingAnchors(active, DexKitMiniChatFingerprint.paths());
                 assertEquals("<native chat-head capabilities> + <bubble configuration> + "
-                        + "<native launch> + " + DexKitMiniChatFingerprint.SERVICE, info.path);
+                        + "<native launch> + " + DexKitMiniChatFingerprint.SERVICE, info.path());
                 assertEquals(java.util.Arrays.asList("<native chat-head capabilities>",
-                        "<bubble configuration>", "<native launch>"), info.driftSymbols);
+                        "<bubble configuration>", "<native launch>"), info.driftSymbols());
                 continue;
             }
-            for (String symbol : info.driftSymbols) {
-                assertFalse("Fallback identity displayed for " + item.key + ": " + symbol,
+            // Chat auto-translation is exact on 26.11.01+ and discovered per host on older profiles.
+            if ((Tweaks.KEY_AUTO_TRANSLATE.equals(item.key())
+                    || Tweaks.KEY_TRANSLATE_HIDE_ATTRIBUTION.equals(item.key()))
+                    && active.string(DexKitTranslationFingerprint.PREFIX + "model_class", "").isEmpty()) {
+                assertMissingAnchors(active, DexKitTranslationFingerprint.paths());
+                assertEquals("ChatRow#setMessage(<message>) + <translation slot> + "
+                        + "ChatRowHasCaption#<prepare>()", info.path());
+                assertEquals(java.util.Arrays.asList("<message>", "<translation slot>", "#<prepare>()"),
+                        info.driftSymbols());
+                continue;
+            }
+            for (String symbol : info.driftSymbols()) {
+                assertFalse("Fallback identity displayed for " + item.key() + ": " + symbol,
                         symbol.contains("<"));
-                assertTrue("Displayed hook path omits drift symbol " + symbol + " for " + item.key,
-                        info.path.contains(symbol));
+                assertTrue("Displayed hook path omits drift symbol " + symbol + " for " + item.key(),
+                        info.path().contains(symbol));
             }
         }
     }
@@ -730,8 +742,8 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                 active.string("symbols.passcode.active_time_setter_method", ""));
         assertEquals("SaveActiveTimePasscodeSetting",
                 active.string("symbols.passcode.active_time_pref_key", ""));
-        TweakHookInfo.Info info = TweakHookInfo.forKey(Tweaks.KEY_PASSCODE_GRACE_MS, active);
-        assertTrue(info.path.contains(readerClass + "#" + readerMethod + "(I,String,Z)I"));
-        assertTrue(info.driftProne);
+        Tweaks.HookPath info = ((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_PASSCODE_GRACE)).hookPath(active);
+        assertTrue(info.path().contains(readerClass + "#" + readerMethod + "(I,String,Z)I"));
+        assertTrue(info.driftProne());
     }
 }

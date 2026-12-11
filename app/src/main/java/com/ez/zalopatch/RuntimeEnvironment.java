@@ -10,8 +10,10 @@ public final class RuntimeEnvironment {
     private static final String PREFS = "runtime_environment_v1";
     private static final String KEY_REPORTED = "reported";
     private static final String KEY_FRAMEWORK = "framework";
-    private static final String KEY_RESOURCE_HOOKS = "resource_hooks_observed";
-    private static final String KEY_RESOURCE_HOOKS_STATUS = "resource_hooks_status";
+    private static final String KEY_FRAMEWORK_NAME = "framework_name";
+    private static final String KEY_RUNTIME_MODE = "runtime_mode";
+    private static final String KEY_CONFIG_OWNER = "config_owner";
+    private static final String KEY_RUNTIME_EVIDENCE = "runtime_evidence";
     private static final String KEY_MODULE_VERSION = "module_version";
     private static final String KEY_ZALO_VERSION = "zalo_version";
     private static final String KEY_UPDATED_AT = "updated_at";
@@ -24,40 +26,53 @@ public final class RuntimeEnvironment {
         public String value() {
             return name().toLowerCase(Locale.US);
         }
-    }
 
-    public enum ResourceHooks {
-        PENDING,
-        OBSERVED,
-        UNAVAILABLE;
-
-        public String value() {
-            return name().toLowerCase(Locale.US);
+        public static Framework fromLoader(RuntimeMode.Loader loader) {
+            if (loader == null) return UNKNOWN;
+            if (loader == RuntimeMode.Loader.LSPOSED) return LSPOSED;
+            if (loader == RuntimeMode.Loader.LSPATCH_MANAGER
+                    || loader == RuntimeMode.Loader.LSPATCH_INTEGRATED) {
+                return LSPATCH;
+            }
+            return UNKNOWN;
         }
     }
 
     public static final class Snapshot {
         public final boolean reported;
         public final Framework framework;
-        public final ResourceHooks resourceHooks;
-        public final boolean resourceHooksObserved;
+        public final String frameworkName;
+        public final RuntimeMode.Loader loader;
+        public final RuntimeMode.ConfigOwner owner;
+        public final String evidence;
         public final int moduleVersionCode;
         public final long zaloVersionCode;
         public final long updatedAtMs;
 
-        Snapshot(boolean reported, Framework framework, ResourceHooks resourceHooks,
+        Snapshot(boolean reported, Framework framework, RuntimeMode.Loader loader,
+                 RuntimeMode.ConfigOwner owner, String evidence,
+                 int moduleVersionCode, long zaloVersionCode, long updatedAtMs) {
+            this(reported, framework, "", loader, owner, evidence,
+                    moduleVersionCode, zaloVersionCode, updatedAtMs);
+        }
+
+        Snapshot(boolean reported, Framework framework, String frameworkName,
+                 RuntimeMode.Loader loader, RuntimeMode.ConfigOwner owner, String evidence,
                  int moduleVersionCode, long zaloVersionCode, long updatedAtMs) {
             this.reported = reported;
             this.framework = framework == null ? Framework.UNKNOWN : framework;
-            this.resourceHooks = resourceHooks == null ? ResourceHooks.PENDING : resourceHooks;
-            this.resourceHooksObserved = this.resourceHooks == ResourceHooks.OBSERVED;
+            this.frameworkName = frameworkName == null ? "" : frameworkName.trim();
+            this.loader = loader == null ? RuntimeMode.Loader.UNKNOWN : loader;
+            this.owner = owner == null ? RuntimeMode.ConfigOwner.COMPANION : owner;
+            this.evidence = evidence == null ? "" : evidence;
             this.moduleVersionCode = moduleVersionCode;
             this.zaloVersionCode = zaloVersionCode;
             this.updatedAtMs = updatedAtMs;
         }
 
         static Snapshot pending(long zaloVersionCode) {
-            return new Snapshot(false, Framework.UNKNOWN, ResourceHooks.PENDING,
+            return new Snapshot(false, Framework.UNKNOWN, "",
+                    RuntimeMode.Loader.UNKNOWN, RuntimeMode.ConfigOwner.COMPANION, "",
                     BuildConfig.VERSION_CODE, zaloVersionCode, 0L);
         }
     }
@@ -67,6 +82,11 @@ public final class RuntimeEnvironment {
 
     public static Snapshot current(Context context) {
         return current(context, HostPackages.installedTargetVersionCode(context));
+    }
+
+    static RuntimeMode.Loader lastReportedLoader(Context context) {
+        Snapshot snapshot = context == null ? null : readUnchecked(preferences(context));
+        return snapshot == null ? RuntimeMode.Loader.UNKNOWN : snapshot.loader;
     }
 
     /**
@@ -80,26 +100,43 @@ public final class RuntimeEnvironment {
                 || prefs.getLong(KEY_ZALO_VERSION, -1L) != installedVersion) {
             return Snapshot.pending(installedVersion);
         }
-        return new Snapshot(true, parseFramework(prefs.getString(KEY_FRAMEWORK, "")),
-                readResourceHooks(prefs),
-                prefs.getInt(KEY_MODULE_VERSION, -1),
-                prefs.getLong(KEY_ZALO_VERSION, -1L),
-                prefs.getLong(KEY_UPDATED_AT, 0L));
+        return readUnchecked(prefs);
     }
 
-    static boolean record(Context context, String frameworkValue, String resourceHooksValue,
+    static boolean record(Context context, String frameworkValue,
+                          String runtimeModeValue, String configOwnerValue,
+                          String runtimeEvidence,
                           int moduleVersionCode, long zaloVersionCode) {
-        Framework framework = parseFramework(frameworkValue);
+        return record(context, frameworkValue, "", runtimeModeValue, configOwnerValue,
+                runtimeEvidence, moduleVersionCode, zaloVersionCode);
+    }
+
+    static boolean record(Context context, String frameworkValue,
+                          String frameworkNameValue,
+                          String runtimeModeValue, String configOwnerValue,
+                          String runtimeEvidence,
+                          int moduleVersionCode, long zaloVersionCode) {
         if (moduleVersionCode != BuildConfig.VERSION_CODE || zaloVersionCode <= 0L) return false;
+        RuntimeMode.Loader loader = RuntimeMode.Loader.parse(runtimeModeValue);
+        RuntimeMode.ConfigOwner owner = RuntimeMode.ConfigOwner.parse(configOwnerValue);
+        Framework framework = loader != RuntimeMode.Loader.UNKNOWN
+                ? Framework.fromLoader(loader)
+                : parseFramework(frameworkValue);
+        String boundedName = frameworkNameValue == null ? "" : frameworkNameValue.trim();
+        if (boundedName.length() > 64) boundedName = boundedName.substring(0, 64);
+        String boundedEvidence = runtimeEvidence == null ? ""
+                : (runtimeEvidence.length() <= 128 ? runtimeEvidence : runtimeEvidence.substring(0, 128));
         SharedPreferences prefs = preferences(context);
-        Snapshot incoming = new Snapshot(true, framework, parseResourceHooks(resourceHooksValue),
+        Snapshot incoming = new Snapshot(true, framework, boundedName, loader, owner, boundedEvidence,
                 moduleVersionCode, zaloVersionCode, System.currentTimeMillis());
         Snapshot merged = merge(readUnchecked(prefs), incoming);
         return prefs.edit()
                 .putBoolean(KEY_REPORTED, true)
                 .putString(KEY_FRAMEWORK, merged.framework.value())
-                .putString(KEY_RESOURCE_HOOKS_STATUS, merged.resourceHooks.value())
-                .putBoolean(KEY_RESOURCE_HOOKS, merged.resourceHooksObserved)
+                .putString(KEY_FRAMEWORK_NAME, merged.frameworkName)
+                .putString(KEY_RUNTIME_MODE, merged.loader.wireValue)
+                .putString(KEY_CONFIG_OWNER, merged.owner.wireValue)
+                .putString(KEY_RUNTIME_EVIDENCE, merged.evidence)
                 .putInt(KEY_MODULE_VERSION, merged.moduleVersionCode)
                 .putLong(KEY_ZALO_VERSION, merged.zaloVersionCode)
                 .putLong(KEY_UPDATED_AT, merged.updatedAtMs)
@@ -109,24 +146,10 @@ public final class RuntimeEnvironment {
     static Snapshot merge(Snapshot current, Snapshot incoming) {
         if (current == null || !current.reported
                 || current.moduleVersionCode != incoming.moduleVersionCode
-                || current.zaloVersionCode != incoming.zaloVersionCode
-                || current.framework != incoming.framework) {
+                || current.zaloVersionCode != incoming.zaloVersionCode) {
             return incoming;
         }
-        ResourceHooks mergedResourceHooks = mergeResourceHooks(
-                current.resourceHooks, incoming.resourceHooks);
-        return new Snapshot(true, incoming.framework, mergedResourceHooks,
-                incoming.moduleVersionCode, incoming.zaloVersionCode, incoming.updatedAtMs);
-    }
-
-    public static Framework detect(boolean lspatchMarker, boolean lsposedMarker,
-                                   int xposedApiVersion, String... runtimeEvidence) {
-        if (lspatchMarker) return Framework.LSPATCH;
-        if (lsposedMarker || strongLsposedEvidence(runtimeEvidence)
-                || xposedApiVersion >= 100) {
-            return Framework.LSPOSED;
-        }
-        return Framework.UNKNOWN;
+        return incoming;
     }
 
     static void clearForTest(Context context) {
@@ -151,25 +174,17 @@ public final class RuntimeEnvironment {
         editor.commit();
     }
 
-    private static boolean strongLsposedEvidence(String[] evidence) {
-        if (evidence == null) return false;
-        for (String item : evidence) {
-            String value = item == null ? "" : item.toLowerCase(Locale.US);
-            if (value.contains("org.lsposed.lspd.")
-                    || value.contains("/data/adb/lspd/")
-                    || value.contains("/data/adb/modules/zygisk_lsposed/")
-                    || value.contains("/data/adb/modules/lsposed/")
-                    || value.contains("lspd.dex")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static Snapshot readUnchecked(SharedPreferences prefs) {
         if (!prefs.getBoolean(KEY_REPORTED, false)) return null;
-        return new Snapshot(true, parseFramework(prefs.getString(KEY_FRAMEWORK, "")),
-                readResourceHooks(prefs),
+        RuntimeMode.Loader loader = RuntimeMode.Loader.parse(prefs.getString(KEY_RUNTIME_MODE, ""));
+        RuntimeMode.ConfigOwner owner = RuntimeMode.ConfigOwner.parse(
+                prefs.getString(KEY_CONFIG_OWNER, ""));
+        Framework framework = loader != RuntimeMode.Loader.UNKNOWN
+                ? Framework.fromLoader(loader)
+                : parseFramework(prefs.getString(KEY_FRAMEWORK, ""));
+        return new Snapshot(true, framework, prefs.getString(KEY_FRAMEWORK_NAME, ""),
+                loader, owner,
+                prefs.getString(KEY_RUNTIME_EVIDENCE, ""),
                 prefs.getInt(KEY_MODULE_VERSION, -1),
                 prefs.getLong(KEY_ZALO_VERSION, -1L),
                 prefs.getLong(KEY_UPDATED_AT, 0L));
@@ -179,30 +194,6 @@ public final class RuntimeEnvironment {
         if ("lsposed".equalsIgnoreCase(value)) return Framework.LSPOSED;
         if ("lspatch".equalsIgnoreCase(value)) return Framework.LSPATCH;
         return Framework.UNKNOWN;
-    }
-
-    private static ResourceHooks parseResourceHooks(String value) {
-        if ("observed".equalsIgnoreCase(value)) return ResourceHooks.OBSERVED;
-        if ("unavailable".equalsIgnoreCase(value)) return ResourceHooks.UNAVAILABLE;
-        return ResourceHooks.PENDING;
-    }
-
-    private static ResourceHooks readResourceHooks(SharedPreferences prefs) {
-        if (prefs.contains(KEY_RESOURCE_HOOKS_STATUS)) {
-            return parseResourceHooks(prefs.getString(KEY_RESOURCE_HOOKS_STATUS, ""));
-        }
-        return prefs.getBoolean(KEY_RESOURCE_HOOKS, false)
-                ? ResourceHooks.OBSERVED : ResourceHooks.PENDING;
-    }
-
-    private static ResourceHooks mergeResourceHooks(ResourceHooks current, ResourceHooks incoming) {
-        if (current == ResourceHooks.OBSERVED || incoming == ResourceHooks.OBSERVED) {
-            return ResourceHooks.OBSERVED;
-        }
-        if (current == ResourceHooks.UNAVAILABLE || incoming == ResourceHooks.UNAVAILABLE) {
-            return ResourceHooks.UNAVAILABLE;
-        }
-        return ResourceHooks.PENDING;
     }
 
     private static SharedPreferences preferences(Context context) {

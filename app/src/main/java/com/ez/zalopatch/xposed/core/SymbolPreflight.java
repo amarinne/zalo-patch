@@ -4,6 +4,7 @@ import com.ez.zalopatch.BottomTabsArrays;
 import com.ez.zalopatch.DexKitCallFingerprint;
 import com.ez.zalopatch.DexKitChatFingerprint;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
+import com.ez.zalopatch.DexKitTranslationFingerprint;
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.DexKitInboxFingerprint;
 import com.ez.zalopatch.DexKitStoryFingerprint;
@@ -120,6 +121,14 @@ final class SymbolPreflight {
                 descriptors.put(path, schema.string(path, ""));
             }
             DexKitMiniChatFingerprint.bind(descriptors, classLoader);
+            return true;
+        });
+        result.translation = guarded("translation", result.translationErrors, () -> {
+            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+            for (String path : DexKitTranslationFingerprint.paths()) {
+                descriptors.put(path, schema.string(path, ""));
+            }
+            DexKitTranslationFingerprint.bind(descriptors, classLoader);
             return true;
         });
         for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
@@ -1484,6 +1493,7 @@ final class SymbolPreflight {
         boolean reactionSend;
         boolean recall;
         boolean miniChat;
+        boolean translation;
         final List<String> inboxMediaErrors = new ArrayList<>();
         final List<String> inboxCategoryErrors = new ArrayList<>();
         final List<String> meErrors = new ArrayList<>();
@@ -1510,6 +1520,7 @@ final class SymbolPreflight {
         final List<String> reactionSendErrors = new ArrayList<>();
         final List<String> recallErrors = new ArrayList<>();
         final List<String> miniChatErrors = new ArrayList<>();
+        final List<String> translationErrors = new ArrayList<>();
 
         String reason(List<String> errors) {
             return errors.isEmpty() ? "structural preflight failed" : String.join("; ", errors);
@@ -1544,12 +1555,13 @@ final class SymbolPreflight {
             if (reactionSend) count++;
             if (recall) count++;
             if (miniChat) count++;
+            if (translation) count++;
             for (Boolean resolved : videoAds.values()) if (Boolean.TRUE.equals(resolved)) count++;
             return count;
         }
 
         int total() {
-            return 26 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
+            return 27 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
         }
 
         /** Per-family outcome, for a probe row that has to be read without the source at hand. */
@@ -1581,6 +1593,7 @@ final class SymbolPreflight {
             append(value, "reaction_send", reactionSend);
             append(value, "recall", recall);
             append(value, "mini_chat", miniChat);
+            append(value, "translation", translation);
             for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
                     : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
                 append(value, route.family(), Boolean.TRUE.equals(videoAds.get(route)));

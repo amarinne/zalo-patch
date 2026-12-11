@@ -11,21 +11,11 @@ import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
 import com.ez.zalopatch.xposed.core.XpHooks;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Hides the ZCloud banner in the message list without the legacy resource hook.
- *
- * <p>LibXposed API 102 exposes no layout-inflation resource contract, so the banner is
- * located through the stable Android framework boundary instead: every
- * {@link LayoutInflater#inflate} call in the Zalo process passes through an after-hook
- * that hides {@code fixed_banner_container} when the inflated layout is
- * {@code messageslist} and {@code inbox.hide_zcloud_banner} is enabled. The layout id
- * comparison keeps the per-inflation cost to one integer check on every other layout.
- *
- * <p>The inflate hook stays installed even when the setting is off so the runtime
- * capability report keeps its observed/unavailable signal; behavior stays gated on
- * the setting.
+ * Hides the ZCloud banner in the message list through the Android {@link LayoutInflater#inflate}
+ * boundary: when {@code inbox.hide_zcloud_banner} is enabled, every inflated {@code messageslist}
+ * root hides {@code fixed_banner_container}.
  */
 public final class ZcloudBannerFeature extends Feature {
     private final com.ez.zalopatch.xposed.core.UiOutcomeObserver outcome = new com.ez.zalopatch.xposed.core.UiOutcomeObserver();
@@ -33,7 +23,6 @@ public final class ZcloudBannerFeature extends Feature {
     private static final String TARGET_PACKAGE = "com.zing.zalo";
     private static final String MESSAGES_LIST_LAYOUT = "messageslist";
     private static final String BANNER_CONTAINER_ID = "fixed_banner_container";
-    private static final AtomicBoolean OBSERVED = new AtomicBoolean(false);
     private static final Object IDS_LOCK = new Object();
     private static volatile boolean idsResolved;
     private static volatile int messagesListId;
@@ -48,17 +37,15 @@ public final class ZcloudBannerFeature extends Feature {
         return "ZcloudBanner";
     }
 
-    /** True once layout inflation has been seen in this process. */
-    public static boolean observed() {
-        return OBSERVED.get();
-    }
-
     @Override
     public void doHook() {
+        if (!HookConfig.isEnabled(FEATURE)) {
+            SelfCheckRegistry.markDisabled(FEATURE, "ZCloud banner hide");
+            return;
+        }
         XpHooks.After onInflated = new XpHooks.After() {
             @Override
             public void after(XpHooks.HookParam param) {
-                OBSERVED.set(true);
                 if (!HookConfig.isEnabled(FEATURE)) {
                     return;
                 }
@@ -92,10 +79,6 @@ public final class ZcloudBannerFeature extends Feature {
             SelfCheckRegistry.markStale(FEATURE,
                     "LayoutInflater#inflate(messageslist/fixed_banner_container)",
                     "no inflate overloads found");
-            return;
-        }
-        if (!HookConfig.isEnabled(FEATURE)) {
-            SelfCheckRegistry.markDisabled(FEATURE, "ZCloud banner hide");
             return;
         }
         SelfCheckRegistry.markInstalled(FEATURE,

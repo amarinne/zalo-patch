@@ -33,10 +33,12 @@
     <string-array name="zp_language_entries">
         <item>@string/zp_language_vietnamese</item>
         <item>@string/zp_language_english</item>
+        <item>@string/zp_language_chinese</item>
     </string-array>
     <string-array name="zp_language_values">
         <item>vi</item>
         <item>en</item>
+        <item>zh</item>
     </string-array>
     <string-array name="zp_backup_interval_entries">
         <item>1 hour</item>
@@ -69,5 +71,213 @@
         <item>900000</item>
         <item>1800000</item>
         <item>3600000</item>
+    </string-array>
+    <string-array name="zp_translate_target_lang_entries">
+        <item>Auto (device language)</item>
+        <item>English</item>
+        <item>Tiếng Việt</item>
+        <item>中文 (简体)</item>
+        <item>日本語</item>
+        <item>한국어</item>
+        <item>ไทย</item>
+        <item>Bahasa Indonesia</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Русский</item>
+        <item>中文 (繁體)</item>
+        <item>Português</item>
+        <item>Italiano</item>
+        <item>Nederlands</item>
+        <item>Polski</item>
+        <item>Türkçe</item>
+        <item>العربية (Arabic)</item>
+        <item>हिन्दी (Hindi)</item>
+        <item>Bahasa Melayu</item>
+        <item>Filipino (Tagalog)</item>
+        <item>ភាសាខ្មែរ (Khmer)</item>
+        <item>ລາວ (Lao)</item>
+        <item>မြန်မာ (Burmese)</item>
+        <item>Українська (Ukrainian)</item>
+        <item>Čeština</item>
+        <item>Svenska</item>
+        <item>Norsk</item>
+        <item>Dansk</item>
+        <item>Suomi</item>
+        <item>Ελληνικά (Greek)</item>
+        <item>עברית (Hebrew)</item>
+        <item>فارسی (Persian)</item>
+        <item>বাংলা (Bengali)</item>
+        <item>اردو (Urdu)</item>
+        <item>தமிழ் (Tamil)</item>
+        <item>తెలుగు (Telugu)</item>
+        <item>मराठी (Marathi)</item>
+        <item>ગુજરાતી (Gujarati)</item>
+        <item>ਪੰਜਾਬੀ (Punjabi)</item>
+        <item>Română</item>
+        <item>Magyar</item>
+        <item>Български (Bulgarian)</item>
+        <item>Hrvatski</item>
+        <item>Slovenčina</item>
+        <item>Српски (Serbian)</item>
+        <item>Català</item>
+        <item>Қазақша (Kazakh)</item>
+        <item>Oʻzbekcha</item>
+        <item>Kiswahili</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_lang_entries">
+        <item>Auto (match chat language)</item>
+        <item>English</item>
+        <item>Tiếng Việt</item>
+        <item>中文 (简体)</item>
+        <item>日本語</item>
+        <item>한국어</item>
+        <item>ไทย</item>
+        <item>Bahasa Indonesia</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Русский</item>
+        <item>中文 (繁體)</item>
+        <item>Português</item>
+        <item>Italiano</item>
+        <item>Nederlands</item>
+        <item>Polski</item>
+        <item>Türkçe</item>
+        <item>العربية (Arabic)</item>
+        <item>हिन्दी (Hindi)</item>
+        <item>Bahasa Melayu</item>
+        <item>Filipino (Tagalog)</item>
+        <item>ភាសាខ្មែរ (Khmer)</item>
+        <item>ລາວ (Lao)</item>
+        <item>မြန်မာ (Burmese)</item>
+        <item>Українська (Ukrainian)</item>
+        <item>Čeština</item>
+        <item>Svenska</item>
+        <item>Norsk</item>
+        <item>Dansk</item>
+        <item>Suomi</item>
+        <item>Ελληνικά (Greek)</item>
+        <item>עברית (Hebrew)</item>
+        <item>فارسی (Persian)</item>
+        <item>বাংলা (Bengali)</item>
+        <item>اردو (Urdu)</item>
+        <item>தமிழ் (Tamil)</item>
+        <item>తెలుగు (Telugu)</item>
+        <item>मराठी (Marathi)</item>
+        <item>ગુજરાતી (Gujarati)</item>
+        <item>ਪੰਜਾਬੀ (Punjabi)</item>
+        <item>Română</item>
+        <item>Magyar</item>
+        <item>Български (Bulgarian)</item>
+        <item>Hrvatski</item>
+        <item>Slovenčina</item>
+        <item>Српски (Serbian)</item>
+        <item>Català</item>
+        <item>Қазақша (Kazakh)</item>
+        <item>Oʻzbekcha</item>
+        <item>Kiswahili</item>
+    </string-array>
+    <string-array name="zp_translate_lang_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+        <item>9</item>
+        <item>10</item>
+        <item>11</item>
+        <item>12</item>
+        <item>13</item>
+        <item>14</item>
+        <item>15</item>
+        <item>16</item>
+        <item>17</item>
+        <item>18</item>
+        <item>19</item>
+        <item>20</item>
+        <item>21</item>
+        <item>22</item>
+        <item>23</item>
+        <item>24</item>
+        <item>25</item>
+        <item>26</item>
+        <item>27</item>
+        <item>28</item>
+        <item>29</item>
+        <item>30</item>
+        <item>31</item>
+        <item>32</item>
+        <item>33</item>
+        <item>34</item>
+        <item>35</item>
+        <item>36</item>
+        <item>37</item>
+        <item>38</item>
+        <item>39</item>
+        <item>40</item>
+        <item>41</item>
+        <item>42</item>
+        <item>43</item>
+        <item>44</item>
+        <item>45</item>
+        <item>46</item>
+        <item>47</item>
+        <item>48</item>
+        <item>49</item>
+        <item>50</item>
+    </string-array>
+    <string-array name="zp_translate_trigger_entries">
+        <item>Offer in foreign chats</item>
+        <item>Always auto-translate</item>
+        <item>Long-press menu only</item>
+    </string-array>
+    <string-array name="zp_translate_trigger_values">
+        <item>0</item>
+        <item>1</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="zp_translate_display_entries">
+        <item>Translated first (expandable original)</item>
+        <item>Bilingual (original + translation)</item>
+        <item>Translated only</item>
+    </string-array>
+    <string-array name="zp_translate_display_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+    <string-array name="zp_translate_engine_entries">
+        <item>Google Translate (free)</item>
+        <item>Custom AI</item>
+        <item>Custom AI + Google fallback</item>
+    </string-array>
+    <string-array name="zp_translate_engine_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_entries">
+        <item>Off</item>
+        <item>Live preview</item>
+        <item>Translate button</item>
+    </string-array>
+    <string-array name="zp_translate_outgoing_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+    <string-array name="zp_translate_api_providers">
+        <item>OpenAI</item>
+        <item>Gemini</item>
+        <item>OpenRouter</item>
+        <item>DeepSeek</item>
+        <item>Groq</item>
+        <item>Local (Ollama)</item>
+        <item>Custom</item>
     </string-array>
 </resources>

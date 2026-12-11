@@ -31,8 +31,10 @@ public final class DexKitCache {
      * Revision 5 adds bounded per-family recovery state.
      * Revision 6 adds the native emoji reaction send family.
      * Revision 7 replaces the photo-conversion constructor anchor with its runnable method.
+     * Revision 9 adds the native message and input translation family.
+     * Revision 10 adds native long-press translate, hide, and bubble language-change anchors.
      */
-    public static final int RESOLVER_FORMAT = 8;
+    public static final int RESOLVER_FORMAT = 11;
     // Full-family descriptors and retry states exceed the former 8 KiB pilot limit.
     // Keep reads bounded within the 256 KiB framework snapshot transport.
     public static final int MAX_ENTRY_BYTES = 32 * 1024;

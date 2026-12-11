@@ -25,6 +25,53 @@ public final class SectionActivity {
     private SectionActivity() {
     }
 
+    private static final String[] EMPTY_FEATURES = new String[0];
+    /** Self-check features behind each setting row, for its tracking chip. */
+    static final Map<String, String[]> RELATED_FEATURES = buildRelatedFeatures();
+
+    private static Map<String, String[]> buildRelatedFeatures() {
+        Map<String, String[]> m = new HashMap<>();
+        put(m, Tweaks.KEY_NATIVE_MINI_CHAT, Tweaks.KEY_NATIVE_MINI_CHAT, Tweaks.KEY_NATIVE_MINI_CHAT + ".window");
+        put(m, Tweaks.KEY_FORCE_MESSAGES_AS_HOME, "bottom_tabs.force_home");
+        put(m, Tweaks.KEY_FILTER_POPOVER_CATEGORIES, "inbox.filter_bar", "inbox.filter");
+        put(m, Tweaks.KEY_HIDE_REACTION_ROW, "messages.reaction_row");
+        put(m, Tweaks.KEY_CUSTOM_REACTION, "messages.custom_reaction", "messages.custom_reaction.button");
+        put(m, Tweaks.KEY_OPEN_LINKS_EXTERNALLY, Tweaks.KEY_OPEN_LINKS_EXTERNALLY);
+        put(m, Tweaks.KEY_ASK_LINK_HANDLER, Tweaks.KEY_OPEN_LINKS_EXTERNALLY);
+        put(m, Tweaks.KEY_BLOCK_SEEN_STATUS, Tweaks.KEY_BLOCK_SEEN_STATUS);
+        put(m, Tweaks.KEY_BLOCK_TYPING_STATUS, Tweaks.KEY_BLOCK_TYPING_STATUS);
+        put(m, Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY, "messages.view_stories_anonymously.seen", "messages.view_stories_anonymously.suggested");
+        put(m, Tweaks.KEY_PREFER_ORIGINAL_PHOTO, Tweaks.KEY_PREFER_ORIGINAL_PHOTO, Tweaks.KEY_PREFER_ORIGINAL_PHOTO + ".picker", Tweaks.KEY_PREFER_ORIGINAL_PHOTO + ".share");
+        put(m, Tweaks.KEY_KEEP_EXPIRED_MEDIA, Tweaks.KEY_KEEP_EXPIRED_MEDIA);
+        put(m, Tweaks.KEY_AUTO_TRANSLATE, Tweaks.KEY_AUTO_TRANSLATE);
+        put(m, Tweaks.KEY_CALL_RECORDING_PROBE, "calls.recording_probe.lifecycle", "calls.recording_probe.stream_registration", "calls.recording_probe.audio");
+        put(m, Tweaks.KEY_AUTO_RECORD_CALLS, "calls.auto_record.hooks", "calls.auto_record.native", "calls.auto_record.transfer", "calls.auto_record.storage", "calls.auto_record.video_state", "calls.auto_record.metadata");
+        put(m, Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS, "calls.auto_record.notifications");
+        put(m, Tweaks.KEY_BACKUP_FREQUENT_PUSH, "backup.scheduled");
+        put(m, Tweaks.KEY_HIDE_MEDIA_BOX, "inbox.media_box");
+        put(m, Tweaks.KEY_HIDE_ZCLOUD_BANNER, Tweaks.KEY_HIDE_ZCLOUD_BANNER);
+        put(m, Tweaks.KEY_KEEP_RECALLED_TEXT, Tweaks.KEY_KEEP_RECALLED_TEXT, Tweaks.KEY_KEEP_RECALLED_TEXT + ".marker");
+        put(m, Tweaks.KEY_PASSCODE_GRACE, Tweaks.KEY_PASSCODE_GRACE);
+        put(m, Tweaks.KEY_HIDE_QR_WALLET, "me_cleanup.qr_wallet");
+        put(m, Tweaks.KEY_HIDE_ZCLOUD, "me_cleanup.zcloud");
+        put(m, Tweaks.KEY_HIDE_ZSTYLE, "me_cleanup.zstyle");
+        put(m, Tweaks.KEY_HIDE_ZBUSINESS, "me_cleanup.zbusiness");
+        put(m, Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS, "notifications.promo", "notifications.listener");
+        put(m, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY, "notifications.history");
+        put(m, Tweaks.KEY_HIDE_MESSAGE_ADS, "zinstant.message_ad");
+        put(m, Tweaks.KEY_HIDE_STORY_ADS, Tweaks.KEY_HIDE_STORY_ADS);
+        put(m, Tweaks.KEY_HIDE_FEED_ADS, "zinstant.feed_ad");
+        put(m, Tweaks.KEY_DISABLE_SPONSORED_PLACEMENTS, "ads.sponsored_placements");
+        put(m, Tweaks.KEY_HIDE_VIDEO_ADS, "video_ads.outstream", "video_ads.template", "video_ads.native", "video_ads.photo_item", "video_ads.video_item");
+        put(m, Tweaks.KEY_HIDE_PROMO_SERVICES, "zinstant.network", "zinstant.script");
+        put(m, Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING, "adtima.offline_window", "adtima.tracking_gate");
+        return m;
+    }
+
+    private static void put(Map<String, String[]> map, String key, String... features) {
+        map.put(key, features);
+    }
+
     public static final class SettingsFragment extends ZpPreferenceFragment {
         private static final String ARG_SECTION = "section";
         private static final String MASTER_TELEMETRY = "internal.telemetry_master";
@@ -38,9 +85,10 @@ public final class SectionActivity {
         private ZpRowPreference developerRootAccess;
         private ZpRowPreference developerRuntimeEnvironment;
         private ZpRowPreference recordingsRow;
+        private ZpRowPreference translateApiRow;
+        private ZpListPreference translateOutgoingLang;
         private ZpMainSwitchPreference telemetryMaster;
         private boolean recordingCountLoading;
-        private boolean resourceRequirementMet;
         private long recordingPermissionGeneration = -1L;
         private String recordingPermissionPackage;
         private final ActivityResultLauncher<String> recordingNotificationPermissionLauncher =
@@ -92,12 +140,6 @@ public final class SectionActivity {
         public void onResume() {
             super.onResume();
             Context target = targetContext();
-            boolean currentResourceRequirement = RequirementGate.isMet(
-                    target, Tweaks.Requirement.RESOURCE_HOOKS);
-            if (currentResourceRequirement != resourceRequirementMet) {
-                buildScreen();
-                return;
-            }
             selfCheckRows = SelfCheckData.byFeature(SelfCheckData.load(target));
             // One computed pass over every row: only rows whose chips actually changed get a
             // notifyChanged(), since each call is an O(n) adapter scan plus its own
@@ -113,6 +155,7 @@ public final class SectionActivity {
                 }
             }
             refreshReactionControls();
+            refreshTranslationControls();
             for (Map.Entry<ZpRowPreference, String[]> entry : pageStatuses.entrySet()) {
                 ZpRowStyle.Chip[] chips = trackingChipsForFeatures(entry.getValue());
                 if (!entry.getKey().rowStyle().hasChips(chips)) {
@@ -143,42 +186,33 @@ public final class SectionActivity {
             developerRootAccess = null;
             developerRuntimeEnvironment = null;
             recordingsRow = null;
+            translateApiRow = null;
+            translateOutgoingLang = null;
             telemetryMaster = null;
-            resourceRequirementMet = RequirementGate.isMet(
-                    target, Tweaks.Requirement.RESOURCE_HOOKS);
             String section = requireArguments().getString(ARG_SECTION);
             SymbolProfile schema = SymbolSchema.active(target);
             selfCheckRows = SelfCheckData.byFeature(SelfCheckData.load(target));
 
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
             setPreferenceScreen(screen);
-            for (Tweaks.Group group : Tweaks.groups(section)) {
+            for (Tweaks.Group group : Tweaks.Group.in(section)) {
                 PreferenceCategory category = PreferenceUi.category(screen, getString(group.titleRes));
                 ZpSection zpSection = ZpSection.in(category);
-                switch (group.specialBlock) {
-                    case TELEMETRY:
-                        zpSection.add(telemetryMasterPreference(context, target));
-                        zpSection.add(pageStatusPreference(context,
-                                getString(R.string.zp_runtime_status_title),
-                                "telemetry.analytics_db", "telemetry.firebase",
-                                "telemetry.ad_id", "telemetry.measurement_bind"));
-                        break;
-                    case BOTTOM_TABS_STATUS:
-                        zpSection.add(pageStatusPreference(context,
-                                getString(R.string.zp_runtime_status_title),
-                                "bottom_tabs.state", "bottom_tabs.consumers"));
-                        break;
-                    case DEVELOPER_TOOLS:
-                        addDeveloperTools(zpSection, context, target);
-                        break;
-                    case NONE:
-                        break;
+                if (group == Tweaks.Group.ALL_SINKS) zpSection.add(telemetryMasterPreference(context, target));
+                if (!group.statusFeatures.isEmpty()) {
+                    zpSection.add(pageStatusPreference(context, getString(R.string.zp_runtime_status_title),
+                            group.statusFeatures.toArray(new String[0])));
                 }
-                for (String key : group.keys) {
-                    addRowsForKey(zpSection, schema, key);
+                if (group == Tweaks.Group.DEVELOPER_TOOLS) {
+                    addDeveloperTools(zpSection, category, context, target);
                 }
+                for (Tweaks.SettingDef def : group.defs()) {
+                    addRow(zpSection, schema, def);
+                }
+                if (group == Tweaks.Group.CALL_RECORDING) addRecordingsCard(category, context);
             }
             refreshReactionControls();
+            refreshTranslationControls();
         }
 
         private void refreshReactionControls() {
@@ -186,16 +220,34 @@ public final class SectionActivity {
             for (String key : new String[]{Tweaks.KEY_HIDE_REACTION_ROW, Tweaks.KEY_CUSTOM_REACTION}) {
                 ZpSwitchPreference preference = switches.get(key);
                 if (preference == null) continue;
-                String other = Tweaks.KEY_HIDE_REACTION_ROW.equals(key)
-                        ? Tweaks.KEY_CUSTOM_REACTION : Tweaks.KEY_HIDE_REACTION_ROW;
-                boolean checked = TweakStore.isEnabled(target, key);
-                preference.setChecked(checked);
-                // A legacy pair with both values on must still allow either value to be turned off.
-                preference.setEnabled(checked || !TweakStore.isEnabled(target, other));
+                preference.setChecked(TweakStore.isEnabled(target, key));
+                preference.setEnabled(Tweaks.isRowEnabled(key, k -> TweakStore.isEnabled(target, k)));
             }
         }
 
-        private void addDeveloperTools(ZpSection section, Context context, Context target) {
+        private void refreshTranslationControls() {
+            Context target = targetContext();
+            if (translateApiRow != null) {
+                int engine = SettingsStore.getInt(target, Tweaks.KEY_TRANSLATE_ENGINE_MODE);
+                translateApiRow.setSummary(TranslationApiDialog.summary(target, requireContext()));
+                translateApiRow.setEnabled(Tweaks.isTranslationRowEnabled(
+                        Tweaks.ROW_TRANSLATE_API, true, engine, TranslationModes.OUTGOING_OFF));
+            }
+            if (translateOutgoingLang != null) {
+                int outgoing = SettingsStore.getInt(target, Tweaks.KEY_TRANSLATE_OUTGOING_MODE);
+                translateOutgoingLang.setEnabled(Tweaks.isTranslationRowEnabled(
+                        Tweaks.KEY_TRANSLATE_OUTGOING_LANG, true,
+                        TranslationModes.ENGINE_GOOGLE_FREE, outgoing));
+                CharSequence[] entries = getResources().getTextArray(R.array.zp_translate_outgoing_lang_entries);
+                entries[0] = TranslationModes.autoReplyLabel(getString(R.string.zp_translate_reply_auto),
+                        SettingsStore.getInt(target, Tweaks.KEY_TRANSLATE_TARGET_LANG), java.util.Locale.getDefault());
+                translateOutgoingLang.setEntries(entries);
+                translateOutgoingLang.setSummaryProvider(androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
+            }
+        }
+
+        private void addDeveloperTools(
+                ZpSection section, PreferenceCategory category, Context context, Context target) {
             ZpRowPreference hosts = PreferenceUi.action(context,
                     getString(R.string.zp_host_packages_title), HostPackagesDialog.summary(context));
             hosts.setKey("internal.host_packages");
@@ -217,6 +269,12 @@ public final class SectionActivity {
             });
             section.add(displayHookDetail);
 
+            developerRuntimeEnvironment = PreferenceUi.info(context,
+                    getString(R.string.zp_runtime_environment_title), null);
+            developerRuntimeEnvironment.setKey(DEVELOPER_RUNTIME_ENVIRONMENT);
+            section.add(developerRuntimeEnvironment);
+
+            section = nextCard(category);
             developerRootAccess = PreferenceUi.action(context,
                     getString(R.string.zp_root_access_title), null);
             developerRootAccess.setIcon(R.drawable.ic_zp_key_round);
@@ -226,11 +284,6 @@ public final class SectionActivity {
                 return true;
             });
             section.add(developerRootAccess);
-
-            developerRuntimeEnvironment = PreferenceUi.info(context,
-                    getString(R.string.zp_runtime_environment_title), null);
-            developerRuntimeEnvironment.setKey(DEVELOPER_RUNTIME_ENVIRONMENT);
-            section.add(developerRuntimeEnvironment);
             refreshDeveloperEnvironment();
 
             SelfCheckData.Counts counts = SelfCheckData.counts(SelfCheckData.load(target));
@@ -238,7 +291,7 @@ public final class SectionActivity {
                     getString(R.string.zp_runtime_status_title), runtimeSummary(counts));
             developerRuntimeStatus.setIcon(R.drawable.ic_zp_heart_pulse);
             developerRuntimeStatus.setKey("internal.developer_runtime_status");
-            developerRuntimeStatus.dot(runtimeDotColor(counts));
+            developerRuntimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
             developerRuntimeStatus.setOnPreferenceClickListener(preference -> {
                 settingsHost().openPage(
                         new SelfCheckActivity.SelfCheckFragment(),
@@ -280,7 +333,7 @@ public final class SectionActivity {
             if (developerRuntimeStatus == null || !isAdded()) return;
             SelfCheckData.Counts counts = SelfCheckData.counts(SelfCheckData.load(targetContext()));
             developerRuntimeStatus.setSummary(runtimeSummary(counts));
-            developerRuntimeStatus.dot(runtimeDotColor(counts));
+            developerRuntimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
             developerRuntimeStatus.refreshStyle();
         }
 
@@ -299,33 +352,10 @@ public final class SectionActivity {
                 developerRootAccess.refreshStyle();
             }
             if (developerRuntimeEnvironment != null) {
-                developerRuntimeEnvironment.value(runtimeEnvironmentSummary(target));
+                developerRuntimeEnvironment.value(
+                        SelfCheckActivity.runtimeEnvironmentLabel(context, target));
                 developerRuntimeEnvironment.refreshStyle();
             }
-        }
-
-        private String runtimeEnvironmentSummary(Context context) {
-            RuntimeEnvironment.Snapshot snapshot = RuntimeEnvironment.current(context);
-            if (!snapshot.reported) {
-                return getString(R.string.zp_runtime_environment_pending);
-            }
-            int framework = snapshot.framework == RuntimeEnvironment.Framework.LSPOSED
-                    ? R.string.zp_runtime_framework_lsposed
-                    : snapshot.framework == RuntimeEnvironment.Framework.LSPATCH
-                    ? R.string.zp_runtime_framework_lspatch
-                    : R.string.zp_runtime_framework_unknown;
-            return getString(R.string.zp_runtime_environment_summary,
-                    getString(framework), getString(resourceHooksStatusRes(snapshot.resourceHooks)));
-        }
-
-        private int resourceHooksStatusRes(RuntimeEnvironment.ResourceHooks status) {
-            if (status == RuntimeEnvironment.ResourceHooks.OBSERVED) {
-                return R.string.zp_capability_observed;
-            }
-            if (status == RuntimeEnvironment.ResourceHooks.UNAVAILABLE) {
-                return R.string.zp_capability_unavailable;
-            }
-            return R.string.zp_capability_pending;
         }
 
         private String runtimeSummary(SelfCheckData.Counts counts) {
@@ -352,121 +382,94 @@ public final class SectionActivity {
                     active.installedVersionCode, active.profileCount);
         }
 
-        private void addRowsForKey(ZpSection section, SymbolProfile schema, String key) {
+        private void addRow(ZpSection section, SymbolProfile schema, Tweaks.SettingDef def) {
             Context context = requireContext();
             Context target = targetContext();
-            if (Tweaks.KEY_DEFAULT_INBOX_FILTER.equals(key)) {
-                section.addDependent(defaultInboxFilterPreference(context, target),
-                        Tweaks.KEY_FILTER_POPOVER_CATEGORIES);
-                return;
-            }
-            if (Tweaks.KEY_BACKUP_PUSH_INTERVAL.equals(key)) {
-                section.addDependent(backupIntPreference(context, target, key,
-                                R.string.zp_backup_interval_title,
-                                R.array.zp_backup_interval_entries,
-                                R.array.zp_backup_interval_values),
-                        Tweaks.KEY_BACKUP_FREQUENT_PUSH);
-                return;
-            }
-            if (Tweaks.KEY_PASSCODE_GRACE_MS.equals(key)) {
-                section.add(backupIntPreference(context, target, key,
-                        R.string.zp_passcode_grace_title,
-                        R.array.zp_passcode_grace_entries,
-                        R.array.zp_passcode_grace_values));
-                return;
-            }
-            Tweaks.Item item = itemFor(key);
-            if (item == null) {
-                return;
-            }
             Preference row;
-            if (!item.implemented) {
-                row = plannedPreference(context, schema, item);
-            } else if (!RequirementGate.isMet(target, item.requirement)) {
-                row = unavailableRequirementPreference(context, item);
+            if (def instanceof Tweaks.Toggle toggle) {
+                row = toggle.requirement().isMet(RuntimeMode.ConfigOwner.COMPANION, Build.VERSION.SDK_INT)
+                        ? implementedPreference(context, target, schema, toggle)
+                        : unavailableRequirementPreference(context, toggle);
+            } else if (def instanceof Tweaks.StringSetting str) {
+                row = stringSettingPreference(context, target, str);
             } else {
-                row = implementedPreference(context, target, schema, item);
+                row = intChoicePreference(context, target, (Tweaks.IntChoice) def);
             }
-            String dependency = null;
-            if (Tweaks.KEY_CATEGORY_GROUPS.equals(item.key)
-                    || Tweaks.KEY_CATEGORY_STRANGERS.equals(item.key)
-                    || Tweaks.KEY_CATEGORY_OA.equals(item.key)) {
-                dependency = Tweaks.KEY_FILTER_POPOVER_CATEGORIES;
-            } else if (Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS.equals(item.key)) {
-                dependency = Tweaks.KEY_AUTO_RECORD_CALLS;
-            } else if (Tweaks.KEY_ASK_LINK_HANDLER.equals(item.key)) {
-                dependency = Tweaks.KEY_OPEN_LINKS_EXTERNALLY;
-            }
-            if (dependency == null) section.add(row);
+            String dependency = def.dependsOn();
+            if (dependency == null || Tweaks.KEY_PASSCODE_GRACE_MS.equals(def.key())) section.add(row);
             else section.addDependent(row, dependency);
-            if (Tweaks.KEY_AUTO_RECORD_CALLS.equals(key)) {
-                recordingsRow = PreferenceUi.nav(context,
-                        getString(R.string.zp_call_recordings_title));
-                recordingsRow.setIcon(R.drawable.ic_zp_mic);
-                recordingsRow.value(getString(R.string.zp_loading));
-                recordingsRow.setOnPreferenceClickListener(preference -> {
-                    settingsHost().openPage(
-                            new CallRecordingsActivity.RecordingsFragment(),
-                            getString(R.string.zp_call_recordings_title));
+            if (Tweaks.KEY_TRANSLATE_OUTGOING_LANG.equals(def.key())
+                    && row instanceof ZpListPreference listPref) {
+                translateOutgoingLang = listPref;
+            }
+            if (Tweaks.KEY_TRANSLATE_ENGINE_MODE.equals(def.key())) {
+                translateApiRow = PreferenceUi.action(context,
+                        getString(R.string.zp_translate_api_title)).chevron(true);
+                translateApiRow.setKey(Tweaks.ROW_TRANSLATE_API);
+                translateApiRow.setSummary(TranslationApiDialog.summary(target, context));
+                translateApiRow.setOnPreferenceClickListener(preference -> {
+                    TranslationApiDialog.show(requireActivity(), target, context,
+                            this::refreshTranslationControls);
                     return true;
                 });
-                section.add(recordingsRow);
-                refreshRecordingCount();
+                section.addDependent(translateApiRow, Tweaks.KEY_AUTO_TRANSLATE);
             }
         }
 
-        private Preference defaultInboxFilterPreference(Context context, Context target) {
-            ZpListPreference preference = new ZpListPreference(context);
-            preference.setKey(Tweaks.KEY_DEFAULT_INBOX_FILTER);
-            preference.setTitle(R.string.zp_default_inbox_filter);
-            preference.setIcon(R.drawable.ic_zp_list_filter);
-            preference.setEntries(R.array.zp_inbox_filter_entries);
-            preference.setEntryValues(R.array.zp_inbox_filter_values);
-            preference.setValue(String.valueOf(
-                    SettingsStore.getInt(target, Tweaks.KEY_DEFAULT_INBOX_FILTER)));
-            preference.setSummaryProvider(androidx.preference.ListPreference
-                    .SimpleSummaryProvider.getInstance());
-            preference.setOnPreferenceChangeListener((changedPreference, newValue) -> {
-                int value;
-                try {
-                    value = Integer.parseInt(String.valueOf(newValue));
-                } catch (NumberFormatException ignored) {
-                    return false;
-                }
-                return SettingsStore.confirmSaved(target,
-                        SettingsStore.putInt(target, Tweaks.KEY_DEFAULT_INBOX_FILTER, value));
+        /** Own card after the recording toggles, so the parent toggle stays next to its child. */
+        private void addRecordingsCard(PreferenceCategory category, Context context) {
+            recordingsRow = PreferenceUi.nav(context, getString(R.string.zp_call_recordings_title));
+            recordingsRow.setIcon(R.drawable.ic_zp_mic);
+            recordingsRow.value(getString(R.string.zp_loading));
+            recordingsRow.setOnPreferenceClickListener(preference -> {
+                settingsHost().openPage(new CallRecordingsActivity.RecordingsFragment(),
+                        getString(R.string.zp_call_recordings_title));
+                return true;
             });
-            return preference;
+            nextCard(category).add(recordingsRow);
+            refreshRecordingCount();
         }
 
-        private Preference backupIntPreference(Context context, Context target, String key, int title,
-                                               int entries, int values) {
+        private Preference stringSettingPreference(Context context, Context target, Tweaks.StringSetting str) {
+            String key = str.key();
+            ZpRowPreference row = PreferenceUi.action(context, getString(str.titleRes())).chevron(true);
+            row.setKey(key);
+            row.setSummary(TranslationModes.readLangsSummary(
+                    SettingsStore.getString(target, key), getString(R.string.zp_translate_read_langs_none)));
+            row.setOnPreferenceClickListener(p -> {
+                TranslationReadLangsDialog.show(context, getString(str.titleRes()), SettingsStore.getString(target, key), next -> {
+                    if (SettingsStore.confirmSaved(target, SettingsStore.putString(target, key, next))) {
+                        row.setSummary(TranslationModes.readLangsSummary(
+                                SettingsStore.getString(target, key), getString(R.string.zp_translate_read_langs_none)));
+                    }
+                });
+                return true;
+            });
+            return row;
+        }
+
+        private Preference intChoicePreference(Context context, Context target, Tweaks.IntChoice choice) {
+            String key = choice.key();
             ZpListPreference preference = new ZpListPreference(context);
             preference.setKey(key);
-            preference.setTitle(title);
-            preference.setEntries(entries);
-            preference.setEntryValues(values);
+            preference.setTitle(choice.titleRes());
+            if (choice.iconRes() != 0) preference.setIcon(choice.iconRes());
+            preference.setEntries(choice.entriesRes());
+            preference.setEntryValues(choice.valuesRes());
             preference.setValue(String.valueOf(SettingsStore.getInt(target, key)));
             preference.setSummaryProvider(androidx.preference.ListPreference
                     .SimpleSummaryProvider.getInstance());
             preference.setOnPreferenceChangeListener((changedPreference, newValue) -> {
                 try {
-                    return SettingsStore.confirmSaved(target, SettingsStore.putInt(target, key,
+                    boolean saved = SettingsStore.confirmSaved(target, SettingsStore.putInt(target, key,
                             Integer.parseInt(String.valueOf(newValue))));
+                    if (saved && Tweaks.isLiveTranslationKey(key)) refreshTranslationControls();
+                    return saved;
                 } catch (NumberFormatException ignored) {
                     return false;
                 }
             });
             return preference;
-        }
-
-        private static Tweaks.Item itemFor(String key) {
-            for (Tweaks.Item item : Tweaks.ITEMS) {
-                if (item.key.equals(key)) {
-                    return item;
-                }
-            }
-            return null;
         }
 
         private void refreshRecordingCount() {
@@ -530,12 +533,12 @@ public final class SectionActivity {
         }
 
         private Preference implementedPreference(Context context, Context target,
-                                                 SymbolProfile schema, Tweaks.Item item) {
-            TweakHookInfo.Info hookInfo = TweakHookInfo.forKey(item.key, schema);
-            String behaviorSummary = item.summaryRes == 0 ? "" : getString(item.summaryRes);
-            String hookSummary = hookInfo.driftProne && !schema.valid
+                                                 SymbolProfile schema, Tweaks.Toggle item) {
+            Tweaks.HookPath hookInfo = item.hookPath(schema);
+            String behaviorSummary = item.summaryRes() == 0 ? "" : getString(item.summaryRes());
+            String hookSummary = hookInfo.driftProne() && !schema.valid
                     ? getString(R.string.zp_hook_path_unavailable)
-                    : getString(R.string.zp_hook_path, hookInfo.path);
+                    : getString(R.string.zp_hook_path, hookInfo.path());
             CharSequence summary = behaviorSummary;
             if (UiSettings.isDetailed(context)) {
                 String detailed = behaviorSummary.isEmpty()
@@ -543,24 +546,23 @@ public final class SectionActivity {
                         : behaviorSummary + "\n" + hookSummary;
                 summary = highlightDriftSymbols(context, detailed, hookInfo, schema.valid);
             }
-            ZpSwitchPreference preference = PreferenceUi.toggle(context, item.key,
-                    getString(item.titleRes),
+            ZpSwitchPreference preference = PreferenceUi.toggle(context, item.key(),
+                    getString(item.titleRes()),
                     summary);
-            preference.setChecked(TweakStore.isEnabled(target, item.key));
-            preference.chips(trackingChips(item.key));
-            switches.put(item.key, preference);
-            if (Tweaks.KEY_HIDE_REACTION_ROW.equals(item.key)
-                    || Tweaks.KEY_CUSTOM_REACTION.equals(item.key)) {
+            preference.setChecked(TweakStore.isEnabled(target, item.key()));
+            preference.chips(trackingChips(item.key()));
+            switches.put(item.key(), preference);
+            Tweaks.SettingDef other = Tweaks.find(item.exclusiveWith());
+            if (other != null) {
                 CharSequence originalSummary = summary;
-                int otherTitle = Tweaks.KEY_HIDE_REACTION_ROW.equals(item.key)
-                        ? R.string.zp_tweak_custom_reaction : R.string.zp_tweak_hide_reaction_row;
+                int otherTitle = other.titleRes();
                 preference.setSummaryProvider(ignored -> preference.isEnabled() ? originalSummary
                         : android.text.TextUtils.concat(getString(R.string.zp_reaction_setting_blocked,
                                 getString(otherTitle)), "\n", originalSummary));
             }
             preference.setOnPreferenceChangeListener((changedPreference, newValue) -> {
                 boolean enabled = (Boolean) newValue;
-                if (Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS.equals(item.key)
+                if (Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS.equals(item.key())
                         && enabled && !notificationPermissionGranted(context)) {
                     recordingPermissionGeneration = SettingsChanges.generation(target);
                     recordingPermissionPackage = HostPackages.target(target);
@@ -568,11 +570,14 @@ public final class SectionActivity {
                             Manifest.permission.POST_NOTIFICATIONS);
                     return false;
                 }
+                if (Tweaks.KEY_HIDE_PROMO_SERVICES.equals(item.key()) && enabled) {
+                    confirmPromoServices(target, preference);
+                    return false;
+                }
                 if (!SettingsStore.confirmSaved(target,
-                        TweakStore.setEnabled(target, item.key, enabled))) return false;
-                if (Tweaks.KEY_HIDE_REACTION_ROW.equals(item.key)
-                        || Tweaks.KEY_CUSTOM_REACTION.equals(item.key)) refreshReactionControls();
-                if (telemetryMaster != null && item.key.startsWith("telemetry.")) {
+                        TweakStore.setEnabled(target, item.key(), enabled))) return false;
+                if (other != null) refreshReactionControls();
+                if (telemetryMaster != null && item.key().startsWith("telemetry.")) {
                     telemetryMaster.setChecked(allTelemetryDisabled(target));
                 }
                 return true;
@@ -580,18 +585,32 @@ public final class SectionActivity {
             return preference;
         }
 
+        private void confirmPromoServices(Context target, ZpSwitchPreference preference) {
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.zp_tweak_hide_promo_services)
+                    .setMessage(R.string.zp_tweak_hide_promo_services_summary)
+                    .setNegativeButton(R.string.zp_cancel, null)
+                    .setPositiveButton(R.string.zp_enable, (dialog, which) -> {
+                        if (SettingsStore.confirmSaved(target, TweakStore.setEnabled(
+                                target, Tweaks.KEY_HIDE_PROMO_SERVICES, true))) {
+                            preference.setChecked(true);
+                        }
+                    })
+                    .show();
+        }
+
         private static CharSequence highlightDriftSymbols(
-                Context context, String summary, TweakHookInfo.Info hookInfo, boolean schemaValid) {
-            if (!schemaValid || hookInfo.driftSymbols.isEmpty()) {
+                Context context, String summary, Tweaks.HookPath hookInfo, boolean schemaValid) {
+            if (!schemaValid || hookInfo.driftSymbols().isEmpty()) {
                 return summary;
             }
             SpannableString styled = new SpannableString(summary);
-            int hookStart = summary.indexOf(hookInfo.path);
+            int hookStart = summary.indexOf(hookInfo.path());
             if (hookStart < 0) {
                 return styled;
             }
             int color = ContextCompat.getColor(context, R.color.zp_status_warn);
-            for (String symbol : hookInfo.driftSymbols) {
+            for (String symbol : hookInfo.driftSymbols()) {
                 int start = summary.indexOf(symbol, hookStart);
                 while (start >= 0) {
                     styled.setSpan(new ForegroundColorSpan(color), start, start + symbol.length(),
@@ -608,201 +627,62 @@ public final class SectionActivity {
                     == PackageManager.PERMISSION_GRANTED;
         }
 
-        private Preference plannedPreference(Context context, SymbolProfile schema, Tweaks.Item item) {
-            String summary = item.summaryRes == 0 ? "" : getString(item.summaryRes);
-            Preference preference = PreferenceUi.unavailable(context,
-                    getString(item.titleRes),
-                    summary.isEmpty() ? getString(R.string.zp_unavailable)
-                            : getString(R.string.zp_unavailable_with_summary, summary));
-            preference.setKey(item.key);
-            return preference;
-        }
-
-        private Preference unavailableRequirementPreference(Context context, Tweaks.Item item) {
-            int requirementRes = item.requirement == Tweaks.Requirement.ROOT
-                    ? R.string.zp_requirement_root
-                    : item.requirement == Tweaks.Requirement.SHARED_RECORDINGS
-                    ? R.string.zp_requirement_recording_storage
-                    : R.string.zp_requirement_resource_hooks;
-            String behavior = item.summaryRes == 0 ? "" : getString(item.summaryRes);
+        private Preference unavailableRequirementPreference(Context context, Tweaks.Toggle item) {
+            int requirementRes = item.requirement().messageRes;
+            String behavior = item.summaryRes() == 0 ? "" : getString(item.summaryRes());
             String summary = behavior.isEmpty()
                     ? getString(requirementRes)
                     : getString(R.string.zp_requirement_with_summary,
                     getString(requirementRes), behavior);
             Preference preference = PreferenceUi.unavailable(context,
-                    getString(item.titleRes), summary);
-            preference.setKey(item.key);
-            if (item.requirement == Tweaks.Requirement.SHARED_RECORDINGS) preference.setEnabled(false);
+                    getString(item.titleRes()), summary);
+            preference.setKey(item.key());
+            if (item.requirement() == Tweaks.Requirement.SHARED_RECORDINGS) preference.setEnabled(false);
             return preference;
         }
 
-        /** Compact per-row runtime state. Replaces the old second tracking row under each toggle. */
         private ZpRowStyle.Chip[] trackingChips(String key) {
-            ArrayList<ZpRowStyle.Chip> chips = new ArrayList<>();
-            if (!key.startsWith("telemetry.")
-                    && !Tweaks.KEY_HIDE_DISCOVERY_TAB.equals(key)
-                    && !Tweaks.KEY_HIDE_TIMELINE_TAB.equals(key)
-                    && !Tweaks.KEY_KEEP_GROUP_TAB.equals(key)) {
-                ZpRowStyle.Chip[] runtime = trackingChipsForFeatures(relatedFeatures(key));
-                java.util.Collections.addAll(chips, runtime);
+            if (key.startsWith("telemetry.") || Tweaks.KEY_HIDE_DISCOVERY_TAB.equals(key)
+                    || Tweaks.KEY_HIDE_TIMELINE_TAB.equals(key) || Tweaks.KEY_KEEP_GROUP_TAB.equals(key)) {
+                return new ZpRowStyle.Chip[0];
             }
-            return chips.toArray(new ZpRowStyle.Chip[0]);
+            return trackingChipsForFeatures(RELATED_FEATURES.getOrDefault(key, EMPTY_FEATURES));
         }
 
         private ZpRowStyle.Chip[] trackingChipsForFeatures(String[] features) {
-            if (features.length == 0) {
-                return new ZpRowStyle.Chip[0];
-            }
+            if (features.length == 0) return new ZpRowStyle.Chip[0];
             TrackingCounts counts = trackingCounts(features);
-            if (counts.total() == 0) {
-                return new ZpRowStyle.Chip[0];
-            }
-            return new ZpRowStyle.Chip[]{
-                    new ZpRowStyle.Chip(counts.status(requireContext()), counts.statusColorRes())};
+            return counts.total() == 0 ? new ZpRowStyle.Chip[0]
+                    : new ZpRowStyle.Chip[]{new ZpRowStyle.Chip(counts.status(requireContext()), counts.statusColorRes())};
         }
 
         private TrackingCounts trackingCounts(String[] features) {
             TrackingCounts counts = new TrackingCounts();
             for (String feature : features) {
                 SelfCheckData.Row row = selfCheckRows.get(feature);
-                if (row == null) {
-                    continue;
-                }
-                if ("failed".equals(row.status)) {
-                    counts.failed++;
-                } else if ("stale".equals(row.status)) {
-                    counts.stale++;
-                } else if ("active".equals(row.status)) {
-                    counts.active++;
-                } else if ("installed_no_hits".equals(row.status)) {
-                    counts.installed++;
-                } else if ("disabled".equals(row.status)) {
-                    counts.disabled++;
-                }
+                if (row == null) continue;
+                if ("failed".equals(row.status)) counts.failed++;
+                else if ("stale".equals(row.status)) counts.stale++;
+                else if ("active".equals(row.status)) counts.active++;
+                else if ("installed_no_hits".equals(row.status)) counts.installed++;
+                else if ("disabled".equals(row.status)) counts.disabled++;
             }
             return counts;
         }
 
-        private String[] relatedFeatures(String key) {
-            if (Tweaks.KEY_NATIVE_MINI_CHAT.equals(key)) {
-                return new String[]{key, key + ".window"};
-            }
-            if (Tweaks.KEY_FORCE_MESSAGES_AS_HOME.equals(key)) {
-                return new String[]{"bottom_tabs.force_home"};
-            }
-            if (Tweaks.KEY_FILTER_POPOVER_CATEGORIES.equals(key)) {
-                return new String[]{"inbox.filter_bar", "inbox.filter"};
-            }
-            if (Tweaks.KEY_HIDE_REACTION_ROW.equals(key)) {
-                return new String[]{"messages.reaction_row"};
-            }
-            if (Tweaks.KEY_CUSTOM_REACTION.equals(key)) {
-                return new String[]{"messages.custom_reaction", "messages.custom_reaction.button"};
-            }
-            if (Tweaks.KEY_OPEN_LINKS_EXTERNALLY.equals(key)
-                    || Tweaks.KEY_ASK_LINK_HANDLER.equals(key)) {
-                return new String[]{Tweaks.KEY_OPEN_LINKS_EXTERNALLY};
-            }
-            if (Tweaks.KEY_BLOCK_SEEN_STATUS.equals(key)) {
-                return new String[]{Tweaks.KEY_BLOCK_SEEN_STATUS};
-            }
-            if (Tweaks.KEY_BLOCK_TYPING_STATUS.equals(key)) {
-                return new String[]{Tweaks.KEY_BLOCK_TYPING_STATUS};
-            }
-            if (Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY.equals(key)) {
-                return new String[]{"messages.view_stories_anonymously.seen",
-                        "messages.view_stories_anonymously.suggested"};
-            }
-            if (Tweaks.KEY_PREFER_ORIGINAL_PHOTO.equals(key)) {
-                return new String[]{key, key + ".picker", key + ".share"};
-            }
-            if (Tweaks.KEY_KEEP_EXPIRED_MEDIA.equals(key)) {
-                return new String[]{Tweaks.KEY_KEEP_EXPIRED_MEDIA};
-            }
-            if (Tweaks.KEY_CALL_RECORDING_PROBE.equals(key)) {
-                return new String[]{"calls.recording_probe.lifecycle",
-                        "calls.recording_probe.stream_registration", "calls.recording_probe.audio"};
-            }
-            if (Tweaks.KEY_AUTO_RECORD_CALLS.equals(key)) {
-                return new String[]{"calls.auto_record.hooks", "calls.auto_record.native",
-                        "calls.auto_record.transfer", "calls.auto_record.storage",
-                        "calls.auto_record.video_state",
-                        "calls.auto_record.metadata"};
-            }
-            if (Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS.equals(key)) {
-                return new String[]{"calls.auto_record.notifications"};
-            }
-            if (Tweaks.KEY_BACKUP_FREQUENT_PUSH.equals(key)) {
-                return new String[]{"backup.scheduled"};
-            }
-            if (Tweaks.KEY_HIDE_MEDIA_BOX.equals(key)) {
-                return new String[]{"inbox.media_box"};
-            }
-            if (Tweaks.KEY_HIDE_QR_WALLET.equals(key)) {
-                return new String[]{"me_cleanup.qr_wallet"};
-            }
-            if (Tweaks.KEY_HIDE_ZCLOUD.equals(key)) {
-                return new String[]{"me_cleanup.zcloud"};
-            }
-            if (Tweaks.KEY_HIDE_ZSTYLE.equals(key)) {
-                return new String[]{"me_cleanup.zstyle"};
-            }
-            if (Tweaks.KEY_HIDE_ZBUSINESS.equals(key)) {
-                return new String[]{"me_cleanup.zbusiness"};
-            }
-            if (Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS.equals(key)) {
-                return new String[]{"notifications.promo", "notifications.listener"};
-            }
-            if (Tweaks.KEY_RECORD_NOTIFICATION_HISTORY.equals(key)) {
-                return new String[]{"notifications.history"};
-            }
-            if (Tweaks.KEY_HIDE_MESSAGE_ADS.equals(key)) {
-                return new String[]{"zinstant.message_ad"};
-            }
-            if (Tweaks.KEY_HIDE_STORY_ADS.equals(key)) {
-                return new String[]{Tweaks.KEY_HIDE_STORY_ADS};
-            }
-            if (Tweaks.KEY_HIDE_FEED_ADS.equals(key)) {
-                return new String[]{"zinstant.feed_ad"};
-            }
-            if (Tweaks.KEY_DISABLE_SPONSORED_PLACEMENTS.equals(key)) {
-                return new String[]{"ads.sponsored_placements"};
-            }
-            if (Tweaks.KEY_HIDE_VIDEO_ADS.equals(key)) {
-                return new String[]{"video_ads.outstream", "video_ads.template", "video_ads.native",
-                        "video_ads.photo_item", "video_ads.video_item"};
-            }
-            if (Tweaks.KEY_HIDE_PROMO_SERVICES.equals(key)) {
-                return new String[]{"zinstant.network", "zinstant.script"};
-            }
-            if (Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING.equals(key)) {
-                return new String[]{"adtima.offline_window", "adtima.tracking_gate"};
-            }
-            return new String[0];
-        }
-
         private static final class TrackingCounts {
-            int failed;
-            int stale;
-            int active;
-            int installed;
-            int disabled;
-            int total() {
-                return failed + stale + active + installed + disabled;
-            }
+            int failed, stale, active, installed, disabled;
+            int total() { return failed + stale + active + installed + disabled; }
 
             String status(Context context) {
-                String status = SelfCheckData.representativeStatus(
-                        failed, stale, active, installed, disabled);
-                if ("installed_no_hits".equals(status)) {
-                    return context.getString(R.string.zp_state_installed);
-                }
-                return SelfCheckData.statusTitle(context, status);
+                String status = SelfCheckData.representativeStatus(failed, stale, active, installed, disabled);
+                return "installed_no_hits".equals(status)
+                        ? context.getString(R.string.zp_state_installed)
+                        : SelfCheckData.statusTitle(context, status);
             }
 
             int statusColorRes() {
-                String status = SelfCheckData.representativeStatus(
-                        failed, stale, active, installed, disabled);
+                String status = SelfCheckData.representativeStatus(failed, stale, active, installed, disabled);
                 if ("failed".equals(status)) return R.color.zp_status_error;
                 if ("stale".equals(status)) return R.color.zp_status_warn;
                 if ("active".equals(status)) return R.color.zp_status_active;

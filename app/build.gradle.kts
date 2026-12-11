@@ -1,4 +1,6 @@
 import groovy.json.JsonSlurper
+import net.ltgt.gradle.errorprone.CheckSeverity
+import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.api.tasks.compile.JavaCompile
 import java.io.FileInputStream
 import java.math.BigDecimal
@@ -12,6 +14,7 @@ import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
+    id("net.ltgt.errorprone")
 }
 
 val diagnosticIntakeUrl = providers.gradleProperty("diagnosticIntakeUrl")
@@ -39,6 +42,19 @@ require(
         symbolCatalogUri.path == "/v1/resolve"
 ) {
     "symbolCatalogUrl must be an HTTPS /v1/resolve URL without credentials or query data"
+}
+val moduleUpdateUrl = providers.gradleProperty("moduleUpdateUrl")
+    .orElse("https://api.github.com/repos/amarinne/zalo-patch/releases/latest")
+val moduleUpdateUri = URI(moduleUpdateUrl.get())
+require(
+    moduleUpdateUri.scheme == "https" &&
+        !moduleUpdateUri.host.isNullOrBlank() &&
+        moduleUpdateUri.userInfo == null &&
+        moduleUpdateUri.query == null &&
+        moduleUpdateUri.fragment == null &&
+        !moduleUpdateUri.path.isNullOrBlank()
+) {
+    "moduleUpdateUrl must be an HTTPS URL without credentials or query data"
 }
 
 val signingKeystoreFile = providers.environmentVariable("SIGNING_KEYSTORE_FILE").orNull
@@ -116,11 +132,12 @@ android {
         // supported by the legacy API 82 entry ends with this migration.
         minSdk = 26
         targetSdk = 34
-        versionCode = 395
-        versionName = "0.5.9"
+        versionCode = 424
+        versionName = "0.6.0"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         buildConfigField("String", "DIAGNOSTIC_INTAKE_URL", "\"$diagnosticIntakeUri\"")
         buildConfigField("String", "SYMBOL_CATALOG_URL", "\"$symbolCatalogUri\"")
+        buildConfigField("String", "MODULE_UPDATE_URL", "\"$moduleUpdateUri\"")
         val instrumentationManifestJson = providers
             .fileContents(layout.projectDirectory.file("instrumentation-tests.json"))
             .asText
@@ -164,7 +181,8 @@ android {
 
     lint {
         // values-vi intentionally translates only ordinary user-facing copy; developer and
-        // diagnostic surfaces fall back to English by contract.
+        // diagnostic surfaces fall back to English by contract. Full translations (such as
+        // values-zh) are validated separately in unit tests.
         disable += "MissingTranslation"
         error += setOf(
             "DefaultLocale",
@@ -347,6 +365,9 @@ dependencies {
         testRuntimeOnly("io.github.libxposed:api:102.0.0")
     }
     implementation("io.github.libxposed:service:102.0.0")
+    errorprone("com.google.errorprone:error_prone_core:2.53.0")
+    errorprone("com.uber.nullaway:nullaway:0.14.4")
+    compileOnly("org.jspecify:jspecify:1.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
@@ -391,5 +412,24 @@ tasks.register("verifyFrameworkArtifact") {
         named.parentFile.mkdirs()
         apk.copyTo(named, overwrite = true)
         println("Verified $contract loader artifact: $named")
+    }
+}
+
+configurations.named("annotationProcessor") { extendsFrom(configurations["errorprone"]) }
+
+tasks.withType<JavaCompile>().configureEach {
+    options.errorprone {
+        enabled.set(!name.contains("UnitTest") && !name.contains("AndroidTest"))
+        disableWarningsInGeneratedCode.set(true)
+        excludedPaths.set(".*/build/generated/.*")
+        check("NullAway", CheckSeverity.ERROR)
+        option("NullAway:OnlyNullMarked", "true")
+        listOf(
+            "MissingCasesInEnumSwitch",
+            "UnusedVariable",
+            "UnusedMethod",
+            "ReturnValueIgnored",
+            "DeadException"
+        ).forEach { check(it, CheckSeverity.ERROR) }
     }
 }

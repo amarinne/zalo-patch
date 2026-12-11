@@ -48,11 +48,12 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
             long reportedVersion = intent.getLongExtra("zalo_version_code", -1L);
             if (reportedVersion <= 0L
                     || reportedVersion != HostPackages.installedTargetVersionCode(context)) return;
-            RuntimeEnvironment.record(context, intent.getStringExtra("framework"),
-                    intent.getStringExtra("resource_hooks_status") == null
-                            ? (intent.getBooleanExtra("resource_hooks_observed", false)
-                                    ? "observed" : "pending")
-                            : intent.getStringExtra("resource_hooks_status"),
+            RuntimeEnvironment.record(context,
+                    intent.getStringExtra("framework"),
+                    intent.getStringExtra("framework_name"),
+                    intent.getStringExtra("runtime_mode"),
+                    intent.getStringExtra("config_owner"),
+                    intent.getStringExtra("runtime_evidence"),
                     intent.getIntExtra("module_version_code", -1),
                     reportedVersion);
             return;

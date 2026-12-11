@@ -17,6 +17,8 @@
     <color name="zp_main_switch_text_secondary">#AFC6E9</color>
     <color name="zp_main_switch_ripple">#33A8C7FA</color>
 
+    <color name="zp_restart_scrim">#66000000</color>
+
     <color name="zp_status_active">#75DBB5</color>
     <color name="zp_status_warn">#F4C35A</color>
     <color name="zp_status_error">#FFB4AB</color>

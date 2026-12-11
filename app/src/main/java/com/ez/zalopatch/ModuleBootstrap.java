@@ -8,13 +8,11 @@ import android.os.Looper;
 import com.ez.zalopatch.xposed.core.MainFeatures;
 import com.ez.zalopatch.xposed.core.XpHooks;
 import com.ez.zalopatch.xposed.core.XpLog;
-import com.ez.zalopatch.xposed.features.ZcloudBannerFeature;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class ModuleBootstrap {
     private static final String TAG = "ZaloPatch";
-    private static final long RESOURCE_HOOK_OBSERVATION_WINDOW_MS = 5_000L;
     private final AtomicBoolean featuresStarted = new AtomicBoolean(false);
 
     void hookContextCapture(ClassLoader classLoader, String hostProcessName) {
@@ -25,6 +23,10 @@ final class ModuleBootstrap {
                     return;
                 }
                 Context context = (Context) param.args[0];
+                RuntimeMode.Decision mode = RuntimeMode.resolve(context);
+                XpLog.i(TAG + ": runtime_mode=" + mode.loader.wireValue
+                        + " config_owner=" + mode.owner.wireValue
+                        + " evidence=" + mode.evidence);
                 if (!HostPackages.admitted(context)) return;
                 HookConfig.setAppContext(context);
                 ClassLoader appClassLoader = context.getClassLoader();
@@ -45,15 +47,7 @@ final class ModuleBootstrap {
         Handler mainHandler = new Handler(Looper.getMainLooper());
         mainHandler.post(() -> {
             HookConfig.logStartupSnapshot();
-            MainFeatures.start(classLoader, mainProcess, ZcloudBannerFeature.observed());
-            if (mainProcess) {
-                mainHandler.postDelayed(() -> RuntimeEnvironmentReporter.report(
-                                HookConfig.resolveFallbackContextForHooks(),
-                                ZcloudBannerFeature.observed()
-                                        ? RuntimeEnvironment.ResourceHooks.OBSERVED
-                                        : RuntimeEnvironment.ResourceHooks.UNAVAILABLE),
-                        RESOURCE_HOOK_OBSERVATION_WINDOW_MS);
-            }
+            MainFeatures.start(classLoader, mainProcess);
         });
     }
 }

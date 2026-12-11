@@ -77,7 +77,7 @@ public final class InstanceUiTest extends ActivityInstrumentationTestCase2<Statu
     public void testLatePermissionResultDoesNotFollowRestoredSelection() throws Exception {
         StatusActivity activity = getActivity();
         SectionActivity.SettingsFragment fragment =
-                SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_CALLS);
+                SectionActivity.SettingsFragment.forSection(Tweaks.Section.CALLS.id);
         java.lang.reflect.Field generation = fragment.getClass()
                 .getDeclaredField("recordingPermissionGeneration");
         java.lang.reflect.Field target = fragment.getClass()
@@ -186,7 +186,7 @@ public final class InstanceUiTest extends ActivityInstrumentationTestCase2<Statu
             assertTrue(HostPackages.save(activity, CLONE));
             activity.onRegistrationChanged();
             activity.selectInstance(CLONE);
-            activity.openPage(SectionActivity.SettingsFragment.forSection(Tweaks.SECTION_INBOX),
+            activity.openPage(SectionActivity.SettingsFragment.forSection(Tweaks.Section.INBOX.id),
                     "Inbox");
         });
         getInstrumentation().waitForIdleSync();
