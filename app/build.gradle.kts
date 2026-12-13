@@ -6,6 +6,7 @@ import java.io.FileInputStream
 import java.math.BigDecimal
 import java.net.URI
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.KeyStoreException
 import java.security.PrivateKey
 import java.util.Locale
@@ -111,6 +112,19 @@ gradle.taskGraph.whenReady(
 
 val lspatch = providers.gradleProperty("lspatch").map { it.toBooleanStrict() }.orElse(false).get()
 
+val loaderSource = if (lspatch) "lspatch" else "modern"
+val dexkitBuild = MessageDigest.getInstance("SHA-256").run {
+    val sources = fileTree("src") {
+        include("main/**", "$loaderSource/**")
+    }
+    (sources.files + project.buildFile).sortedBy { it.relativeTo(projectDir).path }.forEach {
+        update(it.relativeTo(projectDir).invariantSeparatorsPath.toByteArray())
+        update(0.toByte())
+        update(MessageDigest.getInstance("SHA-256").digest(it.readBytes()))
+    }
+    digest().joinToString("") { "%02x".format(it) }
+}
+
 android {
     namespace = "com.ez.zalopatch"
     ndkVersion = "28.0.13004108"
@@ -127,13 +141,14 @@ android {
 
     defaultConfig {
         applicationId = "com.ez.zalopatch"
+        buildConfigField("String", "DEXKIT_BUILD", "\"$dexkitBuild\"")
         buildConfigField("boolean", "LSPATCH", lspatch.toString())
         // LibXposed API 102 declares API 26 as its minimum; the API 24/25 range
         // supported by the legacy API 82 entry ends with this migration.
         minSdk = 26
         targetSdk = 34
-        versionCode = 424
-        versionName = "0.6.0"
+        versionCode = 436
+        versionName = "0.6.1"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         buildConfigField("String", "DIAGNOSTIC_INTAKE_URL", "\"$diagnosticIntakeUri\"")
         buildConfigField("String", "SYMBOL_CATALOG_URL", "\"$symbolCatalogUri\"")

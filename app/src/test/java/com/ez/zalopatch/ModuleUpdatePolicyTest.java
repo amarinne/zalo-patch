@@ -40,6 +40,20 @@ public final class ModuleUpdatePolicyTest {
         assertEquals(ModuleUpdatePolicy.InstallStrategy.REPATCH_HOST,
                 lspatchIntegrated.installStrategy());
 
+        ModuleUpdatePolicy.ModeInfo npatchFromService = ModuleUpdatePolicy.classifyMode(
+                false, false, "unknown", "companion", "", "NPatch");
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_MANAGER, npatchFromService.mode);
+        assertEquals("NPatch", npatchFromService.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL,
+                npatchFromService.installStrategy());
+
+        ModuleUpdatePolicy.ModeInfo npatchIntegrated = ModuleUpdatePolicy.classifyMode(
+                false, true, "lspatch_integrated", "host", "NPatch", "");
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, npatchIntegrated.mode);
+        assertEquals("NPatch", npatchIntegrated.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.InstallStrategy.REPATCH_HOST,
+                npatchIntegrated.installStrategy());
+
         ModuleUpdatePolicy.ModeInfo legacyBuild = ModuleUpdatePolicy.classifyMode(
                 true, true, "lspatch_manager", "companion", "LSPatch", "");
         assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, legacyBuild.mode);

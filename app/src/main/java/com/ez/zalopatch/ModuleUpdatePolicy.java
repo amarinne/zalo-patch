@@ -120,7 +120,7 @@ public final class ModuleUpdatePolicy {
             return new ModeInfo(Mode.LSPATCH_MANAGER, effective);
         }
         String lower = effective.toLowerCase(Locale.ROOT);
-        if (lower.contains("lspatch")) {
+        if (lower.contains("lspatch") || lower.contains("npatch")) {
             return new ModeInfo(Mode.LSPATCH_MANAGER, effective);
         }
         if (lower.contains("vector")) {

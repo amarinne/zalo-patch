@@ -189,6 +189,15 @@ final class DexKitRecallResolver {
         } catch (Exception unavailable) {
             // Display discovery must not discard a qualified recall-suppression route.
         }
+        try {
+            Class<?> undoHandler = Class.forName(
+                    output.get(prefix + "undo_handler_class"), false, host.loader);
+            Class<?> messageId = Class.forName(
+                    DexKitRecallFingerprint.MESSAGE_ID, false, host.loader);
+            output.putAll(DexKitRecallFingerprint.pendingUndoShape(undoHandler, messageId));
+        } catch (Throwable unavailable) {
+            // Deferred-undo discovery must not discard a qualified live recall route.
+        }
         return output;
     }
 

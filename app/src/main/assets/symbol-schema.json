@@ -3007,6 +3007,7 @@
           "category_int_field": "f",
           "conversation_class": "com.zing.zalo.data.chat.model.tabmessage.Conversation",
           "conversation_uid_field": "b",
+          "conversation_dpn_field": "c",
           "message_view_class": "com.zing.zalo.ui.maintab.msg.MessagesView",
           "stranger_messages_view_class": "com.zing.zalo.ui.zviews.StrangerMessagesView",
           "message_adapter_class": "gug",
@@ -3115,6 +3116,9 @@
           "int_reader_class": "p9l",
           "int_reader_method": "f"
         },
+        "notifications": {
+          "input_data_holder_class": "p44"
+        },
         "original_photo": {
           "quality_class": "amf",
           "quality_code_field": "a",
@@ -3199,6 +3203,45 @@
           "caption_drawer_cache_a_field": "r7",
           "caption_drawer_cache_b_field": "s7",
           "caption_has_translation_field": "u7"
+        },
+        "update_popups": {
+          "inapp_review_class": "lxc",
+          "inapp_review_check_method": "c",
+          "update_manager_class": "ahn",
+          "update_push_method": "c",
+          "update_badge_class": "bhn",
+          "update_badge_method": "b"
+        },
+        "call_confirm": {
+          "presenter_class": "e94",
+          "call_type_enum_class": "dm4",
+          "make_call_method": "b4",
+          "group_call_method": "m4",
+          "join_group_call_method": "P0"
+        },
+        "conversation_protection": {
+          "screenshot_guard_class": "lzs",
+          "screenshot_guard_method": "a"
+        },
+        "chat_limits": {
+          "quick_message_cap_class": "zfk",
+          "quick_message_cap_method": "c",
+          "quick_message_limit_class": "ks10",
+          "quick_message_limit_method": "c"
+        },
+        "save_media": {
+          "base_viewer_args_method": "q7",
+          "feed_viewer_restore_method": "M7",
+          "bottom_sheet_create_method": "j5",
+          "menu_item_factory_class": "mc2",
+          "menu_item_factory_method": "a",
+          "story_save_method": "e7",
+          "story_dialog_method": "k5",
+          "story_dialog_dismiss_method": "c",
+          "story_current_view_method": "g7",
+          "photo_mode_field": "a",
+          "photo_allow_video_download_field": "p",
+          "item_media_type_field": "a"
         }
       }
     },
@@ -3469,6 +3512,8 @@
           "conversation_class": "com.zing.zalo.data.chat.model.tabmessage.Conversation",
           "conversation_field": "f",
           "conversation_uid_field": "b",
+          "conversation_dpn_field": "c",
+          "biz_box_item_class": "h52",
           "deleted_group_check_method": "b",
           "deleted_group_repository_class": "bg7",
           "deleted_group_repository_field": "a",
@@ -3569,6 +3614,9 @@
           "int_reader_class": "xfl",
           "int_reader_method": "f"
         },
+        "notifications": {
+          "input_data_holder_class": "q74"
+        },
         "story_ads": {
           "bind_method": "d",
           "view_class": "com.zing.zalo.social.features.story.main.ui.component.StoryAdsItemView"
@@ -3666,6 +3714,45 @@
           "caption_drawer_cache_a_field": "r7",
           "caption_drawer_cache_b_field": "s7",
           "caption_has_translation_field": "u7"
+        },
+        "update_popups": {
+          "inapp_review_class": "c3d",
+          "inapp_review_check_method": "c",
+          "update_manager_class": "bon",
+          "update_push_method": "c",
+          "update_badge_class": "con",
+          "update_badge_method": "b"
+        },
+        "call_confirm": {
+          "presenter_class": "ec4",
+          "call_type_enum_class": "cp4",
+          "make_call_method": "b4",
+          "group_call_method": "m4",
+          "join_group_call_method": "P0"
+        },
+        "conversation_protection": {
+          "screenshot_guard_class": "o8t",
+          "screenshot_guard_method": "a"
+        },
+        "chat_limits": {
+          "quick_message_cap_class": "jmk",
+          "quick_message_cap_method": "c",
+          "quick_message_limit_class": "u320",
+          "quick_message_limit_method": "b"
+        },
+        "save_media": {
+          "base_viewer_args_method": "q7",
+          "feed_viewer_restore_method": "M7",
+          "bottom_sheet_create_method": "j5",
+          "menu_item_factory_class": "af2",
+          "menu_item_factory_method": "a",
+          "story_save_method": "e7",
+          "story_dialog_method": "k5",
+          "story_dialog_dismiss_method": "c",
+          "story_current_view_method": "g7",
+          "photo_mode_field": "a",
+          "photo_allow_video_download_field": "p",
+          "item_media_type_field": "a"
         }
       }
     },
@@ -3922,12 +4009,22 @@
         },
         "chat": {
           "message_repository_class": "xng",
+          "online_friend_manager_class": "f2b",
+          "online_friends_method": "d",
+          "online_last_active_method": "o",
+          "online_pref_class": "x8s",
+          "online_pref_method": "N2",
           "seen_ack_class": "sc",
+          "seen_ack_owner_field": "g",
           "seen_ack_type_field": "a",
+          "seen_transport_class": "j4w",
+          "seen_transport_seen_method": "e",
           "send_ack_method": "E",
           "send_seen_batch_method": "e",
+          "send_seen_by_uid_method": "a",
           "send_seen_manager_class": "qmn",
           "send_seen_single_method": "d",
+          "send_seen_singleton_method": "c",
           "send_typing_class": "bnn",
           "send_typing_method": "a"
         },
@@ -3937,6 +4034,8 @@
           "conversation_class": "com.zing.zalo.data.chat.model.tabmessage.Conversation",
           "conversation_field": "f",
           "conversation_uid_field": "b",
+          "conversation_dpn_field": "c",
+          "biz_box_item_class": "e62",
           "deleted_group_check_method": "b",
           "deleted_group_repository_class": "gj7",
           "deleted_group_repository_field": "a",
@@ -4032,11 +4131,17 @@
           "time_visibility_method": "E",
           "time_refresh_method": "s",
           "text_draw_method": "U",
-          "text_recalled_field": "v7"
+          "text_recalled_field": "v7",
+          "pending_undo_repo_class": "xng",
+          "pending_undo_method": "a",
+          "pending_undo_entry_class": "u9h"
         },
         "remote_config": {
           "int_reader_class": "vpl",
           "int_reader_method": "f"
+        },
+        "notifications": {
+          "input_data_holder_class": "d94"
         },
         "stories": {
           "seen_request_class": "o3c",
@@ -4137,6 +4242,45 @@
           "caption_drawer_cache_a_field": "r7",
           "caption_drawer_cache_b_field": "s7",
           "caption_has_translation_field": "u7"
+        },
+        "update_popups": {
+          "inapp_review_class": "f8d",
+          "inapp_review_check_method": "c",
+          "update_manager_class": "zyn",
+          "update_push_method": "c",
+          "update_badge_class": "azn",
+          "update_badge_method": "b"
+        },
+        "call_confirm": {
+          "presenter_class": "rd4",
+          "call_type_enum_class": "wq4",
+          "make_call_method": "e4",
+          "group_call_method": "p4",
+          "join_group_call_method": "R0"
+        },
+        "conversation_protection": {
+          "screenshot_guard_class": "plt",
+          "screenshot_guard_method": "a"
+        },
+        "chat_limits": {
+          "quick_message_cap_class": "tvk",
+          "quick_message_cap_method": "c",
+          "quick_message_limit_class": "zj20",
+          "quick_message_limit_method": "a"
+        },
+        "save_media": {
+          "base_viewer_args_method": "r7",
+          "feed_viewer_restore_method": "N7",
+          "bottom_sheet_create_method": "k5",
+          "menu_item_factory_class": "uf2",
+          "menu_item_factory_method": "a",
+          "story_save_method": "f7",
+          "story_dialog_method": "l5",
+          "story_dialog_dismiss_method": "c",
+          "story_current_view_method": "h7",
+          "photo_mode_field": "a",
+          "photo_allow_video_download_field": "p",
+          "item_media_type_field": "a"
         }
       }
     }

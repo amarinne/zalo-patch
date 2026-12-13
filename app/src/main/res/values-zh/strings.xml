@@ -9,6 +9,19 @@
 
     <!-- Dashboard -->
     <string name="zp_restart_title">重启 Zalo</string>
+    <string name="zp_lsposed_scope_title">请求 LSPosed 作用域</string>
+    <string name="zp_lsposed_scope_in_scope">已在作用域内</string>
+    <string name="zp_lsposed_scope_in_scope_current_user">已在作用域内（当前用户）</string>
+    <string name="zp_lsposed_scope_missing">未在作用域内</string>
+    <string name="zp_lsposed_scope_requesting">正在请求</string>
+    <string name="zp_lsposed_scope_already">已在 LSPosed 作用域内</string>
+    <string name="zp_lsposed_scope_granted">已授予 LSPosed 作用域，重启 Zalo 后生效。</string>
+    <string name="zp_lsposed_scope_granted_next_launch">已授予 LSPosed 作用域，打开 Zalo 后生效。</string>
+    <string name="zp_lsposed_scope_failed">请求 LSPosed 作用域失败</string>
+    <string name="zp_lsposed_scope_failed_detail">请求 LSPosed 作用域失败：%1$s</string>
+    <string name="zp_lsposed_scope_unavailable">LSPosed 服务不可用</string>
+    <string name="zp_lsposed_scope_clone_prompt">将 %1$s 添加到 LSPosed 作用域？</string>
+    <string name="zp_lsposed_scope_request_action">请求</string>
     <string name="zp_restart_sent">已发送重启命令</string>
     <string name="zp_restart_root_denied">Root 不可用</string>
     <string name="zp_restart_failed">重启命令失败</string>
@@ -46,6 +59,9 @@
     </plurals>
     <string name="zp_dashboard_no_pending_chip">没有待生效的更改</string>
     <string name="zp_dashboard_restart_required_chip">重启后生效</string>
+    <string name="zp_dashboard_next_launch_chip">下次启动生效</string>
+    <string name="zp_dashboard_reloading_chip">正在重载</string>
+    <string name="zp_dashboard_load_failed_chip">加载失败</string>
     <string name="zp_dashboard_identity_summary">Zalo %1$d · %2$s</string>
     <string name="zp_instance_title">设置实例</string>
     <string name="zp_instance_choose">选择设置实例</string>
@@ -93,6 +109,10 @@
     <string name="zp_tweak_keep_group_summary">仅在 Zalo 显示该标签时生效。</string>
     <string name="zp_tweak_force_messages_home">以“消息”作为首页</string>
     <string name="zp_tweak_force_messages_home_summary">启动 Zalo 时直接进入消息页，其他标签仍可使用。</string>
+    <string name="zp_tweak_disable_update_popups">禁用更新与评分弹窗</string>
+    <string name="zp_tweak_disable_update_popups_summary">拦截 Google Play 应用内更新与评分提示，以及 Zalo 更新提醒。</string>
+    <string name="zp_tweak_hide_ui_nags">隐藏界面干扰提示</string>
+    <string name="zp_tweak_hide_ui_nags_summary">隐藏 Birthday Hub 横幅、好友推荐卡片、发现页红点与新手提示。</string>
     <string name="zp_tweak_hide_qr_wallet">隐藏 QR 钱包</string>
     <string name="zp_tweak_hide_zcloud">隐藏 zCloud</string>
     <string name="zp_tweak_hide_zstyle">隐藏 zStyle</string>
@@ -113,6 +133,12 @@
     <string name="zp_tweak_disable_measurement_bind">禁用 Measurement 绑定</string>
     <string name="zp_tweak_disable_measurement_bind_summary">拦截选定的 measurement 服务请求和 Firebase Analytics 事件调用。不针对推送服务。</string>
     <string name="zp_tweak_hide_media_box">隐藏 Media Box</string>
+    <string name="zp_tweak_hide_business_box">隐藏 Business Box</string>
+    <string name="zp_tweak_hide_business_box_summary">隐藏 Business Box 入口。普通官方账号聊天仍保持显示。</string>
+    <string name="zp_tweak_hide_zstyle_oa">隐藏 zStyle 官方账号</string>
+    <string name="zp_tweak_hide_zstyle_oa_summary">在消息列表中隐藏 zStyle 推广会话。官方账号筛选栏仍可查看。</string>
+    <string name="zp_tweak_hide_oa_chats">在消息列表中隐藏官方账号</string>
+    <string name="zp_tweak_hide_oa_chats_summary">在“全部”列表中隐藏官方账号。官方账号筛选栏仍可查看。</string>
     <string name="zp_tweak_hide_zcloud_banner">隐藏 zCloud 横幅</string>
     <string name="zp_tweak_inbox_chip_bar">收件箱筛选栏</string>
     <string name="zp_tweak_inbox_chip_bar_summary">显示“全部、聊天、群组、OA、陌生人”。</string>
@@ -135,8 +161,16 @@
     <string name="zp_tweak_ask_link_handler_summary">点击链接时打开 Android 应用选择器，而不是直接使用默认浏览器。</string>
     <string name="zp_tweak_block_seen_status">拦截已读状态</string>
     <string name="zp_tweak_block_seen_status_summary">拦截发出的已读回执，但保留送达回执。收到的已读回执仍取决于 Zalo 设置。</string>
+    <string name="zp_tweak_manual_mark_read_button">手动标为已读按钮</string>
+    <string name="zp_tweak_manual_mark_read_button_summary">在聊天顶栏添加按钮，仅对当前会话发送已读回执。</string>
+    <string name="zp_manual_mark_read_action">标为已读</string>
+    <string name="zp_manual_mark_read_sent">已标为已读</string>
+    <string name="zp_tweak_block_delivery_status">拦截送达回执</string>
+    <string name="zp_tweak_block_delivery_status_summary">拦截发出的送达确认。与拦截已读状态相互独立。</string>
     <string name="zp_tweak_block_typing_status">拦截输入状态</string>
     <string name="zp_tweak_block_typing_status_summary">拦截单聊和群聊中发出的“正在输入”提示。收到的输入提示不受影响。</string>
+    <string name="zp_tweak_view_online_privately">隐身查看在线状态</string>
+    <string name="zp_tweak_view_online_privately_summary">绕过关闭自身在线状态时隐藏好友在线状态的本地限制。</string>
     <string name="zp_tweak_view_stories_anonymously">匿名查看 Story</string>
     <string name="zp_tweak_view_stories_anonymously_summary">拦截 Story 和推荐 Story 的已看回执。本地观看状态、回应和回复仍然可用。</string>
     <string name="zp_tweak_auto_record_calls">自动录制通话</string>
@@ -162,9 +196,21 @@
     <string name="zp_tweak_hide_promo_notifications_summary">拦截已审核的推广内容。自定义规则也可匹配聊天通知。</string>
     <string name="zp_tweak_record_notification_history">记录通知历史</string>
     <string name="zp_tweak_record_notification_history_summary">单独保存通知文本的私有副本。关闭后已保存的历史仍会保留。</string>
+    <string name="zp_group_notification_alerts">提醒与操作</string>
+    <string name="zp_notif_action_mark_read">标为已读</string>
+    <string name="zp_tweak_notification_mark_read">通知栏标为已读</string>
+    <string name="zp_tweak_notification_mark_read_summary">在聊天通知中添加“标为已读”按钮，遵循隐藏已读状态设置。</string>
+    <string name="zp_tweak_notification_mute_group_all">屏蔽静音群组的 @所有人</string>
+    <string name="zp_tweak_notification_mute_group_all_summary">屏蔽静音群组的 @所有人 提醒，直接提及仍会提醒。</string>
+    <string name="zp_tweak_notification_cooldown">通知冷却防刷屏</string>
+    <string name="zp_tweak_notification_cooldown_summary">同一会话短时间连续发来消息时静音后续提示，来电始终响铃。</string>
+    <string name="zp_notification_cooldown_window_title">冷却间隔</string>
+    <string name="zp_tweak_notification_enable_stranger_alerts">启用陌生人消息通知</string>
+    <string name="zp_tweak_notification_enable_stranger_alerts_summary">为陌生人消息盒中的消息显示应用外通知。</string>
 
     <string name="zp_group_bottom_tabs">底部标签</string>
     <string name="zp_group_startup">启动</string>
+    <string name="zp_group_ui_cleanup">弹窗与提示</string>
     <string name="zp_group_inbox_sections">收件箱分区</string>
     <string name="zp_group_category_controls">分类控制</string>
     <string name="zp_default_inbox_filter">默认收件箱筛选</string>
@@ -179,7 +225,11 @@
     <string name="zp_group_status_privacy">状态隐私</string>
     <string name="zp_group_recall">撤回</string>
     <string name="zp_tweak_keep_recalled_text">保留撤回的消息文本</string>
-    <string name="zp_tweak_keep_recalled_text_summary">在单聊中保留对方撤回的文本消息。不含群聊、媒体和你自己发送的消息；服务器重新同步后仍可能消失。</string>
+    <string name="zp_tweak_keep_recalled_text_summary">保留对方撤回的消息，包含重连同步的离线撤回。自己撤回的消息保持原样。</string>
+    <string name="zp_tweak_keep_recalled_groups">包含群聊</string>
+    <string name="zp_tweak_keep_recalled_groups_summary">在群聊中保留他人撤回的消息。自己撤回的消息保持原样。</string>
+    <string name="zp_tweak_keep_recalled_media">包含本地缓存媒体</string>
+    <string name="zp_tweak_keep_recalled_media_summary">保留对方撤回时已缓存在本地的图片、视频、语音、表情、GIF 和文件。</string>
     <string name="zp_group_translation">翻译</string>
     <string name="zp_tweak_auto_translate">消息翻译</string>
     <string name="zp_tweak_auto_translate_summary">翻译聊天消息和输入草稿，不修改已存储的原文。</string>
@@ -499,6 +549,7 @@
     <string name="zp_delete">删除</string>
     <string name="zp_config_prepare_required">设置已保存，重启 Zalo 后生效。</string>
     <string name="zp_config_manual_restart">设置已保存。请在应用信息中强制停止 Zalo，然后重新打开以生效。</string>
+    <string name="zp_config_applied_next_launch">设置已保存，打开 Zalo 后生效。</string>
     <string name="zp_settings_save_failed">无法保存设置，请重试。</string>
     <string name="zp_tweak_prefer_original_photo">优先使用原图</string>
     <string name="zp_tweak_prefer_original_photo_summary">对选中的照片和支持的接收照片分享使用 Zalo 的原始画质。相机和视频保持正常画质。</string>
@@ -556,4 +607,31 @@
     <string name="zp_update_mode_lspatch_legacy">旧版 LSPatch (API 82)</string>
     <string name="zp_update_mode_other">其他 Xposed 运行环境</string>
     <string name="zp_update_mode_unobserved">尚未检测到</string>
+    <string name="zp_group_chat_safety">安全与限制</string>
+    <string name="zp_tweak_confirm_before_call">通话前确认</string>
+    <string name="zp_tweak_confirm_before_call_summary">在聊天中发起语音、视频或群通话前弹出确认。</string>
+    <string name="zp_tweak_bypass_protection">解除会话保护限制</string>
+    <string name="zp_tweak_bypass_protection_summary">在受保护会话中允许截图、复制、转发和保存媒体。</string>
+    <string name="zp_tweak_unlimited_quick_messages">解除快捷消息数量限制</string>
+    <string name="zp_tweak_unlimited_quick_messages_summary">移除快捷消息数量上限。</string>
+    <string name="zp_tweak_higher_select_limits">提高多选上限</string>
+    <string name="zp_tweak_higher_select_limits_summary">将聊天多选上限提高至 200 条消息，批量发图提高至 100 张。</string>
+    <string name="zp_call_confirm_action">拨打</string>
+    <string name="zp_call_confirm_join_action">加入</string>
+    <string name="zp_call_confirm_voice">发起语音通话？</string>
+    <string name="zp_call_confirm_voice_named">向 %1$s 发起语音通话？</string>
+    <string name="zp_call_confirm_video">发起视频通话？</string>
+    <string name="zp_call_confirm_video_named">向 %1$s 发起视频通话？</string>
+    <string name="zp_call_confirm_group">发起群通话？</string>
+    <string name="zp_call_confirm_join_group">加入群通话？</string>
+    <string name="zp_network_title">网络</string>
+    <string name="zp_group_network">DNS</string>
+    <string name="zp_tweak_enable_save_media">保存受限媒体</string>
+    <string name="zp_tweak_enable_save_media_summary">在头像、封面、动态和快拍中恢复保存图片/视频选项，并允许截图。</string>
+    <string name="zp_tweak_hq_voice_notes">高质量语音消息</string>
+    <string name="zp_tweak_hq_voice_notes_summary">以 44.1 kHz / 128 kbps 录制 AAC 语音消息，取代默认的 16 kHz / 64 kbps。</string>
+    <string name="zp_tweak_backup_unlimited_media_age">取消云端媒体备份时间限制</string>
+    <string name="zp_tweak_backup_unlimited_media_age_summary">备份任意时间的本地媒体，并保留 Google Drive 上的旧媒体不被按时间清理。</string>
+    <string name="zp_tweak_disable_doh">停用内置 DoH</string>
+    <string name="zp_tweak_disable_doh_summary">阻止 Zalo 强制使用自带 DNS-over-HTTPS 服务器，交由 Android 私人 DNS 或 AdGuard 解析。</string>
 </resources>

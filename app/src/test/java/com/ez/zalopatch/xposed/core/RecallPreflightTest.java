@@ -100,7 +100,7 @@ public final class RecallPreflightTest {
         assertTrue(checked.recallErrors.toString(), checked.recall);
         assertFalse(checked.statusPrivacySeen);
         assertFalse(checked.statusPrivacyTyping);
-        assertTrue(DexKitFamilyResolver.familyStates(profile(route()),
+        assertTrue(DexKitOverlayPreflight.familyStates(profile(route()),
                 getClass().getClassLoader(), route(), null).recall);
         Map<String, String> incomplete = route();
         incomplete.remove(DexKitRecallFingerprint.PREFIX + "writer_method");

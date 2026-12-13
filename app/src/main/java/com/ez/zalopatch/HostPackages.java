@@ -16,6 +16,7 @@ public final class HostPackages {
     public static final String ZALO = ModuleIpcContract.TARGET_PACKAGE;
     private static final String MODULE = ModuleIpcContract.MODULE_PACKAGE;
     private static final String PREFERENCES = "trusted_zalo_packages";
+    private static volatile java.util.function.Consumer<String> cloneRemovalListener;
 
     private HostPackages() {}
 
@@ -38,9 +39,36 @@ public final class HostPackages {
                 .getStringSet("packages", Collections.emptySet()));
     }
 
+    static Set<String> removedPackages(Set<String> previous, Set<String> updated) {
+        TreeSet<String> removed = new TreeSet<>();
+        if (previous == null) return removed;
+        for (String pkg : previous) {
+            if (pkg == null || pkg.isEmpty() || ZALO.equals(pkg)) continue;
+            if (updated == null || !updated.contains(pkg)) {
+                removed.add(pkg);
+            }
+        }
+        return removed;
+    }
+
+    static void setCloneRemovalListener(java.util.function.Consumer<String> listener) {
+        cloneRemovalListener = listener;
+    }
+
     static boolean save(Context context, String value) {
-        return base(context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-                .putStringSet("packages", parse(value)).commit();
+        Set<String> updated = parse(value);
+        Set<String> previous = additional(context);
+        boolean saved = base(context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+                .putStringSet("packages", updated).commit();
+        if (saved) {
+            java.util.function.Consumer<String> listener = cloneRemovalListener;
+            if (listener != null) {
+                for (String removed : removedPackages(previous, updated)) {
+                    listener.accept(removed);
+                }
+            }
+        }
+        return saved;
     }
 
     static boolean allows(Set<String> additional, String packageName) {

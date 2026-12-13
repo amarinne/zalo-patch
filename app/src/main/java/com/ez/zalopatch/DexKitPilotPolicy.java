@@ -331,7 +331,7 @@ public final class DexKitPilotPolicy {
     public static String budgetScope(long versionCode, long lastUpdateTime, int queryRevision,
                                      int resolverFormat, int moduleVersion) {
         return versionCode + ":" + lastUpdateTime + ":" + queryRevision + ":"
-                + resolverFormat + ":" + moduleVersion;
+                + resolverFormat + ":" + moduleVersion + ":" + BuildConfig.DEXKIT_BUILD;
     }
 
     /**

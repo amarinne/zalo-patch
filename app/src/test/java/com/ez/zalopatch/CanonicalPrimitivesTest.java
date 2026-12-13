@@ -14,6 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public final class CanonicalPrimitivesTest {
@@ -96,5 +97,32 @@ public final class CanonicalPrimitivesTest {
         assertEquals("sample issue", parsed.description);
         assertNull(DiagnosticReportDraft.fromJson("{\"reportId\":\"\"}"));
         assertNull(DiagnosticReportDraft.fromJson("not-json"));
+    }
+
+    @Test
+    public void diagnosticReportContractAllowsAllVisibleSettingsAndRejectsOverflow() {
+        long visible = 0;
+        StringBuilder entries = new StringBuilder();
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            if (!setting.visible()) continue;
+            if (visible > 0) entries.append(',');
+            entries.append('"').append(setting.key()).append("\":false");
+            visible++;
+        }
+        String id = DiagnosticReportContract.newReportId();
+        String base = "{\"envelopeVersion\":1,\"reportId\":\"" + id + "\","
+                + "\"product\":\"zalo_patch\",\"productReportVersion\":1,"
+                + "\"category\":\"other\",\"description\":\"sample issue\","
+                + "\"createdAtUtc\":\"2026-11-28T00:00:00Z\","
+                + "\"commonMetadata\":{},\"productMetadata\":{},\"capture\":{},"
+                + "\"rawDiagnostics\":{\"runtimeSettings\":{";
+        assertTrue("MAX_RUNTIME_SETTINGS must fit all " + visible + " visible settings",
+                DiagnosticReportContract.validDraftJson(base + entries + "}}}")) ;
+        StringBuilder overflow = new StringBuilder();
+        for (int i = 0; i <= DiagnosticReportContract.MAX_RUNTIME_SETTINGS; i++) {
+            if (i > 0) overflow.append(',');
+            overflow.append("\"k").append(i).append("\":false");
+        }
+        assertFalse(DiagnosticReportContract.validDraftJson(base + overflow + "}}}"));
     }
 }

@@ -262,7 +262,8 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
                 for (String section : new String[]{Tweaks.Section.NAVIGATION.id, Tweaks.Section.ME.id,
                         Tweaks.Section.TELEMETRY.id, Tweaks.Section.INBOX.id, Tweaks.Section.CHAT.id,
                         Tweaks.Section.CALLS.id, Tweaks.Section.ADS.id, Tweaks.Section.NOTIFICATIONS.id,
-                        Tweaks.Section.BACKUP.id, Tweaks.Section.SECURITY.id, Tweaks.Section.DEVELOPER.id}) {
+                        Tweaks.Section.BACKUP.id, Tweaks.Section.SECURITY.id,
+                        Tweaks.Section.NETWORK.id, Tweaks.Section.DEVELOPER.id}) {
                     SectionActivity.SettingsFragment fragment = SectionActivity.SettingsFragment.forSection(section);
                     onMain(() -> activity.getSupportFragmentManager()
                             .beginTransaction().replace(R.id.zp_settings_content, fragment).commitNowAllowingStateLoss());

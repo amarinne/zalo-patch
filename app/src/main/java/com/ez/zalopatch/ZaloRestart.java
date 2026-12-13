@@ -20,6 +20,7 @@ final class ZaloRestart {
     enum Result {
         SENT,
         MANUAL,
+        APPLIED_NEXT_LAUNCH,
         ROOT_DENIED,
         FAILED
     }

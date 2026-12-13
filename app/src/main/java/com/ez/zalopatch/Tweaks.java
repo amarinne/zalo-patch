@@ -30,6 +30,9 @@ public final class Tweaks {
     public static final String KEY_DISABLE_AD_ID = "telemetry.disable_ad_id";
     public static final String KEY_DISABLE_MEASUREMENT_BIND = "telemetry.disable_measurement_bind";
     public static final String KEY_HIDE_MEDIA_BOX = "inbox.hide_media_box";
+    public static final String KEY_HIDE_BUSINESS_BOX = "inbox.hide_business_box";
+    public static final String KEY_HIDE_ZSTYLE_OA = "inbox.hide_zstyle_oa";
+    public static final String KEY_HIDE_OA_CHATS = "inbox.hide_oa_chats";
     public static final String KEY_HIDE_ZCLOUD_BANNER = "inbox.hide_zcloud_banner";
     public static final String KEY_FILTER_POPOVER_CATEGORIES = "inbox.filter_popover";
     public static final String KEY_HIDE_REACTION_ROW = "messages.hide_reaction_row";
@@ -38,10 +41,15 @@ public final class Tweaks {
     public static final String KEY_OPEN_LINKS_EXTERNALLY = "messages.open_links_externally";
     public static final String KEY_ASK_LINK_HANDLER = "messages.ask_link_handler";
     public static final String KEY_BLOCK_SEEN_STATUS = "messages.block_seen_status";
+    public static final String KEY_BLOCK_DELIVERY_STATUS = "messages.block_delivery_status";
+    public static final String KEY_MANUAL_MARK_READ_BUTTON = "messages.manual_mark_read_button";
     public static final String KEY_BLOCK_TYPING_STATUS = "messages.block_typing_status";
+    public static final String KEY_VIEW_ONLINE_PRIVATELY = "messages.view_online_privately";
     public static final String KEY_VIEW_STORIES_ANONYMOUSLY = "messages.view_stories_anonymously";
     public static final String KEY_KEEP_GROUP_TAB = "ui.keep_group_tab";
     public static final String KEY_FORCE_MESSAGES_AS_HOME = "ui.force_messages_as_home";
+    public static final String KEY_DISABLE_UPDATE_POPUPS = "ui.disable_update_popups";
+    public static final String KEY_HIDE_UI_NAGS = "ui.hide_ui_nags";
     public static final String KEY_HIDE_MESSAGE_ADS = "ads.hide_message_ads";
     public static final String KEY_HIDE_STORY_ADS = "ads.hide_story_ads";
     public static final String KEY_HIDE_FEED_ADS = "ads.hide_feed_ads";
@@ -52,6 +60,11 @@ public final class Tweaks {
     public static final String KEY_HIDE_PROMO_NOTIFICATIONS = "ads.hide_promo_notifications";
     public static final String KEY_RECORD_NOTIFICATION_HISTORY = "notifications.record_history";
     public static final String KEY_NOTIFICATION_HISTORY_RETENTION = "notifications.history_retention";
+    public static final String KEY_NOTIFICATION_MARK_READ_ACTION = "notifications.mark_read_action";
+    public static final String KEY_NOTIFICATION_MUTE_GROUP_ALL = "notifications.mute_group_all";
+    public static final String KEY_NOTIFICATION_COOLDOWN_ENABLED = "notifications.cooldown_enabled";
+    public static final String KEY_NOTIFICATION_COOLDOWN_SECONDS = "notifications.cooldown_seconds";
+    public static final String KEY_NOTIFICATION_ENABLE_STRANGER_ALERTS = "notifications.enable_stranger_alerts";
     public static final String KEY_CATEGORY_GROUPS = "inbox.category.groups";
     public static final String KEY_CATEGORY_STRANGERS = "inbox.category.strangers";
     public static final String KEY_CATEGORY_OA = "inbox.category.oa";
@@ -61,9 +74,15 @@ public final class Tweaks {
     public static final String KEY_CALL_RECORDING_PROBE = "calls.recording_probe";
     public static final String KEY_BACKUP_FREQUENT_PUSH = "backup.frequent_push";
     public static final String KEY_BACKUP_PUSH_INTERVAL = "backup.push_interval";
+    public static final String KEY_BACKUP_UNLIMITED_MEDIA_AGE = "backup.unlimited_media_age";
     public static final String KEY_PREFER_ORIGINAL_PHOTO = "media.prefer_original_photo";
+    public static final String KEY_ENABLE_SAVE_MEDIA = "media.enable_save_media";
+    public static final String KEY_HQ_VOICE_NOTES = "media.hq_voice_notes";
+    public static final String KEY_DISABLE_DOH = "network.disable_doh";
     public static final String KEY_KEEP_EXPIRED_MEDIA = "messages.keep_expired_media";
     public static final String KEY_KEEP_RECALLED_TEXT = "messages.keep_recalled_text";
+    public static final String KEY_KEEP_RECALLED_GROUPS = "messages.keep_recalled_groups";
+    public static final String KEY_KEEP_RECALLED_MEDIA = "messages.keep_recalled_media";
     public static final String KEY_AUTO_TRANSLATE = "messages.auto_translate";
     public static final String KEY_TRANSLATE_TARGET_LANG = "messages.translate_target_lang";
     public static final String KEY_TRANSLATE_READ_LANGS = "messages.translate_read_langs";
@@ -76,6 +95,10 @@ public final class Tweaks {
     public static final String ROW_TRANSLATE_API = "messages.translate_api_row";
     public static final String KEY_PASSCODE_GRACE = "security.passcode_grace";
     public static final String KEY_PASSCODE_GRACE_MS = "security.passcode_grace_ms";
+    public static final String KEY_CONFIRM_BEFORE_CALL = "chat.confirm_before_call";
+    public static final String KEY_BYPASS_CONVERSATION_PROTECTION = "chat.bypass_protection";
+    public static final String KEY_UNLIMITED_QUICK_MESSAGES = "chat.unlimited_quick_messages";
+    public static final String KEY_HIGHER_SELECT_LIMITS = "chat.higher_select_limits";
 
     public enum Requirement {
         NONE(0),
@@ -105,6 +128,7 @@ public final class Tweaks {
         CALLS(R.string.zp_calls_title, R.drawable.ic_zp_phone),
         BACKUP(R.string.zp_backup_push_title, R.drawable.ic_zp_database_backup),
         SECURITY(R.string.zp_security_title, R.drawable.ic_zp_key_round),
+        NETWORK(R.string.zp_network_title, R.drawable.ic_zp_globe),
         DEVELOPER(R.string.zp_developer_tools_title, R.drawable.ic_zp_square_terminal);
 
         public final String id = name().toLowerCase(Locale.ROOT);
@@ -128,6 +152,7 @@ public final class Tweaks {
         BOTTOM_TABS(Section.NAVIGATION, R.string.zp_group_bottom_tabs,
                 "bottom_tabs.state", "bottom_tabs.consumers"),
         STARTUP(Section.NAVIGATION, R.string.zp_group_startup),
+        UI_CLEANUP(Section.NAVIGATION, R.string.zp_group_ui_cleanup),
         INBOX_SECTIONS(Section.INBOX, R.string.zp_group_inbox_sections),
         CATEGORY_CONTROLS(Section.INBOX, R.string.zp_group_category_controls),
         MESSAGE_RENDERING(Section.CHAT, R.string.zp_group_message_rendering),
@@ -136,9 +161,11 @@ public final class Tweaks {
         RECALL(Section.CHAT, R.string.zp_group_recall),
         TRANSLATION(Section.CHAT, R.string.zp_group_translation),
         MEDIA(Section.CHAT, R.string.zp_group_media),
+        CHAT_SAFETY(Section.CHAT, R.string.zp_group_chat_safety),
         ME_SERVICES(Section.ME, R.string.zp_group_me_services),
         IN_APP_ADS(Section.ADS, R.string.zp_group_in_app_ads),
         NOTIFICATION_CONTROLS(Section.NOTIFICATIONS, R.string.zp_filter_controls),
+        NOTIFICATION_BEHAVIOR(Section.NOTIFICATIONS, R.string.zp_group_notification_alerts),
         ALL_SINKS(Section.TELEMETRY, R.string.zp_group_all_sinks, "telemetry.analytics_db",
                 "telemetry.firebase", "telemetry.ad_id", "telemetry.measurement_bind"),
         ANALYTICS_DATABASE(Section.TELEMETRY, R.string.zp_group_analytics_database),
@@ -146,6 +173,7 @@ public final class Tweaks {
         CALL_RECORDING(Section.CALLS, R.string.zp_group_call_recording),
         BACKUP_SCHEDULE(Section.BACKUP, R.string.zp_group_backup_schedule),
         PASSCODE(Section.SECURITY, R.string.zp_group_security),
+        NETWORK(Section.NETWORK, R.string.zp_group_network),
         CALL_DIAGNOSTICS(Section.DEVELOPER, R.string.zp_group_call_diagnostics),
         DEVELOPER_TOOLS(Section.DEVELOPER, R.string.zp_group_developer_tools);
 
@@ -318,9 +346,26 @@ public final class Tweaks {
                     p -> p.t(p.s("symbols.bottom_tabs.main_tab_view_class",
                             "com.zing.zalo.ui.maintab.MainTabView")).d("#onPageSelected()")
                             .t(" -> ViewPager#setCurrentItem()")),
+            toggle(KEY_DISABLE_UPDATE_POPUPS, Group.UI_CLEANUP,
+                    R.string.zp_tweak_disable_update_popups,
+                    R.string.zp_tweak_disable_update_popups_summary, Tweaks::updatePopups),
+            toggle(KEY_HIDE_UI_NAGS, Group.UI_CLEANUP,
+                    R.string.zp_tweak_hide_ui_nags,
+                    R.string.zp_tweak_hide_ui_nags_summary, Tweaks::uiNags),
 
             toggle(KEY_HIDE_MEDIA_BOX, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_media_box, 0,
                     Tweaks::inboxList),
+            toggle(KEY_HIDE_BUSINESS_BOX, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_business_box,
+                    R.string.zp_tweak_hide_business_box_summary,
+                    p -> inboxList(p).t(" + ")
+                            .c(DexKitInboxFingerprint.ANCHOR_BIZ_BOX_ITEM, "<business box row>")),
+            toggle(KEY_HIDE_ZSTYLE_OA, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_zstyle_oa,
+                    R.string.zp_tweak_hide_zstyle_oa_summary,
+                    p -> inboxList(p).t(" + ")
+                            .c(DexKitInboxFingerprint.ANCHOR_DPN_FIELD, "<display name>")),
+            toggle(KEY_HIDE_OA_CHATS, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_oa_chats,
+                    R.string.zp_tweak_hide_oa_chats_summary,
+                    p -> inboxList(p).t(" + ").d("topOut marker").t("/").d("native category")),
             toggle(KEY_HIDE_ZCLOUD_BANNER, Group.INBOX_SECTIONS, R.string.zp_tweak_hide_zcloud_banner,
                     0, p -> p.t("LayoutInflater#inflate(messageslist/fixed_banner_container)")),
             toggle(KEY_FILTER_POPOVER_CATEGORIES, Group.CATEGORY_CONTROLS,
@@ -366,12 +411,22 @@ public final class Tweaks {
                     Tweaks::webview),
             toggle(KEY_BLOCK_SEEN_STATUS, Group.STATUS_PRIVACY, R.string.zp_tweak_block_seen_status,
                     R.string.zp_tweak_block_seen_status_summary, Tweaks::seenStatus),
+            dependent(KEY_MANUAL_MARK_READ_BUTTON, Group.STATUS_PRIVACY,
+                    R.string.zp_tweak_manual_mark_read_button,
+                    R.string.zp_tweak_manual_mark_read_button_summary,
+                    KEY_BLOCK_SEEN_STATUS, Tweaks::manualMarkRead),
+            toggle(KEY_BLOCK_DELIVERY_STATUS, Group.STATUS_PRIVACY,
+                    R.string.zp_tweak_block_delivery_status,
+                    R.string.zp_tweak_block_delivery_status_summary, Tweaks::seenStatus),
             toggle(KEY_BLOCK_TYPING_STATUS, Group.STATUS_PRIVACY,
                     R.string.zp_tweak_block_typing_status,
                     R.string.zp_tweak_block_typing_status_summary,
                     p -> p.d(p.s("symbols.chat.send_typing_class", p.s(
                                     "symbols.chat.message_repository_class", "<message repository>")))
                             .m("symbols.chat.send_typing_method", "<send typing>", "()")),
+            toggle(KEY_VIEW_ONLINE_PRIVATELY, Group.STATUS_PRIVACY,
+                    R.string.zp_tweak_view_online_privately,
+                    R.string.zp_tweak_view_online_privately_summary, Tweaks::onlinePrivacy),
             toggle(KEY_VIEW_STORIES_ANONYMOUSLY, Group.STATUS_PRIVACY,
                     R.string.zp_tweak_view_stories_anonymously,
                     R.string.zp_tweak_view_stories_anonymously_summary,
@@ -383,6 +438,14 @@ public final class Tweaks {
                                     "(int,int,String)")),
             toggle(KEY_KEEP_RECALLED_TEXT, Group.RECALL, R.string.zp_tweak_keep_recalled_text,
                     R.string.zp_tweak_keep_recalled_text_summary, Tweaks::recall),
+            dependent(KEY_KEEP_RECALLED_GROUPS, Group.RECALL,
+                    R.string.zp_tweak_keep_recalled_groups,
+                    R.string.zp_tweak_keep_recalled_groups_summary,
+                    KEY_KEEP_RECALLED_TEXT, Tweaks::recall),
+            dependent(KEY_KEEP_RECALLED_MEDIA, Group.RECALL,
+                    R.string.zp_tweak_keep_recalled_media,
+                    R.string.zp_tweak_keep_recalled_media_summary,
+                    KEY_KEEP_RECALLED_TEXT, Tweaks::recall),
             toggle(KEY_AUTO_TRANSLATE, Group.TRANSLATION, R.string.zp_tweak_auto_translate,
                     R.string.zp_tweak_auto_translate_summary, Tweaks::translation),
             choice(KEY_TRANSLATE_TARGET_LANG, Group.TRANSLATION,
@@ -434,6 +497,25 @@ public final class Tweaks {
                             .m("symbols.media.state_classifier_method", "<classify>", "()")),
             toggle(KEY_PREFER_ORIGINAL_PHOTO, Group.MEDIA, R.string.zp_tweak_prefer_original_photo,
                     R.string.zp_tweak_prefer_original_photo_summary, Tweaks::originalPhoto),
+            toggle(KEY_ENABLE_SAVE_MEDIA, Group.MEDIA, R.string.zp_tweak_enable_save_media,
+                    R.string.zp_tweak_enable_save_media_summary, Tweaks::saveMedia),
+            toggle(KEY_HQ_VOICE_NOTES, Group.MEDIA, R.string.zp_tweak_hq_voice_notes,
+                    R.string.zp_tweak_hq_voice_notes_summary,
+                    p -> p.c("symbols.passcode.prefs_int_reader_class", "<Zalo int preference reader>")
+                            .m("symbols.passcode.prefs_int_reader_method", "<int read>",
+                                    "(I,String,Z)I")
+                            .t(" (SAMPLING_RATE_VOICE_MSG / BIT_RATE_VOICE_MSG)")),
+            toggle(KEY_CONFIRM_BEFORE_CALL, Group.CHAT_SAFETY, R.string.zp_tweak_confirm_before_call,
+                    R.string.zp_tweak_confirm_before_call_summary, Tweaks::callConfirm),
+            toggle(KEY_BYPASS_CONVERSATION_PROTECTION, Group.CHAT_SAFETY,
+                    R.string.zp_tweak_bypass_protection,
+                    R.string.zp_tweak_bypass_protection_summary, Tweaks::conversationProtection),
+            toggle(KEY_UNLIMITED_QUICK_MESSAGES, Group.CHAT_SAFETY,
+                    R.string.zp_tweak_unlimited_quick_messages,
+                    R.string.zp_tweak_unlimited_quick_messages_summary, Tweaks::quickMessageLimits),
+            toggle(KEY_HIGHER_SELECT_LIMITS, Group.CHAT_SAFETY,
+                    R.string.zp_tweak_higher_select_limits,
+                    R.string.zp_tweak_higher_select_limits_summary, Tweaks::sponsored),
 
             toggle(KEY_HIDE_QR_WALLET, Group.ME_SERVICES, R.string.zp_tweak_hide_qr_wallet, 0,
                     Tweaks::meServices),
@@ -490,6 +572,29 @@ public final class Tweaks {
                     R.array.zp_history_retention_entries, R.array.zp_history_retention_values,
                     KEY_RECORD_NOTIFICATION_HISTORY, Requirement.COMPANION, 500,
                     100, 250, 500, 1000, 5000, 0),
+            toggle(KEY_NOTIFICATION_MARK_READ_ACTION, Group.NOTIFICATION_BEHAVIOR,
+                    R.string.zp_tweak_notification_mark_read,
+                    R.string.zp_tweak_notification_mark_read_summary,
+                    p -> p.t("NotificationManager#notify*() + android.car.EXTENSIONS")),
+            toggle(KEY_NOTIFICATION_MUTE_GROUP_ALL, Group.NOTIFICATION_BEHAVIOR,
+                    R.string.zp_tweak_notification_mute_group_all,
+                    R.string.zp_tweak_notification_mute_group_all_summary,
+                    p -> p.c(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS,
+                            "<notification input holder>").t("#<init>(ZZZZZZZ)")),
+            toggle(KEY_NOTIFICATION_COOLDOWN_ENABLED, Group.NOTIFICATION_BEHAVIOR,
+                    R.string.zp_tweak_notification_cooldown,
+                    R.string.zp_tweak_notification_cooldown_summary,
+                    p -> p.t("NotificationManager#notify*()")),
+            choice(KEY_NOTIFICATION_COOLDOWN_SECONDS, Group.NOTIFICATION_BEHAVIOR,
+                    R.string.zp_notification_cooldown_window_title, 0,
+                    R.array.zp_notification_cooldown_entries,
+                    R.array.zp_notification_cooldown_values,
+                    KEY_NOTIFICATION_COOLDOWN_ENABLED, Requirement.NONE, 15,
+                    10, 15, 30, 60, 120),
+            toggle(KEY_NOTIFICATION_ENABLE_STRANGER_ALERTS, Group.NOTIFICATION_BEHAVIOR,
+                    R.string.zp_tweak_notification_enable_stranger_alerts,
+                    R.string.zp_tweak_notification_enable_stranger_alerts_summary,
+                    Tweaks::sponsored),
 
             toggle(KEY_DISABLE_EVENT_ANALYTICS, Group.ANALYTICS_DATABASE,
                     R.string.zp_tweak_disable_event_analytics,
@@ -535,6 +640,13 @@ public final class Tweaks {
             choice(KEY_BACKUP_PUSH_INTERVAL, Group.BACKUP_SCHEDULE, R.string.zp_backup_interval_title,
                     0, R.array.zp_backup_interval_entries, R.array.zp_backup_interval_values,
                     KEY_BACKUP_FREQUENT_PUSH, Requirement.NONE, 6, 1, 3, 6, 12),
+            toggle(KEY_BACKUP_UNLIMITED_MEDIA_AGE, Group.BACKUP_SCHEDULE,
+                    R.string.zp_tweak_backup_unlimited_media_age,
+                    R.string.zp_tweak_backup_unlimited_media_age_summary,
+                    p -> p.c("symbols.passcode.prefs_int_reader_class", "<Zalo int preference reader>")
+                            .m("symbols.passcode.prefs_int_reader_method", "<int read>",
+                                    "(I,String,Z)I")
+                            .t(" (BACKUP_MEDIA_LIMIT_TIME_DAY / SETTING_BACKUP_MEDIA_EXIST_TIME_ON_DRIVE)")),
 
             toggle(KEY_PASSCODE_GRACE, Group.PASSCODE, R.string.zp_tweak_passcode_grace,
                     R.string.zp_tweak_passcode_grace_summary,
@@ -545,6 +657,10 @@ public final class Tweaks {
                     R.array.zp_passcode_grace_entries, R.array.zp_passcode_grace_values,
                     KEY_PASSCODE_GRACE, Requirement.NONE, 30000,
                     30000, 60000, 120000, 300000, 600000, 900000, 1800000, 3600000),
+
+            toggle(KEY_DISABLE_DOH, Group.NETWORK, R.string.zp_tweak_disable_doh,
+                    R.string.zp_tweak_disable_doh_summary,
+                    p -> p.t("NativeSocket#nativeSetDohUrl(String)")),
 
             toggle(KEY_CALL_RECORDING_PROBE, Group.CALL_DIAGNOSTICS,
                     R.string.zp_tweak_call_recording_probe,
@@ -668,8 +784,11 @@ public final class Tweaks {
     private static void seenStatus(HookPath p) {
         if (!p.s("symbols.chat.seen_transport_class", "").isEmpty()) {
             p.c("symbols.chat.seen_transport_class", "<seen transport>")
-                    .m("symbols.chat.seen_transport_seen_method", "<send seen>", "()").t("/")
-                    .d(p.s("symbols.chat.seen_transport_marker_method", "<seen marker>") + "()");
+                    .m("symbols.chat.seen_transport_seen_method", "<send seen>", "()");
+            String marker = p.s("symbols.chat.seen_transport_marker_method", "");
+            if (!marker.isEmpty()) {
+                p.t("/").d(marker + "()");
+            }
             return;
         }
         p.c("symbols.chat.send_seen_manager_class", "<seen manager>")
@@ -677,6 +796,20 @@ public final class Tweaks {
                 .d(p.s("symbols.chat.send_seen_batch_method", "<enqueue batch>") + "()").t(" + ")
                 .c("symbols.chat.message_repository_class", "<message repository>")
                 .m("symbols.chat.send_ack_method", "<send ack>", "()");
+    }
+
+    private static void manualMarkRead(HookPath p) {
+        p.t("ChatView#onCreateView() + ")
+                .c(DexKitChatFingerprint.ANCHOR_MANAGER, "<seen manager>")
+                .m(DexKitChatFingerprint.ANCHOR_SINGLE, "<enqueue>", "()");
+    }
+
+    private static void onlinePrivacy(HookPath p) {
+        p.c(DexKitChatFingerprint.ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, "<friend manager>")
+                .m(DexKitChatFingerprint.ANCHOR_ONLINE_LAST_ACTIVE_METHOD, "<last active>", "(String)")
+                .t("/").d(p.s(DexKitChatFingerprint.ANCHOR_ONLINE_FRIENDS_METHOD, "<online list>") + "()")
+                .t(" -> ").c(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS, "<online pref>")
+                .m(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD, "<show online>", "()");
     }
 
     private static void originalPhoto(HookPath p) {
@@ -688,6 +821,17 @@ public final class Tweaks {
                 .m(DexKitOriginalPhotoFingerprint.OUTGOING_METHOD, "<convert>", "()")
                 .t(" + " + DexKitOriginalPhotoFingerprint.SHARE_VIEW)
                 .m(DexKitOriginalPhotoFingerprint.SHARE, "<photo share>", "(Bundle)");
+    }
+
+    private static void saveMedia(HookPath p) {
+        p.t("BaseImageViewer/FeedImageViewer")
+                .m(DexKitSaveMediaFingerprint.ANCHOR_BASE_VIEWER_ARGS, "<viewer args>", "(Bundle)")
+                .t(" + BottomSheetMenuView")
+                .m(DexKitSaveMediaFingerprint.ANCHOR_BOTTOM_SHEET_CREATE, "<menu>", "(Bundle)")
+                .t(" + StoryDetailsView")
+                .m(DexKitSaveMediaFingerprint.ANCHOR_STORY_DIALOG, "<dialog>", "(int)")
+                .t(" -> ")
+                .m(DexKitSaveMediaFingerprint.ANCHOR_STORY_SAVE, "<save>", "()");
     }
 
     private static void recall(HookPath p) {
@@ -710,6 +854,19 @@ public final class Tweaks {
         p.t("(String,int)int");
     }
 
+    private static void updatePopups(HookPath p) {
+        p.t("Context#bindService*(Play Update/Review) + ")
+                .c(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_CLASS, "<InAppReviewManager>")
+                .m(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_METHOD, "<interval>", "(String)Z")
+                .t(" + ").c(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_MANAGER_CLASS, "<update push>")
+                .m(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_PUSH_METHOD, "<push>", "(JSONObject)V");
+    }
+
+    private static void uiNags(HookPath p) {
+        p.t("Badge#setIdTracking(discovery_reddot_tabbar) + SuggestFriend* views + ");
+        sponsored(p);
+    }
+
     private static void videoAds(HookPath p) {
         String separator = "";
         for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
@@ -721,5 +878,28 @@ public final class Tweaks {
             p.text.setLength(0);
             p.t("Qualified Zalo Video ad roots: constructor and native bind after-hooks");
         }
+    }
+
+    private static void callConfirm(HookPath p) {
+        String pre = DexKitCallConfirmFingerprint.PREFIX;
+        p.c(pre + "presenter_class", "<chat presenter>")
+                .m(pre + "make_call_method", "<make call>", "()").t("/")
+                .d(p.s(pre + "group_call_method", "<group call>") + "()").t("/")
+                .d(p.s(pre + "join_group_call_method", "<join group call>") + "()");
+    }
+
+    private static void conversationProtection(HookPath p) {
+        p.t("Window#setFlags()/addFlags() + ")
+                .c(DexKitConversationProtectionFingerprint.ANCHOR_GUARD_CLASS, "<screenshot guard>")
+                .m(DexKitConversationProtectionFingerprint.ANCHOR_GUARD_METHOD, "<guard>", "(boolean)")
+                .t(" + ");
+        sponsored(p);
+    }
+
+    private static void quickMessageLimits(HookPath p) {
+        p.c(DexKitChatLimitsFingerprint.ANCHOR_QM_CAP_CLASS, "<quick-message store>")
+                .m(DexKitChatLimitsFingerprint.ANCHOR_QM_CAP_METHOD, "<cap check>", "()Z").t(" + ")
+                .c(DexKitChatLimitsFingerprint.ANCHOR_QM_LIMIT_CLASS, "<quick-message limit>")
+                .m(DexKitChatLimitsFingerprint.ANCHOR_QM_LIMIT_METHOD, "<limit>", "()I");
     }
 }

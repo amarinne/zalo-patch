@@ -26,19 +26,35 @@ public final class DexKitChatFingerprint {
     public static final String ANCHOR_ACK_METHOD = "symbols.chat.send_ack_method";
     public static final String ANCHOR_TYPING_CLASS = "symbols.chat.send_typing_class";
     public static final String ANCHOR_TYPING_METHOD = "symbols.chat.send_typing_method";
+    public static final String ANCHOR_SEEN_TRANSPORT_CLASS = "symbols.chat.seen_transport_class";
+    public static final String ANCHOR_SEEN_TRANSPORT_SEEN_METHOD =
+            "symbols.chat.seen_transport_seen_method";
+    public static final String ANCHOR_ONLINE_PREF_CLASS = "symbols.chat.online_pref_class";
+    public static final String ANCHOR_ONLINE_PREF_METHOD = "symbols.chat.online_pref_method";
+    public static final String ANCHOR_ONLINE_FRIEND_MANAGER_CLASS =
+            "symbols.chat.online_friend_manager_class";
+    public static final String ANCHOR_ONLINE_LAST_ACTIVE_METHOD =
+            "symbols.chat.online_last_active_method";
+    public static final String ANCHOR_ONLINE_FRIENDS_METHOD = "symbols.chat.online_friends_method";
 
     public static final String QUERY_SEND_SHAPES = "chat.send_shapes";
     public static final String QUERY_ACK_METHODS = "chat.ack_methods";
     public static final String QUERY_TYPING_USE_CASE = "chat.typing_use_case";
+    public static final String QUERY_SEEN_TRANSPORT = "chat.seen_transport";
+    public static final String QUERY_ONLINE_PREF = "chat.online_pref";
 
     public static final String ACK_LOG_MARKER = "ACK receive msg | ";
     public static final String REPOSITORY_TAG = "MessageRepository";
     public static final String TYPING_USE_CASE_TAG = "SendTypingUseCase";
+    public static final String SEEN_TRANSPORT_TAG = "ZaloMessageApiHelper";
+    public static final String ONLINE_PREF_LITERAL = "PRIVACY_SETTINGS_SHOW_ONLINE_STATUS_";
 
     private static final List<String> ACK_PARAMS =
             Arrays.asList("java.util.List", "boolean", "boolean", "boolean");
     private static final List<String> TYPING_PARAMS =
             Arrays.asList("java.lang.String", "int", "boolean", "boolean");
+    private static final List<String> ONLINE_FRIENDS_PARAMS =
+            Arrays.asList("java.util.ArrayList", "boolean", "java.util.HashSet");
 
     private DexKitChatFingerprint() {
     }
@@ -301,8 +317,210 @@ public final class DexKitChatFingerprint {
     public static final String ANCHOR_MANAGER = "symbols.chat.send_seen_manager_class";
     public static final String ANCHOR_ACK_CLASS = "symbols.chat.seen_ack_class";
     public static final String ANCHOR_ACK_TYPE = "symbols.chat.seen_ack_type_field";
+    public static final String ANCHOR_ACK_OWNER = "symbols.chat.seen_ack_owner_field";
     public static final String ANCHOR_SINGLE = "symbols.chat.send_seen_single_method";
     public static final String ANCHOR_BATCH = "symbols.chat.send_seen_batch_method";
+    public static final String ANCHOR_SINGLETON = "symbols.chat.send_seen_singleton_method";
+    public static final String ANCHOR_BY_UID = "symbols.chat.send_seen_by_uid_method";
+
+    public static final List<String> ONLINE_ANCHORS = java.util.Collections.unmodifiableList(
+            Arrays.asList(
+                    ANCHOR_ONLINE_PREF_CLASS,
+                    ANCHOR_ONLINE_PREF_METHOD,
+                    ANCHOR_ONLINE_FRIEND_MANAGER_CLASS,
+                    ANCHOR_ONLINE_LAST_ACTIVE_METHOD,
+                    ANCHOR_ONLINE_FRIENDS_METHOD));
+
+    /** Resolves the shared ACK transport: unique `(List, boolean, int, int, callback) -> void`. */
+    public static Map<String, String> evaluateSeenTransport(List<MethodHit> hits) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (hits == null || hits.isEmpty()) {
+            return result;
+        }
+        String owner = "";
+        String method = "";
+        for (MethodHit hit : hits) {
+            if (hit == null || hit.owner.isEmpty() || hit.name.isEmpty()
+                    || hit.paramTypes.size() != 5) {
+                continue;
+            }
+            if (!"java.util.List".equals(hit.paramTypes.get(0))
+                    || !"boolean".equals(hit.paramTypes.get(1))
+                    || !"int".equals(hit.paramTypes.get(2))
+                    || !"int".equals(hit.paramTypes.get(3))) {
+                continue;
+            }
+            String cb = hit.paramTypes.get(4);
+            if (cb == null || cb.isEmpty() || "boolean".equals(cb) || "int".equals(cb)
+                    || "long".equals(cb) || "java.lang.String".equals(cb)) {
+                continue;
+            }
+            if (!owner.isEmpty() && (!owner.equals(hit.owner) || !method.equals(hit.name))) {
+                return new LinkedHashMap<>();
+            }
+            owner = hit.owner;
+            method = hit.name;
+        }
+        if (!owner.isEmpty()) {
+            result.put(ANCHOR_SEEN_TRANSPORT_CLASS, owner);
+            result.put(ANCHOR_SEEN_TRANSPORT_SEEN_METHOD, method);
+        }
+        return result;
+    }
+
+    /** Resolves the online-status privacy preference reader: unique static `() -> boolean`. */
+    public static Map<String, String> evaluateOnlinePref(List<MethodHit> hits) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (hits == null || hits.isEmpty()) {
+            return result;
+        }
+        String owner = "";
+        String method = "";
+        for (MethodHit hit : hits) {
+            if (hit == null || hit.owner.isEmpty() || hit.name.isEmpty()
+                    || !hit.paramTypes.isEmpty()) {
+                continue;
+            }
+            if (!owner.isEmpty() && (!owner.equals(hit.owner) || !method.equals(hit.name))) {
+                return new LinkedHashMap<>();
+            }
+            owner = hit.owner;
+            method = hit.name;
+        }
+        if (!owner.isEmpty()) {
+            result.put(ANCHOR_ONLINE_PREF_CLASS, owner);
+            result.put(ANCHOR_ONLINE_PREF_METHOD, method);
+        }
+        return result;
+    }
+
+    /**
+     * Resolves the FriendManager client-side online-status gates from invokers of the online
+     * preference reader: the single owner declaring both `(String) -> long` and
+     * `(ArrayList, boolean, HashSet) -> int`.
+     */
+    public static Map<String, String> evaluateOnlineFriendManager(
+            List<MethodHit> lastActiveHits, List<MethodHit> friendsHits) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (lastActiveHits == null || friendsHits == null) {
+            return result;
+        }
+        Map<String, List<MethodHit>> lastByOwner = new LinkedHashMap<>();
+        for (MethodHit hit : lastActiveHits) {
+            if (hit != null && !hit.owner.isEmpty() && !hit.name.isEmpty()
+                    && hit.paramTypes.size() == 1
+                    && "java.lang.String".equals(hit.paramTypes.get(0))) {
+                lastByOwner.computeIfAbsent(hit.owner, k -> new ArrayList<>()).add(hit);
+            }
+        }
+        Map<String, List<MethodHit>> friendsByOwner = new LinkedHashMap<>();
+        for (MethodHit hit : friendsHits) {
+            if (hit != null && !hit.owner.isEmpty() && !hit.name.isEmpty()
+                    && ONLINE_FRIENDS_PARAMS.equals(hit.paramTypes)) {
+                friendsByOwner.computeIfAbsent(hit.owner, k -> new ArrayList<>()).add(hit);
+            }
+        }
+        String selectedOwner = "";
+        for (String owner : lastByOwner.keySet()) {
+            if (friendsByOwner.containsKey(owner)) {
+                if (!selectedOwner.isEmpty()) {
+                    return result;
+                }
+                selectedOwner = owner;
+            }
+        }
+        if (selectedOwner.isEmpty()) {
+            return result;
+        }
+        List<MethodHit> last = lastByOwner.get(selectedOwner);
+        List<MethodHit> friends = friendsByOwner.get(selectedOwner);
+        if (last.size() != 1 || friends.size() != 1) {
+            return result;
+        }
+        result.put(ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, selectedOwner);
+        result.put(ANCHOR_ONLINE_LAST_ACTIVE_METHOD, last.get(0).name);
+        result.put(ANCHOR_ONLINE_FRIENDS_METHOD, friends.get(0).name);
+        return result;
+    }
+
+    /** Live check for static `() -> boolean` online-status preference getter. */
+    public static java.lang.reflect.Method onlinePrefMethod(Class<?> owner, String methodName) {
+        if (owner == null || methodName == null || methodName.isEmpty()) return null;
+        try {
+            java.lang.reflect.Method m = owner.getDeclaredMethod(methodName);
+            if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                    || m.getReturnType() != Boolean.TYPE) {
+                return null;
+            }
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Live check for instance `(String) -> long` FriendManager last-active lookup. */
+    public static java.lang.reflect.Method onlineLastActiveMethod(Class<?> owner,
+                                                                  String methodName) {
+        if (owner == null || methodName == null || methodName.isEmpty()) return null;
+        try {
+            java.lang.reflect.Method m = owner.getDeclaredMethod(methodName, String.class);
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                    || m.getReturnType() != Long.TYPE) {
+                return null;
+            }
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Live check for instance `(ArrayList, boolean, HashSet) -> int` FriendManager online list. */
+    public static java.lang.reflect.Method onlineFriendsMethod(Class<?> owner, String methodName) {
+        if (owner == null || methodName == null || methodName.isEmpty()) return null;
+        try {
+            java.lang.reflect.Method m = owner.getDeclaredMethod(methodName,
+                    ArrayList.class, Boolean.TYPE, java.util.HashSet.class);
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                    || m.getReturnType() != Integer.TYPE) {
+                return null;
+            }
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Sole static `() -> manager` accessor on SendSeenManager. */
+    public static String seenManagerSingleton(Class<?> manager) {
+        if (manager == null) return "";
+        String selected = "";
+        for (java.lang.reflect.Method method : manager.getDeclaredMethods()) {
+            if (!java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    || method.getParameterTypes().length != 0
+                    || method.getReturnType() != manager) continue;
+            if (!selected.isEmpty()) return "";
+            selected = method.getName();
+        }
+        return selected;
+    }
+
+    /** Sole `final String` instance field on AckMsgStatus (the conversation ownerId). */
+    public static String ackOwnerField(Class<?> ack) {
+        if (ack == null) return "";
+        String selected = "";
+        for (java.lang.reflect.Field field : ack.getDeclaredFields()) {
+            int mods = field.getModifiers();
+            if (java.lang.reflect.Modifier.isStatic(mods)
+                    || !java.lang.reflect.Modifier.isFinal(mods)
+                    || field.getType() != String.class) continue;
+            if (!selected.isEmpty()) return "";
+            selected = field.getName();
+        }
+        return selected;
+    }
 
     /** A manager must be semantically anchored before inspecting this shape. */
     public static Map<String, String> queueShape(Class<?> manager, Class<?> repository) {

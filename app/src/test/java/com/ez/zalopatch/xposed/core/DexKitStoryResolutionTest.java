@@ -67,13 +67,13 @@ public final class DexKitStoryResolutionTest {
             coldResults.put(spec.id, query(suggested));
         }
         assertEquals(2, coldResults.size());
-        assertEquals(4, DexKitFamilyResolver.resolveStoryRequests(
+        assertEquals(4, DexKitMessagingResolvers.resolveStoryRequests(
                 coldResults, new LinkedHashMap<>()).size());
     }
 
     @Test public void externalLibraryModifierFlagsDoNotRejectTheExactSerializer() {
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        Map<String, String> found = DexKitFamilyResolver.resolveStoryRequests(
+        Map<String, String> found = DexKitMessagingResolvers.resolveStoryRequests(
                 results(query(false), query(true)), diagnostics);
         assertEquals(4, found.size());
         assertEquals("ap.b", found.get(DexKitStoryFingerprint.ANCHOR_SEEN_CLASS));
@@ -84,7 +84,7 @@ public final class DexKitStoryResolutionTest {
 
     @Test public void suggestedQueryFailureKeepsOrdinaryRouteAndReportsTheError() {
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        Map<String, String> found = DexKitFamilyResolver.resolveStoryRequests(results(query(false),
+        Map<String, String> found = DexKitMessagingResolvers.resolveStoryRequests(results(query(false),
                 new DexKitBridgeRunner.QueryResult(0, "query failed")), diagnostics);
         assertEquals(2, found.size());
         assertEquals("r", found.get(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD));
@@ -97,7 +97,7 @@ public final class DexKitStoryResolutionTest {
         query.hits.add(new DexKitBridgeRunner.RawHit("host.Request", "r", "void", 2,
                 Arrays.asList("int", "java.lang.String"), false));
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        assertTrue(DexKitFamilyResolver.resolveStoryRequests(results(query,
+        assertTrue(DexKitMessagingResolvers.resolveStoryRequests(results(query,
                 new DexKitBridgeRunner.QueryResult(0, "")), diagnostics).isEmpty());
         assertEquals("no_request", diagnostics.get(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD));
     }
@@ -107,7 +107,7 @@ public final class DexKitStoryResolutionTest {
         ambiguous.hits.add(request(false));
         ambiguous.hits.add(request(false));
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        Map<String, String> found = DexKitFamilyResolver.resolveStoryRequests(
+        Map<String, String> found = DexKitMessagingResolvers.resolveStoryRequests(
                 results(ambiguous, query(true)), diagnostics);
         assertEquals(2, found.size());
         assertFalse(found.containsKey(DexKitStoryFingerprint.ANCHOR_SEEN_CLASS));
@@ -118,7 +118,7 @@ public final class DexKitStoryResolutionTest {
         DexKitBridgeRunner.QueryResult truncated = new DexKitBridgeRunner.QueryResult(2, "");
         truncated.hits.add(request(false));
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        assertTrue(DexKitFamilyResolver.resolveStoryRequests(results(truncated, null), diagnostics).isEmpty());
+        assertTrue(DexKitMessagingResolvers.resolveStoryRequests(results(truncated, null), diagnostics).isEmpty());
         assertEquals("query_error", diagnostics.get(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD));
     }
 }

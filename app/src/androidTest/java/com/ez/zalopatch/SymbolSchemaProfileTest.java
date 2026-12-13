@@ -160,6 +160,16 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertEquals("efq", active.strings("symbols.bottom_tabs.consumer_adapter_classes").get(0));
         assertEquals("xng", active.string("symbols.chat.message_repository_class", ""));
         assertEquals("E", active.string("symbols.chat.send_ack_method", ""));
+        assertEquals("j4w", active.string("symbols.chat.seen_transport_class", ""));
+        assertEquals("e", active.string("symbols.chat.seen_transport_seen_method", ""));
+        assertEquals("x8s", active.string("symbols.chat.online_pref_class", ""));
+        assertEquals("N2", active.string("symbols.chat.online_pref_method", ""));
+        assertEquals("f2b", active.string("symbols.chat.online_friend_manager_class", ""));
+        assertEquals("o", active.string("symbols.chat.online_last_active_method", ""));
+        assertEquals("d", active.string("symbols.chat.online_friends_method", ""));
+        assertEquals("xng", active.string("symbols.recall.pending_undo_repo_class", ""));
+        assertEquals("a", active.string("symbols.recall.pending_undo_method", ""));
+        assertEquals("u9h", active.string("symbols.recall.pending_undo_entry_class", ""));
         assertEquals("bnn", active.string("symbols.chat.send_typing_class", ""));
         assertEquals("a", active.string("symbols.chat.send_typing_method", ""));
         assertEquals("Q6", active.string("symbols.me.current_builder_method", ""));
@@ -170,6 +180,17 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertEquals("d97dfad8327be5a811bc0890fb3577108b0d7acd762ffb53a35ec26baa7bb454",
                 active.string("artifact.base_apk_sha256", ""));
         assertEquals("static-verified", active.string("artifact.verification", ""));
+        assertEquals("rd4", active.string("symbols.call_confirm.presenter_class", ""));
+        assertEquals("wq4", active.string("symbols.call_confirm.call_type_enum_class", ""));
+        assertEquals("e4", active.string("symbols.call_confirm.make_call_method", ""));
+        assertEquals("p4", active.string("symbols.call_confirm.group_call_method", ""));
+        assertEquals("R0", active.string("symbols.call_confirm.join_group_call_method", ""));
+        assertEquals("plt", active.string("symbols.conversation_protection.screenshot_guard_class", ""));
+        assertEquals("a", active.string("symbols.conversation_protection.screenshot_guard_method", ""));
+        assertEquals("tvk", active.string("symbols.chat_limits.quick_message_cap_class", ""));
+        assertEquals("c", active.string("symbols.chat_limits.quick_message_cap_method", ""));
+        assertEquals("zj20", active.string("symbols.chat_limits.quick_message_limit_class", ""));
+        assertEquals("a", active.string("symbols.chat_limits.quick_message_limit_method", ""));
         assertTrue(((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_BLOCK_TYPING_STATUS)).hookPath(active)
                 .path().contains("bnn#a()"));
         assertHookIdentities(active);
@@ -640,6 +661,24 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                 assertEquals(missingSymbols, info.driftSymbols());
                 continue;
             }
+            if ((Tweaks.KEY_BLOCK_SEEN_STATUS.equals(item.key())
+                    || Tweaks.KEY_BLOCK_DELIVERY_STATUS.equals(item.key()))
+                    && active.string("symbols.chat.seen_transport_class", "").isEmpty()
+                    && active.string("symbols.chat.send_seen_manager_class", "").isEmpty()) {
+                assertTrue(info.path().contains("<seen manager>"));
+                continue;
+            }
+            if (Tweaks.KEY_MANUAL_MARK_READ_BUTTON.equals(item.key())
+                    && active.string(DexKitChatFingerprint.ANCHOR_MANAGER, "").isEmpty()) {
+                assertTrue(info.path().contains("<seen manager>"));
+                continue;
+            }
+            if (Tweaks.KEY_VIEW_ONLINE_PRIVATELY.equals(item.key())
+                    && active.string(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS, "").isEmpty()) {
+                assertMissingAnchors(active, DexKitChatFingerprint.ONLINE_ANCHORS);
+                assertTrue(info.path().contains("<online pref>"));
+                continue;
+            }
             if (Tweaks.KEY_BLOCK_TYPING_STATUS.equals(item.key())
                     && active.string("symbols.chat.send_typing_method", "").isEmpty()) {
                 assertTrue(info.path().contains("<send typing>"));
@@ -674,7 +713,9 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
             // The recall route is also resolved at runtime: no bundled profile carries
             // it, so the displayed identity stays an honest placeholder set until the
             // scan resolves against the installed host.
-            if (Tweaks.KEY_KEEP_RECALLED_TEXT.equals(item.key())
+            if ((Tweaks.KEY_KEEP_RECALLED_TEXT.equals(item.key())
+                    || Tweaks.KEY_KEEP_RECALLED_GROUPS.equals(item.key())
+                    || Tweaks.KEY_KEEP_RECALLED_MEDIA.equals(item.key()))
                     && active.string(DexKitRecallFingerprint.PREFIX + "coordinator_class",
                     "").isEmpty()) {
                 assertMissingAnchors(active, DexKitRecallFingerprint.paths());
@@ -711,6 +752,59 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
                         + "ChatRowHasCaption#<prepare>()", info.path());
                 assertEquals(java.util.Arrays.asList("<message>", "<translation slot>", "#<prepare>()"),
                         info.driftSymbols());
+                continue;
+            }
+            // Group @All mute is exact on 26.11.01+ and discovered per host on older profiles.
+            if (Tweaks.KEY_NOTIFICATION_MUTE_GROUP_ALL.equals(item.key())
+                    && active.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, "").isEmpty()) {
+                assertEquals("<notification input holder>#<init>(ZZZZZZZ)", info.path());
+                assertEquals(java.util.Collections.singletonList("<notification input holder>"),
+                        info.driftSymbols());
+                continue;
+            }
+            if (Tweaks.KEY_CONFIRM_BEFORE_CALL.equals(item.key())
+                    && active.string(DexKitCallConfirmFingerprint.PREFIX + "presenter_class", "").isEmpty()) {
+                assertMissingAnchors(active, DexKitCallConfirmFingerprint.paths());
+                assertEquals("<chat presenter>#<make call>()/<group call>()/<join group call>()", info.path());
+                continue;
+            }
+            if (Tweaks.KEY_BYPASS_CONVERSATION_PROTECTION.equals(item.key())
+                    && active.string(DexKitConversationProtectionFingerprint.ANCHOR_GUARD_CLASS, "").isEmpty()) {
+                assertMissingAnchors(active, DexKitConversationProtectionFingerprint.paths());
+                assertTrue(info.path().contains("<screenshot guard>#<guard>(boolean)"));
+                continue;
+            }
+            if (Tweaks.KEY_UNLIMITED_QUICK_MESSAGES.equals(item.key())
+                    && active.string(DexKitChatLimitsFingerprint.ANCHOR_QM_CAP_CLASS, "").isEmpty()) {
+                assertMissingAnchors(active, DexKitChatLimitsFingerprint.paths());
+                assertEquals("<quick-message store>#<cap check>()Z + <quick-message limit>#<limit>()I",
+                        info.path());
+                continue;
+            }
+            // Save media is exact on 26.11.01+ and discovered per host on older profiles.
+            if (Tweaks.KEY_ENABLE_SAVE_MEDIA.equals(item.key())
+                    && active.string(DexKitSaveMediaFingerprint.ANCHOR_BASE_VIEWER_ARGS, "").isEmpty()) {
+                assertMissingAnchors(active, DexKitSaveMediaFingerprint.paths());
+                assertEquals("BaseImageViewer/FeedImageViewer#<viewer args>(Bundle)"
+                        + " + BottomSheetMenuView#<menu>(Bundle)"
+                        + " + StoryDetailsView#<dialog>(int) -> #<save>()", info.path());
+                assertEquals(java.util.Arrays.asList(
+                        "#<viewer args>(Bundle)",
+                        "#<menu>(Bundle)",
+                        "#<dialog>(int)",
+                        "#<save>()"), info.driftSymbols());
+                continue;
+            }
+            // Update popups and zStyle OA display-name field are exact on 26.11.01+ and discovered on older profiles.
+            if (Tweaks.KEY_DISABLE_UPDATE_POPUPS.equals(item.key())
+                    && active.string(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_CLASS, "").isEmpty()) {
+                assertMissingAnchors(active, DexKitUpdatePopupsFingerprint.ANCHORS);
+                assertTrue(info.path().contains("<InAppReviewManager>"));
+                continue;
+            }
+            if (Tweaks.KEY_HIDE_ZSTYLE_OA.equals(item.key())
+                    && active.string(DexKitInboxFingerprint.ANCHOR_DPN_FIELD, "").isEmpty()) {
+                assertTrue(info.path().contains("<display name>"));
                 continue;
             }
             for (String symbol : info.driftSymbols()) {

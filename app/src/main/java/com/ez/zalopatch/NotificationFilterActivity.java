@@ -57,6 +57,25 @@ public final class NotificationFilterActivity {
             });
             nextCard(controls).add(historyPage);
 
+            PreferenceCategory behavior = PreferenceUi.category(screen,
+                    getString(R.string.zp_group_notification_alerts));
+            ZpSection behaviorSection = ZpSection.in(behavior);
+            behaviorSection.add(toggle(context, target, Tweaks.KEY_NOTIFICATION_MARK_READ_ACTION,
+                    getString(R.string.zp_tweak_notification_mark_read),
+                    getString(R.string.zp_tweak_notification_mark_read_summary)));
+            behaviorSection.add(toggle(context, target, Tweaks.KEY_NOTIFICATION_MUTE_GROUP_ALL,
+                    getString(R.string.zp_tweak_notification_mute_group_all),
+                    getString(R.string.zp_tweak_notification_mute_group_all_summary)));
+            behaviorSection.add(toggle(context, target, Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED,
+                    getString(R.string.zp_tweak_notification_cooldown),
+                    getString(R.string.zp_tweak_notification_cooldown_summary)));
+            behaviorSection.addDependent(cooldownPreference(context, target),
+                    Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED);
+            behaviorSection.add(toggle(context, target,
+                    Tweaks.KEY_NOTIFICATION_ENABLE_STRANGER_ALERTS,
+                    getString(R.string.zp_tweak_notification_enable_stranger_alerts),
+                    getString(R.string.zp_tweak_notification_enable_stranger_alerts_summary)));
+
             PreferenceCategory lists = PreferenceUi.category(screen,
                     getString(R.string.zp_filter_custom_lists));
             ZpSection listSection = ZpSection.in(lists);
@@ -166,9 +185,10 @@ public final class NotificationFilterActivity {
         private ZpRowStyle.Chip[] notificationTrackingChips(Context context, String key) {
             java.util.Map<String, SelfCheckData.Row> rows =
                     SelfCheckData.byFeature(SelfCheckData.load(context));
-            String[] features = Tweaks.KEY_RECORD_NOTIFICATION_HISTORY.equals(key)
-                    ? new String[]{"notifications.history"}
-                    : new String[]{"notifications.promo", "notifications.listener"};
+            String[] features = SectionActivity.RELATED_FEATURES.get(key);
+            if (features == null || features.length == 0) {
+                return new ZpRowStyle.Chip[0];
+            }
             SelfCheckData.Counts counts = new SelfCheckData.Counts();
             for (String feature : features) {
                 SelfCheckData.Row row = rows.get(feature);
@@ -197,6 +217,27 @@ public final class NotificationFilterActivity {
             if ("stale".equals(status)) return R.color.zp_status_warn;
             if ("active".equals(status)) return R.color.zp_status_active;
             return R.color.zp_status_neutral;
+        }
+
+        private ListPreference cooldownPreference(Context context, Context target) {
+            ZpListPreference cooldown = new ZpListPreference(context);
+            cooldown.setKey(Tweaks.KEY_NOTIFICATION_COOLDOWN_SECONDS);
+            cooldown.setTitle(R.string.zp_notification_cooldown_window_title);
+            cooldown.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
+            cooldown.setEntries(R.array.zp_notification_cooldown_entries);
+            cooldown.setEntryValues(R.array.zp_notification_cooldown_values);
+            cooldown.setValue(String.valueOf(
+                    SettingsStore.getInt(target, Tweaks.KEY_NOTIFICATION_COOLDOWN_SECONDS)));
+            cooldown.setOnPreferenceChangeListener((preference, newValue) -> {
+                try {
+                    int value = Integer.parseInt(String.valueOf(newValue));
+                    return SettingsStore.confirmSaved(target, SettingsStore.putInt(
+                            target, Tweaks.KEY_NOTIFICATION_COOLDOWN_SECONDS, value));
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            });
+            return cooldown;
         }
 
         private ListPreference retentionPreference(

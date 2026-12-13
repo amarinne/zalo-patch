@@ -32,6 +32,73 @@ public final class DexKitRecallFingerprint {
     public static final String CAPTION_ROW = "com.zing.zalo.ui.chat.chatrow.ChatRowHasCaption";
     public static final String TEXT_DRAW = PREFIX + "text_draw_method";
     public static final String TEXT_RECALLED = PREFIX + "text_recalled_field";
+    public static final String PENDING_REPO_CLASS = PREFIX + "pending_undo_repo_class";
+    public static final String PENDING_METHOD = PREFIX + "pending_undo_method";
+    public static final String PENDING_ENTRY_CLASS = PREFIX + "pending_undo_entry_class";
+
+    /**
+     * Resolves the deferred/offline pending-undo queue method on the message repository held by
+     * the undo handler: unique `(String, PendingEntry) -> void` where {@code PendingEntry}
+     * declares the 7-arg constructor {@code (MessageId, String, int, boolean, boolean, boolean, String)}.
+     */
+    public static Map<String, String> pendingUndoShape(Class<?> undoHandler, Class<?> messageId) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (undoHandler == null || messageId == null) {
+            return result;
+        }
+        String repoName = "";
+        String methodName = "";
+        String entryName = "";
+        for (java.lang.reflect.Field field : undoHandler.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+            Class<?> repo = field.getType();
+            if (repo.isPrimitive() || repo.isArray() || repo.getName().startsWith("java.")) continue;
+            for (java.lang.reflect.Method method : repo.getDeclaredMethods()) {
+                if (java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                        || method.getReturnType() != Void.TYPE) continue;
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 2 || params[0] != String.class) continue;
+                if (!isPendingUndoEntry(params[1], messageId)) continue;
+                if (!repoName.isEmpty()
+                        && (!repoName.equals(repo.getName()) || !methodName.equals(method.getName()))) {
+                    return new LinkedHashMap<>();
+                }
+                repoName = repo.getName();
+                methodName = method.getName();
+                entryName = params[1].getName();
+            }
+        }
+        if (!repoName.isEmpty()) {
+            result.put(PENDING_REPO_CLASS, repoName);
+            result.put(PENDING_METHOD, methodName);
+            result.put(PENDING_ENTRY_CLASS, entryName);
+        }
+        return result;
+    }
+
+    /** Exact structural shape of Zalo's pending-undo record ({@code u9h} on 26.12.01). */
+    public static boolean isPendingUndoEntry(Class<?> entry, Class<?> messageId) {
+        if (entry == null || messageId == null || entry.isPrimitive() || entry.isInterface()
+                || entry.isArray()) {
+            return false;
+        }
+        try {
+            if (entry.getDeclaredConstructor(messageId, String.class, Integer.TYPE,
+                    Boolean.TYPE, Boolean.TYPE, Boolean.TYPE, String.class) == null) {
+                return false;
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        int idFields = 0;
+        int boolFields = 0;
+        for (java.lang.reflect.Field f : entry.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            if (f.getType() == messageId) idFields++;
+            else if (f.getType() == Boolean.TYPE) boolFields++;
+        }
+        return idFields == 1 && boolFields == 3;
+    }
 
     /** RecyclerView#getAdapter fixes the owner; its sole public final void() notifies observers. */
     public static java.lang.reflect.Method adapterRefresh(Class<?> adapter) {

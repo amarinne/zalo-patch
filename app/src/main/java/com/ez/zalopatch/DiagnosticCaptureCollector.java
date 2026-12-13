@@ -257,7 +257,7 @@ final class DiagnosticCaptureCollector {
                     + "echo manager_packages=listed; pm list packages 2>/dev/null | "
                     + "grep -Ei 'package:(org\\.lsposed|io\\.github\\.lsposed|"
                     + "org\\.meowcat\\.edxposed|de\\.robv\\.android\\.xposed|"
-                    + "org\\.lsposed\\.lspatch|com\\.android\\.shell\\.lsposed)' || true";
+                    + "org\\.lsposed\\.lspatch|top\\.nkbe\\.npatch|com\\.android\\.shell\\.lsposed)' || true";
     private static final Pattern ALLOWED_CRASH_PROCESS = Pattern.compile(
             "(?:Process:|Cmdline:|>>>)\\s*(?:com\\.ez\\.zalopatch|com\\.zing\\.zalo)"
                     + "(?=[:,\\s<]|$)");

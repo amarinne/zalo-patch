@@ -59,10 +59,17 @@ public final class ZaloPatchModule extends XposedModule {
         bootstrap.hookContextCapture(param.getClassLoader(), processName);
     }
 
+    static boolean allowsHotReload(boolean debugBuild, boolean recordingActive) {
+        return debugBuild && !recordingActive;
+    }
+
     @Override
     public boolean onHotReloading(XposedModuleInterface.HotReloadingParam param) {
-        if (CallRecordingFeature.blocksHotReload()) {
-            XpLog.w(TAG + ": hot reload rejected while a recording is active");
+        boolean recordingActive = CallRecordingFeature.blocksHotReload();
+        if (!allowsHotReload(BuildConfig.DEBUG, recordingActive)) {
+            XpLog.w(TAG + (BuildConfig.DEBUG
+                    ? ": hot reload rejected while a recording is active"
+                    : ": hot reload disabled in release build"));
             return false;
         }
         CallRecordingFeature.prepareHotReload();

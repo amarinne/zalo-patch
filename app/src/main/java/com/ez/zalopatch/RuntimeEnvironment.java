@@ -192,7 +192,9 @@ public final class RuntimeEnvironment {
 
     private static Framework parseFramework(String value) {
         if ("lsposed".equalsIgnoreCase(value)) return Framework.LSPOSED;
-        if ("lspatch".equalsIgnoreCase(value)) return Framework.LSPATCH;
+        if ("lspatch".equalsIgnoreCase(value) || "npatch".equalsIgnoreCase(value)) {
+            return Framework.LSPATCH;
+        }
         return Framework.UNKNOWN;
     }
 

@@ -16,25 +16,15 @@ import java.util.Locale;
  *
  * <p>Binding: an entry is usable only when installed {@code versionCode}, host code digest
  * (base APK SHA-256), fingerprint {@link DexKitZinstantFingerprint#QUERY_REVISION}, this
- * {@link #RESOLVER_FORMAT}, and the writing module version all match. Package version alone
+ * {@link #RESOLVER_FORMAT}, and the writing module version and source digest all match. Package version alone
  * never identifies identical code. Positive and negative entries share the binding, so any
  * code, query, format, or module change invalidates both.
  *
  * <p>Reflection objects are never persisted: only descriptor strings plus metadata.
  */
 public final class DexKitCache {
-    /**
-     * Bumped whenever the serialized shape or the resolution policy changes.
-     * Revision 2 adds the base APK size, so a same-timestamp file replacement cannot reuse
-     * an entry without a rescan. Revision 3 adds the partial-entry retry counter.
-     * Revision 4 adds the extended per-family descriptor map.
-     * Revision 5 adds bounded per-family recovery state.
-     * Revision 6 adds the native emoji reaction send family.
-     * Revision 7 replaces the photo-conversion constructor anchor with its runnable method.
-     * Revision 9 adds the native message and input translation family.
-     * Revision 10 adds native long-press translate, hide, and bubble language-change anchors.
-     */
-    public static final int RESOLVER_FORMAT = 11;
+    /** Bump when the serialized shape or resolution policy changes. */
+    public static final int RESOLVER_FORMAT = 12;
     // Full-family descriptors and retry states exceed the former 8 KiB pilot limit.
     // Keep reads bounded within the 256 KiB framework snapshot transport.
     public static final int MAX_ENTRY_BYTES = 32 * 1024;
@@ -200,6 +190,7 @@ public final class DexKitCache {
         field(json, "apk_size", Long.toString(entry.apkSize), false);
         field(json, "query_revision", Integer.toString(entry.queryRevision), false);
         field(json, "resolver_format", Integer.toString(entry.resolverFormat), false);
+        field(json, "module_build", quote(BuildConfig.DEXKIT_BUILD), false);
         field(json, "module_version", Integer.toString(entry.moduleVersion), false);
         field(json, "ad_bind", quote(entry.adBind), false);
         field(json, "feed_bind", quote(entry.feedBind), false);
@@ -223,6 +214,9 @@ public final class DexKitCache {
         }
         JSONObject root = new JSONObject(json);
         assertNoUnknownKeys(root);
+        if (!BuildConfig.DEXKIT_BUILD.equals(root.getString("module_build"))) {
+            throw new JSONException("dexkit cache belongs to another module build");
+        }
         Entry entry = new Entry(
                 root.getLong("version_code"),
                 root.getString("code_digest"),
@@ -264,7 +258,7 @@ public final class DexKitCache {
 
     private static void assertNoUnknownKeys(JSONObject root) throws JSONException {
         String[] known = {"version_code", "code_digest", "last_update_time", "apk_size",
-                "query_revision", "resolver_format", "module_version", "ad_bind", "feed_bind",
+                "query_revision", "resolver_format", "module_version", "module_build", "ad_bind", "feed_bind",
                 "negative", "reason", "match_ad", "match_feed", "scan_duration_ms",
                 "scanned_at", "partial_attempts", "extended", "families"};
         Iterator<String> keys = root.keys();

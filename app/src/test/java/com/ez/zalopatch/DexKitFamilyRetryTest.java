@@ -50,6 +50,13 @@ public final class DexKitFamilyRetryTest {
         assertTrue(DexKitFamilyRetry.pending(older).contains("remote_config"));
     }
 
+    @Test public void newlyAddedUpdatePopupsFamilyIsPendingInOlderCacheEntries() {
+        Map<String, DexKitFamilyState.State> states = settled();
+        states.remove("update_popups");
+        DexKitCache.Entry older = entry(null, states);
+        assertTrue(DexKitFamilyRetry.pending(older).contains("update_popups"));
+    }
+
     @Test public void transientBudgetSurvivesRestartsAndStopsAfterThreeScans() throws Exception {
         Map<String, DexKitFamilyState.State> states = settled();
         DexKitFamilyState.State state = null;

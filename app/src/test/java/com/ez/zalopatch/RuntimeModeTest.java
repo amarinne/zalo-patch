@@ -199,4 +199,66 @@ public final class RuntimeModeTest {
                                 + "zip file \"/data/user/0/com.zing.zalo/cache/lspatch/origin/abc.apk\"]",
                         "/data/app/com.zing.zalo/base.apk"));
     }
+
+    @Test
+    public void recognizesNpatchFrameworkNamesMarkersConfigAndOriginApk() throws Exception {
+        assertTrue(RuntimeMode.isLspatchFrameworkName("NPatch"));
+        assertTrue(RuntimeMode.isLspatchFrameworkName("NPatch v1.1.0"));
+        assertFalse(RuntimeMode.hasStrongLsposedEvidence("NPatch"));
+        assertFalse(RuntimeMode.hasStrongLsposedEvidence("NPatch Vector"));
+        assertTrue(RuntimeMode.startsWithLspatch("top.nkbe.npatch.metaloader.LSPAppComponentFactoryStub"));
+        assertFalse(RuntimeMode.startsWithLspatch("com.zing.zalo.MainApplication"));
+
+        File wrapperApk = tempFolder.newFile("npatch-wrapper-base.apk");
+        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(wrapperApk))) {
+            out.putNextEntry(new ZipEntry("assets/npatch/config.json"));
+            out.write("{\"useManager\":true}".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("assets/npatch/origin.apk"));
+            out.write("stub-origin".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        assertEquals(Boolean.TRUE, RuntimeMode.readAssetFromApkZip(wrapperApk.getAbsolutePath()));
+
+        File codeCacheDir = new File(tempFolder.newFolder("host-data"), "cache/code_cache");
+        assertTrue(codeCacheDir.mkdirs());
+        File extractedOrigin = new File(codeCacheDir, "123456789.apk");
+        try (FileOutputStream out = new FileOutputStream(extractedOrigin)) {
+            out.write("real-dex".getBytes(StandardCharsets.UTF_8));
+        }
+
+        assertEquals(extractedOrigin.getAbsolutePath(), RuntimeMode.resolveHostDexApkPath(
+                wrapperApk.getAbsolutePath(), extractedOrigin.getAbsolutePath(), "", false));
+
+        String loaderText = "dalvik.system.PathClassLoader[DexPathList[[zip file \""
+                + wrapperApk.getAbsolutePath() + "\", zip file \""
+                + "/data/app/~~abc/com.zing.zalo/split_config.arm64_v8a.apk\", zip file \""
+                + extractedOrigin.getAbsolutePath() + "\"]]]";
+        assertEquals(extractedOrigin.getAbsolutePath(), RuntimeMode.resolveHostDexApkPath(
+                wrapperApk.getAbsolutePath(), wrapperApk.getAbsolutePath(), loaderText, true));
+
+        assertEquals("/data/user/0/com.zing.zalo/cache/code_cache/987654321.apk",
+                RuntimeMode.parseOriginApkPathFromClassLoaderText(
+                        "PathClassLoader[zip file \"/data/app/com.zing.zalo/base.apk\", "
+                                + "zip file \"/data/app/com.zing.zalo/split_config.arm64_v8a.apk\", "
+                                + "zip file \"/data/user/0/com.zing.zalo/cache/code_cache/987654321.apk\"]",
+                        "/data/app/com.zing.zalo/base.apk"));
+        assertEquals("/data/user/0/com.zing.zalo/cache/npatch/cached.apk",
+                RuntimeMode.parseOriginApkPathFromClassLoaderText(
+                        "PathClassLoader[zip file \"/data/app/com.zing.zalo/split_config.xxhdpi.apk\", "
+                                + "zip file \"/data/user/0/com.zing.zalo/cache/npatch/cached.apk\"]",
+                        "/data/app/com.zing.zalo/base.apk"));
+
+        RuntimeMode.Decision npatchManager = RuntimeMode.classify(new RuntimeMode.Signals(
+                null, null, false, false, false, true, false, true, 102));
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, npatchManager.loader);
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, npatchManager.owner);
+        assertTrue(npatchManager.hasLspatchEvidence());
+
+        RuntimeMode.Decision npatchIntegrated = RuntimeMode.classify(new RuntimeMode.Signals(
+                null, null, false, false, true, false, false, true, 102));
+        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, npatchIntegrated.loader);
+        assertEquals(RuntimeMode.ConfigOwner.HOST, npatchIntegrated.owner);
+        assertTrue(npatchIntegrated.isHostOwned());
+    }
 }

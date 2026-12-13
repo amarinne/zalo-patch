@@ -106,6 +106,12 @@ public final class DexKitOverlay {
         // descriptors discovered against this host are re-applied right below.
         merged.remove("recall");
         merged.remove("translation");
+        merged.remove("update_popups");
+        merged.remove("notifications");
+        merged.remove("call_confirm");
+        merged.remove("conversation_protection");
+        merged.remove("chat_limits");
+        merged.remove("save_media");
         // Never inherit a neighbour's Me full-Zinstant boolean predicate; its hook only
         // checks `()Z` and could force an unrelated TabMeView boolean to false on drift.
         // Likewise never inherit constructor-wide zStyle view collapse from a neighbour;
@@ -138,6 +144,12 @@ public final class DexKitOverlay {
         try {
             putStrings(merged, discoveredRecall(dexkit), true);
             putStrings(merged, discoveredPrefix(dexkit, DexKitTranslationFingerprint.PREFIX), true);
+            putStrings(merged, discoveredPrefix(dexkit, DexKitUpdatePopupsFingerprint.PREFIX), true);
+            putStrings(merged, discoveredPrefix(dexkit, "symbols.notifications."), true);
+            putStrings(merged, discoveredPrefix(dexkit, DexKitCallConfirmFingerprint.PREFIX), true);
+            putStrings(merged, discoveredPrefix(dexkit, DexKitConversationProtectionFingerprint.PREFIX), true);
+            putStrings(merged, discoveredPrefix(dexkit, DexKitChatLimitsFingerprint.PREFIX), true);
+            putStrings(merged, discoveredPrefix(dexkit, DexKitSaveMediaFingerprint.PREFIX), true);
             copyExactLeaves(merged, exactSymbols);
             return merged;
         } catch (org.json.JSONException exception) {

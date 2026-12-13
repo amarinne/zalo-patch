@@ -207,4 +207,43 @@ public final class DexKitInboxFingerprintTest {
         assertFalse(resolution.resolved());
         assertEquals("ambiguous_media_box_row", resolution.status);
     }
+
+    @Test
+    public void bizBoxRowResolvesUniqueSentinelOwnerAndRejectsAmbiguity() {
+        DexKitInboxFingerprint.MediaBoxResolution ok = DexKitInboxFingerprint.resolveBizBoxUid(
+                Arrays.asList(new DexKitInboxFingerprint.MediaBoxCandidate("e62", "e", 1, true)));
+        assertTrue(ok.resolved());
+        assertEquals("e62", ok.itemClass);
+        assertEquals("e", ok.uidMethod);
+
+        DexKitInboxFingerprint.MediaBoxResolution wrong = DexKitInboxFingerprint.resolveBizBoxUid(
+                Arrays.asList(new DexKitInboxFingerprint.MediaBoxCandidate("e62", "e", 1, false)));
+        assertFalse(wrong.resolved());
+        assertEquals("no_row_shape", wrong.status);
+
+        DexKitInboxFingerprint.MediaBoxResolution ambiguous = DexKitInboxFingerprint.resolveBizBoxUid(
+                Arrays.asList(
+                        new DexKitInboxFingerprint.MediaBoxCandidate("e62", "e", 1, true),
+                        new DexKitInboxFingerprint.MediaBoxCandidate("h52", "e", 1, true)));
+        assertFalse(ambiguous.resolved());
+        assertEquals("ambiguous_biz_box_row", ambiguous.status);
+    }
+
+    @Test
+    public void dpnFieldResolvesBySubtractingUidField() {
+        List<DexKitInboxFingerprint.MethodHit> hits = Arrays.asList(
+                new DexKitInboxFingerprint.MethodHit("bfq", "toString",
+                        Arrays.asList(CONVERSATION + "#b", CONVERSATION + "#c")));
+        DexKitInboxFingerprint.Resolution ok =
+                DexKitInboxFingerprint.resolveDpnField(hits, "b", Arrays.asList("b", "c", "d"));
+        assertTrue(ok.resolved());
+        assertEquals("c", ok.field);
+
+        DexKitInboxFingerprint.Resolution ambiguous = DexKitInboxFingerprint.resolveDpnField(
+                Arrays.asList(new DexKitInboxFingerprint.MethodHit("bfq", "toString",
+                        Arrays.asList(CONVERSATION + "#b", CONVERSATION + "#c", CONVERSATION + "#d"))),
+                "b", Arrays.asList("b", "c", "d"));
+        assertFalse(ambiguous.resolved());
+        assertEquals("ambiguous_dpn_field", ambiguous.status);
+    }
 }

@@ -54,5 +54,15 @@ public final class RuntimeEnvironmentTest {
         RuntimeEnvironment.Snapshot snap = RuntimeEnvironment.current(context, 261201901L);
         assertTrue(snap.reported);
         assertEquals("Vector", snap.frameworkName);
+
+        assertTrue(RuntimeEnvironment.record(context, "npatch", "NPatch",
+                RuntimeMode.Loader.UNKNOWN.wireValue,
+                RuntimeMode.ConfigOwner.COMPANION.wireValue,
+                "npatch_fallback",
+                BuildConfig.VERSION_CODE, 261201903L));
+        RuntimeEnvironment.Snapshot npatchSnap = RuntimeEnvironment.current(context, 261201903L);
+        assertTrue(npatchSnap.reported);
+        assertEquals(RuntimeEnvironment.Framework.LSPATCH, npatchSnap.framework);
+        assertEquals("NPatch", npatchSnap.frameworkName);
     }
 }

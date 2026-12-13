@@ -16,27 +16,27 @@
 | Tab bar | Hides Discovery and Newsfeed; keeps Groups in place. |
 | Start in Messages | Opens Messages on launch. |
 | Me rows | Hides QR Wallet, zCloud, zStyle, and zBusiness shortcuts. |
-| Media Box & zCloud banner | Removes Media Box row and collapses zCloud banner. |
+| Inbox cleanup | Hides Media Box, Business Box, Official Accounts, zStyle OA, and collapses zCloud banner. |
 | Inbox chips | Adds conversation list filters (All, Chats, Groups, OA, Strangers). |
+| Popups & UI nags | Suppresses update popups and in-app banners or prompts. |
 | Expired files | Keeps on-device chat files accessible after Zalo marks them expired. |
-| Original-quality photos | Sends photos uncompressed. |
+| Media & voice | Sends original-quality photos, unlocks saving restricted media, and raises voice-note quality. |
 | Emoji reactions | Adds full Unicode emoji picker to reaction bar. |
 | Hide reaction row | Removes reaction bar from long-press message menu. |
-| Recalled messages | Keeps recalled 1-on-1 text, grayed and labeled. Server resync can still remove it. |
+| Recalled messages | Keeps recalled 1-on-1, group, and media messages. Server resync can still remove them. |
 | Chat translation | Translates incoming and outgoing messages with Google or OpenAI-compatible AI API. |
 | Native Mini Chat | Uses Zalo floating chat heads with keyboard layout fixes. |
-| Seen & typing status | Blocks outgoing read receipts and typing indicators. |
+| Privacy & status | Blocks read receipts, delivery receipts, and typing indicators; adds manual mark-as-read button and private online viewing. |
+| Chat safety & limits | Confirms before calling, bypasses conversation protection, unlocks quick-message and multi-select limits. |
 | Links | Opens links in default browser or app picker; adds Open with other app on long-tap. |
 | Story views | Hides you from story viewer lists. |
 | Registered clones | Separate settings for each registered clone in the same Android user. |
 | Call recording | Records 1-on-1 calls to `.m4a`. |
 | Recording notifications | Notifies when recording starts and saves. |
-| Promo filter | Blocks marketing notifications. |
-| History | Logs notifications locally, with retention limits and export. |
+| Notifications | Blocks promo alerts, adds mark-as-read action, mutes `@All`, adds per-chat cooldown, enables Stranger Box alerts, and logs history. |
 | Ad slots | Hides message, feed, story, and video ads. |
-| Analytics records | Disables telemetry events, screen tracking, and session analytics. |
-| Tracking identifiers | Zeroes Google Advertising ID and blocks Crashlytics logs. |
-| Backup interval | Allows chat backups every 1, 3, 6, or 12 hours. |
+| Analytics & network | Disables telemetry, zeroes Advertising ID, blocks Crashlytics logs, and disables DNS-over-HTTPS. |
+| Backup | Allows chat backups every 1, 3, 6, or 12 hours and removes Drive media age limits. |
 | App-lock grace period | Extends passcode grace period up to 1 hour. |
 
 </details>
@@ -55,8 +55,8 @@
 
 ### No root
 
-- Install [LSPatch](https://github.com/JingMatrix/LSPatch/releases/latest).
-- Patch Zalo in Manager mode.
+- Install [LSPatch](https://github.com/JingMatrix/LSPatch/releases/latest) (or [NPatch](https://github.com/7723mod/NPatch) on Android 17).
+- Patch Zalo in Manager mode (on NPatch, set signature bypass level to **Extreme / Lv3**).
 - Install patched Zalo and Zalo Patch in same Android user.
 - Enable Zalo Patch for patched Zalo.
 

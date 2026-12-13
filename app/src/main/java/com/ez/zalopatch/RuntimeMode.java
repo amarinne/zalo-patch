@@ -32,13 +32,25 @@ import java.util.zip.ZipFile;
  */
 public final class RuntimeMode {
     public static final String LSPATCH_METADATA_KEY = "lspatch";
+    public static final String NPATCH_METADATA_KEY = "npatch";
     public static final String LSPATCH_CONFIG_ASSET = "lspatch/config.json";
+    public static final String NPATCH_CONFIG_ASSET = "npatch/config.json";
+    private static final String[] PATCH_CONFIG_ASSETS = {
+            LSPATCH_CONFIG_ASSET,
+            NPATCH_CONFIG_ASSET
+    };
     private static final String LSPATCH_ORIGIN_ZIP_ENTRY = "assets/lspatch/origin.apk";
+    private static final String NPATCH_ORIGIN_ZIP_ENTRY = "assets/npatch/origin.apk";
 
     private static final String[] LSPATCH_CLASSES = {
             "org.lsposed.lspatch.loader.LSPApplication",
             "org.lsposed.lspatch.metaloader.LSPAppComponentFactoryStub",
-            "org.lsposed.lspatch.service.ILSPApplicationService"
+            "org.lsposed.lspatch.service.ILSPApplicationService",
+            "top.nkbe.npatch.loader.LSPApplication",
+            "top.nkbe.npatch.metaloader.LSPAppComponentFactoryStub",
+            "top.nkbe.npatch.service.RemoteApplicationService",
+            "top.nkbe.npatch.service.IntegrApplicationService",
+            "top.nkbe.npatch.service.NeoLocalApplicationService"
     };
     private static final String[] LSPOSED_CLASSES = {
             "org.lsposed.lspd.impl.LSPosedBridge",
@@ -387,7 +399,7 @@ public final class RuntimeMode {
     static boolean hasStrongLsposedEvidence(String name, String... runtimeEvidence) {
         if (name != null) {
             String lower = name.toLowerCase(Locale.US);
-            if (!lower.contains("lspatch")
+            if (!isLspatchFrameworkName(name)
                     && (lower.contains("lsposed") || lower.contains("vector"))) {
                 return true;
             }
@@ -409,7 +421,11 @@ public final class RuntimeMode {
     }
 
     static boolean isLspatchFrameworkName(String name) {
-        return name != null && name.toLowerCase(Locale.US).contains("lspatch");
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.US);
+        return lower.contains("lspatch") || lower.contains("npatch");
     }
 
     static Signals collectSignals(
@@ -544,7 +560,11 @@ public final class RuntimeMode {
             return null;
         }
         try {
-            return decodeLspatchMetadataUseManager(meta.getString(LSPATCH_METADATA_KEY));
+            Boolean fromLspatch = decodeLspatchMetadataUseManager(meta.getString(LSPATCH_METADATA_KEY));
+            if (fromLspatch != null) {
+                return fromLspatch;
+            }
+            return decodeLspatchMetadataUseManager(meta.getString(NPATCH_METADATA_KEY));
         } catch (Throwable ignored) {
             return null;
         }
@@ -565,25 +585,36 @@ public final class RuntimeMode {
                 return fromLiveZip;
             }
         }
-        try (InputStream input = context.getAssets().open(LSPATCH_CONFIG_ASSET)) {
-            return parseUseManagerJson(ByteStreams.readUtf8(input));
-        } catch (Throwable ignored) {
-            return null;
+        for (String asset : PATCH_CONFIG_ASSETS) {
+            try (InputStream input = context.getAssets().open(asset)) {
+                Boolean parsed = parseUseManagerJson(ByteStreams.readUtf8(input));
+                if (parsed != null) {
+                    return parsed;
+                }
+            } catch (Throwable ignored) {
+            }
         }
+        return null;
     }
 
-    private static Boolean readAssetFromApkZip(String apkPath) {
+    static Boolean readAssetFromApkZip(String apkPath) {
         if (apkPath == null || apkPath.isEmpty()) {
             return null;
         }
         try (ZipFile zip = new ZipFile(apkPath)) {
-            ZipEntry entry = zip.getEntry("assets/" + LSPATCH_CONFIG_ASSET);
-            if (entry == null) {
-                return null;
+            for (String asset : PATCH_CONFIG_ASSETS) {
+                ZipEntry entry = zip.getEntry("assets/" + asset);
+                if (entry == null) {
+                    continue;
+                }
+                try (InputStream input = zip.getInputStream(entry)) {
+                    Boolean parsed = parseUseManagerJson(ByteStreams.readUtf8(input));
+                    if (parsed != null) {
+                        return parsed;
+                    }
+                }
             }
-            try (InputStream input = zip.getInputStream(entry)) {
-                return parseUseManagerJson(ByteStreams.readUtf8(input));
-            }
+            return null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -607,7 +638,8 @@ public final class RuntimeMode {
                     if (pkgInfo != null && pkgInfo.providers != null) {
                         for (ProviderInfo provider : pkgInfo.providers) {
                             if (provider.authority != null
-                                    && provider.authority.contains("lspatch.documents")) {
+                                    && (provider.authority.contains("lspatch.documents")
+                                            || provider.authority.contains("npatch.documents"))) {
                                 return true;
                             }
                         }
@@ -619,8 +651,9 @@ public final class RuntimeMode {
         return hasAnyClass(LSPATCH_CLASSES, context);
     }
 
-    private static boolean startsWithLspatch(String value) {
-        return value != null && value.startsWith("org.lsposed.lspatch.");
+    static boolean startsWithLspatch(String value) {
+        return value != null
+                && (value.startsWith("org.lsposed.lspatch.") || value.startsWith("top.nkbe.npatch."));
     }
 
     private static boolean hasAnyClass(String[] names, Context context) {
@@ -697,7 +730,9 @@ public final class RuntimeMode {
         boolean liveDiffers = liveSourceDir != null && !liveSourceDir.isEmpty()
                 && !liveSourceDir.equals(base);
         if (!lspatchHint && !liveDiffers) return base;
-        boolean wrapped = !base.isEmpty() && hasZipEntry(base, LSPATCH_ORIGIN_ZIP_ENTRY);
+        boolean wrapped = !base.isEmpty()
+                && (hasZipEntry(base, LSPATCH_ORIGIN_ZIP_ENTRY)
+                        || hasZipEntry(base, NPATCH_ORIGIN_ZIP_ENTRY));
         if (liveDiffers && isExistingAbsoluteFile(liveSourceDir) && (lspatchHint || wrapped)) {
             return liveSourceDir;
         }
@@ -718,7 +753,10 @@ public final class RuntimeMode {
             if (!candidate.startsWith("/") || candidate.equals(excludePath)
                     || candidate.contains(ModuleIpcContract.MODULE_PACKAGE)) continue;
             String lower = candidate.toLowerCase(Locale.US);
-            if (lower.contains("/lspatch/") || lower.contains("origin")) return candidate;
+            if (lower.contains("/lspatch/")
+                    || lower.contains("/npatch/")
+                    || lower.contains("/cache/code_cache/")
+                    || lower.contains("origin")) return candidate;
             if (fallback.isEmpty()) fallback = candidate;
         }
         return fallback;

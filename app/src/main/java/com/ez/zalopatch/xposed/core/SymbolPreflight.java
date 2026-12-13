@@ -3,8 +3,14 @@ package com.ez.zalopatch.xposed.core;
 import com.ez.zalopatch.BottomTabsArrays;
 import com.ez.zalopatch.DexKitCallFingerprint;
 import com.ez.zalopatch.DexKitChatFingerprint;
+import com.ez.zalopatch.DexKitCallConfirmFingerprint;
+import com.ez.zalopatch.DexKitChatLimitsFingerprint;
+import com.ez.zalopatch.DexKitConversationProtectionFingerprint;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
+import com.ez.zalopatch.DexKitNotificationFingerprint;
+import com.ez.zalopatch.DexKitSaveMediaFingerprint;
 import com.ez.zalopatch.DexKitTranslationFingerprint;
+import com.ez.zalopatch.DexKitUpdatePopupsFingerprint;
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.DexKitInboxFingerprint;
 import com.ez.zalopatch.DexKitStoryFingerprint;
@@ -67,6 +73,8 @@ final class SymbolPreflight {
                 () -> checkStatusPrivacySeen(schema, classLoader, result.statusPrivacySeenErrors));
         result.statusPrivacyTyping = guarded("status_privacy_typing", result.statusPrivacyTypingErrors,
                 () -> checkStatusPrivacyTyping(schema, classLoader, result.statusPrivacyTypingErrors));
+        result.statusPrivacyOnline = guarded("status_privacy_online", result.statusPrivacyOnlineErrors,
+                () -> checkStatusPrivacyOnline(schema, classLoader, result.statusPrivacyOnlineErrors));
         result.storySeen = guarded("story_seen", result.storySeenErrors,
                 () -> checkStoryRequest(schema, classLoader, false, result.storySeenErrors));
         result.storySuggested = guarded("story_suggested", result.storySuggestedErrors,
@@ -106,6 +114,10 @@ final class SymbolPreflight {
                         schema.string(DexKitStoryAdFingerprint.ANCHOR_CLASS, ""),
                         schema.string(DexKitStoryAdFingerprint.ANCHOR_BIND, ""),
                         result.storyAdsErrors));
+        result.notifications = guarded("notifications", result.notificationsErrors,
+                () -> checkDexkitNotifications(classLoader,
+                        schema.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""),
+                        result.notificationsErrors));
         result.reactionSend = guarded("reaction_send", result.reactionSendErrors,
                 () -> DexKitReactionSendFingerprint.check(classLoader,
                         schema.string(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, ""),
@@ -131,6 +143,41 @@ final class SymbolPreflight {
             DexKitTranslationFingerprint.bind(descriptors, classLoader);
             return true;
         });
+        result.updatePopups = guarded("update_popups", result.updatePopupsErrors,
+                () -> checkUpdatePopups(schema, classLoader, result.updatePopupsErrors));
+        result.callConfirm = guarded("call_confirm", result.callConfirmErrors, () -> {
+            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+            for (String path : DexKitCallConfirmFingerprint.paths()) {
+                descriptors.put(path, schema.string(path, ""));
+            }
+            DexKitCallConfirmFingerprint.bind(descriptors, classLoader);
+            return true;
+        });
+        result.conversationProtection = guarded("conversation_protection",
+                result.conversationProtectionErrors, () -> {
+            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+            for (String path : DexKitConversationProtectionFingerprint.paths()) {
+                descriptors.put(path, schema.string(path, ""));
+            }
+            DexKitConversationProtectionFingerprint.bind(descriptors, classLoader);
+            return true;
+        });
+        result.chatLimits = guarded("chat_limits", result.chatLimitsErrors, () -> {
+            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+            for (String path : DexKitChatLimitsFingerprint.paths()) {
+                descriptors.put(path, schema.string(path, ""));
+            }
+            DexKitChatLimitsFingerprint.bind(descriptors, classLoader);
+            return true;
+        });
+        result.saveMedia = guarded("save_media", result.saveMediaErrors, () -> {
+            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+            for (String path : DexKitSaveMediaFingerprint.paths()) {
+                descriptors.put(path, schema.string(path, ""));
+            }
+            DexKitSaveMediaFingerprint.bind(descriptors, classLoader);
+            return true;
+        });
         for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
                 : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
             List<String> errors = result.videoAdsErrors.get(route);
@@ -138,6 +185,29 @@ final class SymbolPreflight {
                     VideoAdsTargets.bindings(schema, route), errors));
         }
         return result;
+    }
+
+    static boolean checkUpdatePopups(SymbolProfile schema, ClassLoader loader,
+                                     List<String> errors) {
+        Class<?> reviewOwner = load(schema.string(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_CLASS, ""),
+                loader, errors);
+        if (reviewOwner != null && DexKitUpdatePopupsFingerprint.reviewMethod(
+                reviewOwner, schema.string(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_METHOD, "")) == null) {
+            errors.add("inapp_review gate signature changed");
+        }
+        Class<?> mgrOwner = load(schema.string(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_MANAGER_CLASS, ""),
+                loader, errors);
+        if (mgrOwner != null && DexKitUpdatePopupsFingerprint.updatePushMethod(
+                mgrOwner, schema.string(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_PUSH_METHOD, "")) == null) {
+            errors.add("update_push signature changed");
+        }
+        Class<?> badgeOwner = load(schema.string(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_BADGE_CLASS, ""),
+                loader, errors);
+        if (badgeOwner != null && DexKitUpdatePopupsFingerprint.updateBadgeMethod(
+                badgeOwner, schema.string(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_BADGE_METHOD, "")) == null) {
+            errors.add("update_badge signature changed");
+        }
+        return errors.isEmpty();
     }
 
     static boolean checkDexkitStoryAds(ClassLoader loader, String ownerName,
@@ -153,6 +223,24 @@ final class SymbolPreflight {
             errors.add("story-ad owner, constructors, or binder signature changed");
         } catch (Throwable throwable) {
             errors.add(familyError("story_ads", throwable));
+        }
+        return false;
+    }
+
+    static boolean checkDexkitNotifications(ClassLoader loader, String ownerName,
+                                            List<String> errors) {
+        if (ownerName == null || ownerName.isEmpty()) {
+            errors.add("notification input holder is unavailable");
+            return false;
+        }
+        try {
+            Class<?> owner = Class.forName(ownerName, false, loader);
+            if (DexKitNotificationFingerprint.inputHolderConstructor(owner) != null) {
+                return true;
+            }
+            errors.add("notification input holder constructor signature changed");
+        } catch (Throwable throwable) {
+            errors.add(familyError("notifications", throwable));
         }
         return false;
     }
@@ -541,6 +629,30 @@ final class SymbolPreflight {
         if (typingOwner != null) {
             checkChatTyping(typingOwner,
                     schema.string("symbols.chat.send_typing_method", ""), splitOwner, errors);
+        }
+        return errors.isEmpty();
+    }
+
+    static boolean checkStatusPrivacyOnline(SymbolProfile schema, ClassLoader loader,
+                                            List<String> errors) {
+        Class<?> prefClass = load(schema.string(
+                DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS, ""), loader, errors);
+        String prefMethod = schema.string(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD, "");
+        if (prefClass != null
+                && DexKitChatFingerprint.onlinePrefMethod(prefClass, prefMethod) == null) {
+            errors.add(prefClass.getName() + "#" + prefMethod + " online pref signature changed");
+        }
+        Class<?> manager = load(schema.string(
+                DexKitChatFingerprint.ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, ""), loader, errors);
+        String lastActive = schema.string(DexKitChatFingerprint.ANCHOR_ONLINE_LAST_ACTIVE_METHOD, "");
+        String friends = schema.string(DexKitChatFingerprint.ANCHOR_ONLINE_FRIENDS_METHOD, "");
+        if (manager != null) {
+            if (DexKitChatFingerprint.onlineLastActiveMethod(manager, lastActive) == null) {
+                errors.add(manager.getName() + "#" + lastActive + " last-active signature changed");
+            }
+            if (DexKitChatFingerprint.onlineFriendsMethod(manager, friends) == null) {
+                errors.add(manager.getName() + "#" + friends + " online-friends signature changed");
+            }
         }
         return errors.isEmpty();
     }
@@ -1152,14 +1264,9 @@ final class SymbolPreflight {
         if (!"SaveActiveTimePasscodeSetting".equals(prefKey)) {
             errors.add("passcode preference key changed");
         }
-        Class<?> reader = load(schema.string("symbols.passcode.prefs_int_reader_class", ""),
-                loader, errors);
-        if (reader != null) {
-            staticMethodExact(reader,
-                    schema.string("symbols.passcode.prefs_int_reader_method", ""),
-                    Integer.TYPE, errors, Integer.TYPE, String.class, Boolean.TYPE);
-        }
-        return errors.isEmpty();
+        return checkDexkitPasscodeReader(loader,
+                schema.string("symbols.passcode.prefs_int_reader_class", ""),
+                schema.string("symbols.passcode.prefs_int_reader_method", ""), errors);
     }
 
     /** Shared keyed config reader: exact static {@code (String, int) -> int} shape. */
@@ -1475,6 +1582,7 @@ final class SymbolPreflight {
         boolean zinstantFeed;
         boolean statusPrivacySeen;
         boolean statusPrivacyTyping;
+        boolean statusPrivacyOnline;
         boolean storySeen;
         boolean storySuggested;
         boolean passcodeGrace;
@@ -1494,6 +1602,12 @@ final class SymbolPreflight {
         boolean recall;
         boolean miniChat;
         boolean translation;
+        boolean notifications;
+        boolean updatePopups;
+        boolean callConfirm;
+        boolean conversationProtection;
+        boolean chatLimits;
+        boolean saveMedia;
         final List<String> inboxMediaErrors = new ArrayList<>();
         final List<String> inboxCategoryErrors = new ArrayList<>();
         final List<String> meErrors = new ArrayList<>();
@@ -1502,6 +1616,7 @@ final class SymbolPreflight {
         final List<String> zinstantFeedErrors = new ArrayList<>();
         final List<String> statusPrivacySeenErrors = new ArrayList<>();
         final List<String> statusPrivacyTypingErrors = new ArrayList<>();
+        final List<String> statusPrivacyOnlineErrors = new ArrayList<>();
         final List<String> storySeenErrors = new ArrayList<>();
         final List<String> storySuggestedErrors = new ArrayList<>();
         final List<String> passcodeGraceErrors = new ArrayList<>();
@@ -1521,6 +1636,12 @@ final class SymbolPreflight {
         final List<String> recallErrors = new ArrayList<>();
         final List<String> miniChatErrors = new ArrayList<>();
         final List<String> translationErrors = new ArrayList<>();
+        final List<String> notificationsErrors = new ArrayList<>();
+        final List<String> updatePopupsErrors = new ArrayList<>();
+        final List<String> callConfirmErrors = new ArrayList<>();
+        final List<String> conversationProtectionErrors = new ArrayList<>();
+        final List<String> chatLimitsErrors = new ArrayList<>();
+        final List<String> saveMediaErrors = new ArrayList<>();
 
         String reason(List<String> errors) {
             return errors.isEmpty() ? "structural preflight failed" : String.join("; ", errors);
@@ -1537,6 +1658,7 @@ final class SymbolPreflight {
             if (zinstantFeed) count++;
             if (statusPrivacySeen) count++;
             if (statusPrivacyTyping) count++;
+            if (statusPrivacyOnline) count++;
             if (storySeen) count++;
             if (storySuggested) count++;
             if (passcodeGrace) count++;
@@ -1556,12 +1678,18 @@ final class SymbolPreflight {
             if (recall) count++;
             if (miniChat) count++;
             if (translation) count++;
+            if (notifications) count++;
+            if (updatePopups) count++;
+            if (callConfirm) count++;
+            if (conversationProtection) count++;
+            if (chatLimits) count++;
+            if (saveMedia) count++;
             for (Boolean resolved : videoAds.values()) if (Boolean.TRUE.equals(resolved)) count++;
             return count;
         }
 
         int total() {
-            return 27 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
+            return 34 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
         }
 
         /** Per-family outcome, for a probe row that has to be read without the source at hand. */
@@ -1575,6 +1703,7 @@ final class SymbolPreflight {
             append(value, "zinstant_feed", zinstantFeed);
             append(value, "status_privacy_seen", statusPrivacySeen);
             append(value, "status_privacy_typing", statusPrivacyTyping);
+            append(value, "status_privacy_online", statusPrivacyOnline);
             append(value, "story_seen", storySeen);
             append(value, "story_suggested", storySuggested);
             append(value, "passcode_grace", passcodeGrace);
@@ -1594,6 +1723,12 @@ final class SymbolPreflight {
             append(value, "recall", recall);
             append(value, "mini_chat", miniChat);
             append(value, "translation", translation);
+            append(value, "notifications", notifications);
+            append(value, "update_popups", updatePopups);
+            append(value, "call_confirm", callConfirm);
+            append(value, "conversation_protection", conversationProtection);
+            append(value, "chat_limits", chatLimits);
+            append(value, "save_media", saveMedia);
             for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
                     : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
                 append(value, route.family(), Boolean.TRUE.equals(videoAds.get(route)));

@@ -2,9 +2,14 @@ package com.ez.zalopatch.xposed.core;
 
 import android.content.Context;
 
+import com.ez.zalopatch.DexKitCallConfirmFingerprint;
+import com.ez.zalopatch.DexKitChatLimitsFingerprint;
+import com.ez.zalopatch.DexKitConversationProtectionFingerprint;
 import com.ez.zalopatch.DexKitOverlay;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
+import com.ez.zalopatch.DexKitNotificationFingerprint;
 import com.ez.zalopatch.DexKitRecallFingerprint;
+import com.ez.zalopatch.DexKitSaveMediaFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
 import com.ez.zalopatch.DexKitTranslationFingerprint;
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
@@ -16,29 +21,40 @@ import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.ZaloArtifactState;
 import com.ez.zalopatch.xposed.features.BottomTabsFeature;
+import com.ez.zalopatch.xposed.features.BackupMediaAgeFeature;
 import com.ez.zalopatch.xposed.features.BackupPushFeature;
 import com.ez.zalopatch.xposed.features.AdtimaOfflineTrackingFeature;
+import com.ez.zalopatch.xposed.features.CallConfirmFeature;
 import com.ez.zalopatch.xposed.features.CallRecordingProbeFeature;
 import com.ez.zalopatch.xposed.features.CallRecordingFeature;
 import com.ez.zalopatch.xposed.features.ChatFeature;
+import com.ez.zalopatch.xposed.features.ChatLimitsFeature;
+import com.ez.zalopatch.xposed.features.ConversationProtectionFeature;
+import com.ez.zalopatch.xposed.features.GroupAllMuteFeature;
 import com.ez.zalopatch.xposed.features.InboxFeature;
 import com.ez.zalopatch.xposed.features.InteractionTraceFeature;
 import com.ez.zalopatch.xposed.features.MeCleanupFeature;
 import com.ez.zalopatch.xposed.features.MediaFeature;
 import com.ez.zalopatch.xposed.features.MiniChatFeature;
+import com.ez.zalopatch.xposed.features.NetworkDohFeature;
 import com.ez.zalopatch.xposed.features.OriginalPhotoFeature;
 import com.ez.zalopatch.xposed.features.NotificationFeature;
 import com.ez.zalopatch.xposed.features.PasscodeGraceFeature;
 import com.ez.zalopatch.xposed.features.RecallGuardFeature;
 import com.ez.zalopatch.xposed.features.RuntimeDiscoveryFeature;
+import com.ez.zalopatch.xposed.features.SaveMediaFeature;
 import com.ez.zalopatch.xposed.features.SettingsEntranceFeature;
 import com.ez.zalopatch.xposed.features.StatusPrivacyFeature;
 import com.ez.zalopatch.xposed.features.SponsoredPlacementsFeature;
+import com.ez.zalopatch.xposed.features.StrangerNotificationFeature;
 import com.ez.zalopatch.xposed.features.StoryPrivacyFeature;
 import com.ez.zalopatch.xposed.features.StoryAdFeature;
 import com.ez.zalopatch.xposed.features.SymbolSchemaHealthFeature;
 import com.ez.zalopatch.xposed.features.TelemetryFeature;
 import com.ez.zalopatch.xposed.features.TranslationFeature;
+import com.ez.zalopatch.xposed.features.UiNagsFeature;
+import com.ez.zalopatch.xposed.features.UpdatePopupFeature;
+import com.ez.zalopatch.xposed.features.VoiceNoteQualityFeature;
 import com.ez.zalopatch.xposed.features.WebLinkExternalizeFeature;
 import com.ez.zalopatch.xposed.features.ZcloudBannerFeature;
 import com.ez.zalopatch.xposed.features.ZinstantFeature;
@@ -128,6 +144,7 @@ public final class MainFeatures {
         boolean storySuggestedReady = exactValid && exactPreflight != null && exactPreflight.storySuggested;
         boolean originalPhotoReady = exactValid && exactPreflight != null && exactPreflight.originalPhoto;
         boolean adtimaReady = exactValid && exactPreflight != null && exactPreflight.adtima;
+        boolean updatePopupsReady = exactValid && exactPreflight != null && exactPreflight.updatePopups;
         String adtimaReason = exactPreflight == null
                 ? "exact-profile or current-host DexKit bindings unavailable"
                 : exactPreflight.reason(exactPreflight.adtimaErrors);
@@ -141,6 +158,7 @@ public final class MainFeatures {
             storySuggestedReady = overlay.families.storySuggested;
             originalPhotoReady = overlay.families.originalPhoto;
             adtimaReady = overlay.families.adtima;
+            updatePopupsReady = overlay.families.updatePopups;
             if (!adtimaReady) adtimaReason = preflight.reason(preflight.adtimaErrors);
         }
         String sponsoredPlacementError = "";
@@ -153,29 +171,66 @@ public final class MainFeatures {
         }
         features.add(new SponsoredPlacementsFeature(classLoader, sponsoredPlacementReady,
                 sponsoredPlacementError));
+        features.add(new NetworkDohFeature(classLoader, sponsoredPlacementReady));
+        features.add(new StrangerNotificationFeature(classLoader, sponsoredPlacementReady,
+                sponsoredPlacementError));
+        features.add(new UpdatePopupFeature(classLoader, updatePopupsReady));
+        features.add(new UiNagsFeature(classLoader, sponsoredPlacementReady));
         features.add(new OriginalPhotoFeature(classLoader, originalPhotoReady,
                 preflight == null || preflight.originalPhotoErrors.isEmpty()
                         ? "no exact-profile binding or unique photo relationship match"
                         : preflight.reason(preflight.originalPhotoErrors)));
         SymbolProfile composed = SymbolSchema.activeForHooks(context);
+        boolean callConfirmReady = preflight != null && preflight.callConfirm
+                && DexKitOverlayPreflight.anchorsQualified(hookActive, composed, overlay.resolved,
+                        DexKitCallConfirmFingerprint.paths().toArray(new String[0]));
+        features.add(new CallConfirmFeature(classLoader, callConfirmReady,
+                preflight == null || preflight.callConfirmErrors.isEmpty()
+                        ? "call confirmation route requires exact-profile or current-host discovery"
+                        : preflight.reason(preflight.callConfirmErrors)));
+        boolean conversationGuardReady = preflight != null && preflight.conversationProtection
+                && DexKitOverlayPreflight.anchorsQualified(hookActive, composed, overlay.resolved,
+                        DexKitConversationProtectionFingerprint.paths().toArray(new String[0]));
+        features.add(new ConversationProtectionFeature(classLoader,
+                sponsoredPlacementReady, sponsoredPlacementError,
+                conversationGuardReady,
+                preflight == null || preflight.conversationProtectionErrors.isEmpty()
+                        ? "screenshot guard route requires exact-profile or current-host discovery"
+                        : preflight.reason(preflight.conversationProtectionErrors)));
+        boolean quickMessagesReady = preflight != null && preflight.chatLimits
+                && DexKitOverlayPreflight.anchorsQualified(hookActive, composed, overlay.resolved,
+                        DexKitChatLimitsFingerprint.paths().toArray(new String[0]));
+        features.add(new ChatLimitsFeature(classLoader,
+                quickMessagesReady,
+                preflight == null || preflight.chatLimitsErrors.isEmpty()
+                        ? "quick-message route requires exact-profile or current-host discovery"
+                        : preflight.reason(preflight.chatLimitsErrors),
+                sponsoredPlacementReady, sponsoredPlacementError));
         if (mainProcess) {
             features.add(new MiniChatFeature(classLoader,
-                    DexKitFamilyResolver.anchorsQualified(hookActive, composed, overlay.resolved,
+                    DexKitOverlayPreflight.anchorsQualified(hookActive, composed, overlay.resolved,
                     DexKitMiniChatFingerprint.paths().toArray(new String[0]))));
         }
         boolean storyAdsQualified = preflight != null && preflight.storyAds
-                && DexKitFamilyResolver.anchorsQualified(hookActive, composed, overlay.resolved,
+                && DexKitOverlayPreflight.anchorsQualified(hookActive, composed, overlay.resolved,
                         DexKitStoryAdFingerprint.ANCHOR_CLASS, DexKitStoryAdFingerprint.ANCHOR_BIND);
         features.add(new StoryAdFeature(classLoader, storyAdsQualified,
                 preflight == null ? "story-ad bindings unavailable"
                         : !preflight.storyAds ? preflight.reason(preflight.storyAdsErrors)
                         : "story-ad bindings require exact-profile or current-host discovery"));
+        boolean groupAllMuteQualified = preflight != null && preflight.notifications
+                && DexKitOverlayPreflight.anchorsQualified(hookActive, composed, overlay.resolved,
+                        DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS);
+        features.add(new GroupAllMuteFeature(classLoader, groupAllMuteQualified,
+                preflight == null ? "notification input holder bindings unavailable"
+                        : !preflight.notifications ? preflight.reason(preflight.notificationsErrors)
+                        : "notification input holder requires exact-profile or current-host discovery"));
         java.util.EnumMap<DexKitVideoAdsFingerprint.Route, Boolean> videoReady =
                 new java.util.EnumMap<>(DexKitVideoAdsFingerprint.Route.class);
         for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
             videoReady.put(route, preflight != null
                     && Boolean.TRUE.equals(preflight.videoAds.get(route))
-                    && DexKitFamilyResolver.anchorsQualified(hookActive, composed,
+                    && DexKitOverlayPreflight.anchorsQualified(hookActive, composed,
                             overlay.resolved, route.anchors()));
         }
         features.add(new VideoAdsFeature(classLoader, videoReady));
@@ -235,7 +290,7 @@ public final class MainFeatures {
             features.add(new ChatFeature(classLoader, preflight.chatReaction,
                     preflight.reason(preflight.chatReactionErrors)));
             boolean recallReady = preflight.recall
-                    && DexKitFamilyResolver.anchorsQualified(hookActive, composed,
+                    && DexKitOverlayPreflight.anchorsQualified(hookActive, composed,
                             overlay.resolved,
                             DexKitRecallFingerprint.paths().toArray(new String[0]));
             features.add(new RecallGuardFeature(classLoader, recallReady,
@@ -243,7 +298,7 @@ public final class MainFeatures {
                             ? "recall coordinator route requires exact-profile or current-host discovery"
                             : preflight.reason(preflight.recallErrors)));
             boolean translationReady = preflight.translation
-                    && DexKitFamilyResolver.anchorsQualified(hookActive, composed,
+                    && DexKitOverlayPreflight.anchorsQualified(hookActive, composed,
                             overlay.resolved,
                             DexKitTranslationFingerprint.paths().toArray(new String[0]));
             features.add(new TranslationFeature(classLoader, translationReady,
@@ -258,7 +313,21 @@ public final class MainFeatures {
                 features.add(new BackupPushFeature(classLoader,
                         preflight.backupScheduled,
                         preflight.reason(preflight.backupScheduledErrors)));
+                features.add(new BackupMediaAgeFeature(classLoader,
+                        preflight.passcodeGrace,
+                        preflight.reason(preflight.passcodeGraceErrors)));
             }
+            features.add(new VoiceNoteQualityFeature(classLoader,
+                    preflight.passcodeGrace,
+                    preflight.reason(preflight.passcodeGraceErrors)));
+            boolean saveMediaReady = preflight.saveMedia
+                    && DexKitOverlayPreflight.anchorsQualified(hookActive, composed,
+                            overlay.resolved,
+                            DexKitSaveMediaFingerprint.paths().toArray(new String[0]));
+            features.add(new SaveMediaFeature(classLoader, saveMediaReady,
+                    preflight.saveMediaErrors.isEmpty()
+                            ? "save-media route requires exact-profile or current-host discovery"
+                            : preflight.reason(preflight.saveMediaErrors)));
             addCallRecording(features, classLoader);
             addMedia(features, classLoader);
             features.add(new CallRecordingProbeFeature(classLoader));
@@ -291,7 +360,8 @@ public final class MainFeatures {
                                          SymbolPreflight.Result preflight) {
         features.add(new StatusPrivacyFeature(classLoader,
                 preflight.statusPrivacySeen, preflight.reason(preflight.statusPrivacySeenErrors),
-                preflight.statusPrivacyTyping, preflight.reason(preflight.statusPrivacyTypingErrors)));
+                preflight.statusPrivacyTyping, preflight.reason(preflight.statusPrivacyTypingErrors),
+                preflight.statusPrivacyOnline, preflight.reason(preflight.statusPrivacyOnlineErrors)));
     }
 
     private static void addPasscodeGrace(List<Feature> features, ClassLoader classLoader,
@@ -425,6 +495,10 @@ public final class MainFeatures {
             preflight.statusPrivacyTyping = true;
             preflight.statusPrivacyTypingErrors.clear();
         }
+        if (overlay.statusPrivacyOnline && !preflight.statusPrivacyOnline) {
+            preflight.statusPrivacyOnline = true;
+            preflight.statusPrivacyOnlineErrors.clear();
+        }
         if (overlay.webview && !preflight.webviewExternalize) {
             preflight.webviewExternalize = true;
             preflight.webviewErrors.clear();
@@ -476,6 +550,30 @@ public final class MainFeatures {
             preflight.recall = true;
             preflight.recallErrors.clear();
         }
+        if (overlay.notifications && !preflight.notifications) {
+            preflight.notifications = true;
+            preflight.notificationsErrors.clear();
+        }
+        if (overlay.updatePopups && !preflight.updatePopups) {
+            preflight.updatePopups = true;
+            preflight.updatePopupsErrors.clear();
+        }
+        if (overlay.callConfirm && !preflight.callConfirm) {
+            preflight.callConfirm = true;
+            preflight.callConfirmErrors.clear();
+        }
+        if (overlay.conversationProtection && !preflight.conversationProtection) {
+            preflight.conversationProtection = true;
+            preflight.conversationProtectionErrors.clear();
+        }
+        if (overlay.chatLimits && !preflight.chatLimits) {
+            preflight.chatLimits = true;
+            preflight.chatLimitsErrors.clear();
+        }
+        if (overlay.saveMedia && !preflight.saveMedia) {
+            preflight.saveMedia = true;
+            preflight.saveMediaErrors.clear();
+        }
     }
 
     /** A neighbouring-release candidate and the structural preflight that selected it. */
@@ -520,10 +618,13 @@ public final class MainFeatures {
 
     private static void addInbox(List<Feature> features, ClassLoader classLoader,
                                  SymbolPreflight.Result preflight) {
-        boolean hideMedia = HookConfig.isEnabled(Tweaks.KEY_HIDE_MEDIA_BOX);
-        boolean filterCategories = HookConfig.isEnabled(Tweaks.KEY_FILTER_POPOVER_CATEGORIES);
+        boolean hideBox = HookConfig.isEnabled(Tweaks.KEY_HIDE_MEDIA_BOX)
+                || HookConfig.isEnabled(Tweaks.KEY_HIDE_BUSINESS_BOX);
+        boolean filterCategories = HookConfig.isEnabled(Tweaks.KEY_FILTER_POPOVER_CATEGORIES)
+                || HookConfig.isEnabled(Tweaks.KEY_HIDE_ZSTYLE_OA)
+                || HookConfig.isEnabled(Tweaks.KEY_HIDE_OA_CHATS);
         features.add(new InboxFeature(classLoader,
-                !hideMedia || preflight.inboxMedia,
+                !hideBox || preflight.inboxMedia,
                 preflight.reason(preflight.inboxMediaErrors),
                 !filterCategories || preflight.inboxCategories,
                 preflight.reason(preflight.inboxCategoryErrors),

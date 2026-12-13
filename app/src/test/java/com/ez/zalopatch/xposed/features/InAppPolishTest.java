@@ -22,9 +22,13 @@ public final class InAppPolishTest {
         assertTrue(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_DISABLE_EVENT_ANALYTICS));
         assertTrue(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_BACKUP_FREQUENT_PUSH));
         assertTrue(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_PASSCODE_GRACE));
+        assertTrue(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_BLOCK_SEEN_STATUS));
+        assertTrue(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_KEEP_RECALLED_TEXT));
 
         assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-        assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_BLOCK_SEEN_STATUS));
+        assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_BLOCK_DELIVERY_STATUS));
+        assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_MANUAL_MARK_READ_BUTTON));
+        assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_VIEW_ONLINE_PRIVATELY));
         assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_HIDE_PROMO_SERVICES));
         assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_DEFAULT_INBOX_FILTER));
         assertFalse(InAppSettingsHost.hasCoupledRows(Tweaks.KEY_BACKUP_PUSH_INTERVAL));

@@ -51,15 +51,23 @@ public final class DexKitInboxFingerprint {
      * part of the gate.
      */
     public static final String ANCHOR_MEDIA_BOX_ITEM = "symbols.inbox.media_box_item_class";
+    public static final String ANCHOR_BIZ_BOX_ITEM = "symbols.inbox.biz_box_item_class";
+    public static final String ANCHOR_DPN_FIELD = "symbols.inbox.conversation_dpn_field";
 
     public static final String QUERY_CATEGORY_USERS = "inbox.category_users";
 
     public static final String QUERY_ROW_UID_METHODS = "inbox.row_uid_methods";
 
     public static final String QUERY_MEDIA_BOX_UID = "inbox.media_box_uid";
+    public static final String QUERY_BIZ_BOX_UID = "inbox.biz_box_uid";
+    public static final String QUERY_DPN_TOSTRING = "inbox.dpn_tostring";
 
     /** Synthetic UID the media-box row reports; it is not a real conversation id. */
     public static final String MEDIA_BOX_SENTINEL = "-8";
+    /** Synthetic UID the business-box row reports; it is not a real conversation id. */
+    public static final String BIZ_BOX_SENTINEL = "-20251126";
+    public static final List<String> DPN_TOSTRING_STRINGS = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("{uid: ", ", dpn: "));
 
     public static final String CONVERSATION_CLASS =
             "com.zing.zalo.data.chat.model.tabmessage.Conversation";
@@ -329,6 +337,67 @@ public final class DexKitInboxFingerprint {
             return new MediaBoxResolution("", "", "no_row_shape");
         }
         return new MediaBoxResolution("", "", "ambiguous_media_box_row");
+    }
+
+    /**
+     * Resolves the Business Box row from {@code -20251126}-returning no-arg String accessors.
+     * Qualifying rows hold one Conversation field and declare a {@code (Conversation, String)}
+     * constructor.
+     */
+    public static MediaBoxResolution resolveBizBoxUid(List<MediaBoxCandidate> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return new MediaBoxResolution("", "", "no_biz_box_row");
+        }
+        Set<String> owners = new LinkedHashSet<>();
+        String method = "";
+        for (MediaBoxCandidate candidate : candidates) {
+            if (candidate == null || candidate.owner.isEmpty() || candidate.method.isEmpty()
+                    || candidate.conversationFields != 1 || !candidate.conversationConstructor) {
+                continue;
+            }
+            owners.add(candidate.owner);
+            if (method.isEmpty()) {
+                method = candidate.method;
+            }
+        }
+        if (owners.size() == 1) {
+            return new MediaBoxResolution(owners.iterator().next(), method, "resolved");
+        }
+        return new MediaBoxResolution("", "",
+                owners.isEmpty() ? "no_row_shape" : "ambiguous_biz_box_row");
+    }
+
+    /**
+     * Resolves the Conversation display-name ({@code dpn}) String field from the
+     * {@code "{uid: " + uid + ", dpn: " + dpn + "}"} {@code toString()} hit by subtracting
+     * the already-resolved {@code uid} field.
+     */
+    public static Resolution resolveDpnField(List<MethodHit> hits, String uidField,
+                                             List<String> conversationStringFields) {
+        if (hits == null || hits.isEmpty() || uidField == null || uidField.isEmpty()) {
+            return new Resolution("", "no_dpn_hits");
+        }
+        Set<String> dpnFields = new LinkedHashSet<>();
+        for (MethodHit hit : hits) {
+            if (hit == null || hit.usedFields == null) {
+                continue;
+            }
+            for (String used : hit.usedFields) {
+                String field = fieldName(used);
+                if (field.isEmpty() || uidField.equals(field)
+                        || !CONVERSATION_CLASS.equals(fieldOwner(used))) {
+                    continue;
+                }
+                if (conversationStringFields != null && !conversationStringFields.contains(field)) {
+                    continue;
+                }
+                dpnFields.add(field);
+            }
+        }
+        if (dpnFields.size() == 1) {
+            return new Resolution(dpnFields.iterator().next(), "resolved");
+        }
+        return new Resolution("", dpnFields.isEmpty() ? "no_dpn_field" : "ambiguous_dpn_field");
     }
 
     static String fieldName(String qualified) {

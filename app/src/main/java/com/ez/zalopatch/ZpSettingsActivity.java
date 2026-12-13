@@ -294,6 +294,8 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         onRestartStateChanged(false);
         int message = result == ZaloRestart.Result.SENT
                 ? R.string.zp_restart_sent
+                : result == ZaloRestart.Result.APPLIED_NEXT_LAUNCH
+                ? R.string.zp_config_applied_next_launch
                 : result == ZaloRestart.Result.MANUAL ? R.string.zp_config_manual_restart
                 : result == ZaloRestart.Result.ROOT_DENIED
                 ? R.string.zp_restart_root_denied

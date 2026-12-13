@@ -116,6 +116,15 @@ public final class DexKitAnchors {
         // Inbox Media Box row: the sentinel accessor's owner. The accessor name is
         // re-read from the resolved class, so it is not an anchor of its own.
         ANCHORS.add(new Anchor("symbols.inbox.media_box_item_class", Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitInboxFingerprint.ANCHOR_BIZ_BOX_ITEM, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitInboxFingerprint.ANCHOR_DPN_FIELD, Kind.FIELD));
+        // Update & in-app review popup gates.
+        ANCHORS.add(new Anchor(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_MANAGER_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_PUSH_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_BADGE_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_BADGE_METHOD, Kind.METHOD));
         // Chat seen/typing repository family: the message repository that owns the
         // distinctive seen-ack and typing send shapes.
         ANCHORS.add(new Anchor("symbols.chat.message_repository_class", Kind.CLASS));
@@ -214,6 +223,51 @@ public final class DexKitAnchors {
         }
         for (String name : DexKitTranslationFingerprint.FIELDS) {
             ANCHORS.add(new Anchor(DexKitTranslationFingerprint.PREFIX + name, Kind.FIELD));
+        }
+        // Notification InputDataHolder for muting @All in already-muted groups.
+        ANCHORS.add(new Anchor(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, Kind.CLASS));
+        // Privacy & anti-recall upgrades: ACK transport, manual mark-read, online privacy, deferred undo.
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_SEEN_TRANSPORT_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_SEEN_TRANSPORT_SEEN_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_ACK_OWNER, Kind.FIELD));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_SINGLETON, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_BY_UID, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_ONLINE_LAST_ACTIVE_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitChatFingerprint.ANCHOR_ONLINE_FRIENDS_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitRecallFingerprint.PENDING_REPO_CLASS, Kind.CLASS));
+        ANCHORS.add(new Anchor(DexKitRecallFingerprint.PENDING_METHOD, Kind.METHOD));
+        ANCHORS.add(new Anchor(DexKitRecallFingerprint.PENDING_ENTRY_CLASS, Kind.CLASS));
+        // Chat safety & ergonomics families: call confirmation, protection guard, quick-message caps.
+        for (String name : DexKitCallConfirmFingerprint.CLASSES) {
+            ANCHORS.add(new Anchor(DexKitCallConfirmFingerprint.PREFIX + name, Kind.CLASS));
+        }
+        for (String name : DexKitCallConfirmFingerprint.METHODS) {
+            ANCHORS.add(new Anchor(DexKitCallConfirmFingerprint.PREFIX + name, Kind.METHOD));
+        }
+        for (String name : DexKitConversationProtectionFingerprint.CLASSES) {
+            ANCHORS.add(new Anchor(DexKitConversationProtectionFingerprint.PREFIX + name, Kind.CLASS));
+        }
+        for (String name : DexKitConversationProtectionFingerprint.METHODS) {
+            ANCHORS.add(new Anchor(DexKitConversationProtectionFingerprint.PREFIX + name, Kind.METHOD));
+        }
+        for (String name : DexKitChatLimitsFingerprint.CLASSES) {
+            ANCHORS.add(new Anchor(DexKitChatLimitsFingerprint.PREFIX + name, Kind.CLASS));
+        }
+        for (String name : DexKitChatLimitsFingerprint.METHODS) {
+            ANCHORS.add(new Anchor(DexKitChatLimitsFingerprint.PREFIX + name, Kind.METHOD));
+        }
+        // Native save-media surfaces (avatar/cover viewers, feed menus, story viewer).
+        for (String name : DexKitSaveMediaFingerprint.CLASSES) {
+            ANCHORS.add(new Anchor(DexKitSaveMediaFingerprint.PREFIX + name, Kind.CLASS));
+        }
+        for (String name : DexKitSaveMediaFingerprint.METHODS) {
+            ANCHORS.add(new Anchor(DexKitSaveMediaFingerprint.PREFIX + name, Kind.METHOD));
+        }
+        for (String name : DexKitSaveMediaFingerprint.FIELDS) {
+            ANCHORS.add(new Anchor(DexKitSaveMediaFingerprint.PREFIX + name, Kind.FIELD));
         }
     }
 

@@ -2,7 +2,7 @@ package com.ez.zalopatch;
 
 /** Initializes the inspected native recorder before ZRTC publishes it to either audio thread. */
 public final class ZrtcRecorderGuard {
-    private static boolean loaded;
+    private static volatile boolean loaded;
     private static String loadError;
 
     private ZrtcRecorderGuard() { }
@@ -24,13 +24,30 @@ public final class ZrtcRecorderGuard {
         return loaded ? nativePrepare() : -2;
     }
 
-    /** Returns null only after the loaded native build is classified safely. */
+    public static synchronized String errorForState(int state) {
+        return errorForState(state, loadError);
+    }
+
+    static String errorForState(int state, String failure) {
+        switch (state) {
+            case 1:
+            case 2:
+                return null;
+            case -2:
+                return "Recorder guard load failed: " + failure;
+            case 0:
+                return "ZRTC native library is not loaded";
+            case -3:
+                return "ZRTC FileRecorderImpl symbols not found";
+            case -4:
+                return "ZRTC FileRecorderImpl layout unsupported by recorder guard";
+            default:
+                return "Inspected native recorder requires its initialization guard";
+        }
+    }
+
     public static synchronized String prepare() {
-        int state = status();
-        if (!loaded) return "Recorder guard load failed: " + loadError;
-        if (state == 1 || state == 2) return null;
-        return state == 0 ? "ZRTC native library is not loaded"
-                : "Inspected native recorder requires its initialization guard";
+        return errorForState(status(), loadError);
     }
 
     public static int constructions() { return loaded ? nativeConstructions() : 0; }

@@ -9,6 +9,19 @@
 
     <!-- Dashboard -->
     <string name="zp_restart_title">Restart Zalo</string>
+    <string name="zp_lsposed_scope_title">Request LSPosed scope</string>
+    <string name="zp_lsposed_scope_in_scope">In scope</string>
+    <string name="zp_lsposed_scope_in_scope_current_user">In scope (this user)</string>
+    <string name="zp_lsposed_scope_missing">Not in scope</string>
+    <string name="zp_lsposed_scope_requesting">Requesting</string>
+    <string name="zp_lsposed_scope_already">Already in LSPosed scope</string>
+    <string name="zp_lsposed_scope_granted">LSPosed scope granted. Restart Zalo to activate.</string>
+    <string name="zp_lsposed_scope_granted_next_launch">LSPosed scope granted. Open Zalo to activate.</string>
+    <string name="zp_lsposed_scope_failed">LSPosed scope request failed</string>
+    <string name="zp_lsposed_scope_failed_detail">LSPosed scope request failed: %1$s</string>
+    <string name="zp_lsposed_scope_unavailable">LSPosed service unavailable</string>
+    <string name="zp_lsposed_scope_clone_prompt">Add %1$s to LSPosed scope?</string>
+    <string name="zp_lsposed_scope_request_action">Request</string>
     <string name="zp_restart_sent">Restart command sent</string>
     <string name="zp_restart_root_denied">Root not available</string>
     <string name="zp_restart_failed">Restart command failed</string>
@@ -48,6 +61,9 @@
     </plurals>
     <string name="zp_dashboard_no_pending_chip">No pending changes</string>
     <string name="zp_dashboard_restart_required_chip">Restart to activate</string>
+    <string name="zp_dashboard_next_launch_chip">Applies on next launch</string>
+    <string name="zp_dashboard_reloading_chip">Reloading</string>
+    <string name="zp_dashboard_load_failed_chip">Load failed</string>
     <string name="zp_dashboard_identity_summary">Zalo %1$d · %2$s</string>
     <string name="zp_instance_title">Settings instance</string>
     <string name="zp_instance_choose">Choose settings instance</string>
@@ -99,6 +115,10 @@
     <string name="zp_tweak_keep_group_summary">Only when Zalo shows it.</string>
     <string name="zp_tweak_force_messages_home">Use Messages as home</string>
     <string name="zp_tweak_force_messages_home_summary">Opens Messages when launching Zalo. Other tabs remain usable.</string>
+    <string name="zp_tweak_disable_update_popups">Disable update and rating popups</string>
+    <string name="zp_tweak_disable_update_popups_summary">Blocks Play in-app update and review prompts and Zalo update reminders.</string>
+    <string name="zp_tweak_hide_ui_nags">Hide UI nags</string>
+    <string name="zp_tweak_hide_ui_nags_summary">Hides Birthday Hub banners, friend suggestion cards, Discovery red dot, and onboarding tooltips.</string>
     <string name="zp_tweak_hide_qr_wallet">Hide QR Wallet</string>
     <string name="zp_tweak_hide_zcloud">Hide zCloud</string>
     <string name="zp_tweak_hide_zstyle">Hide zStyle</string>
@@ -119,6 +139,12 @@
     <string name="zp_tweak_disable_measurement_bind">Disable Measurement bind</string>
     <string name="zp_tweak_disable_measurement_bind_summary">Blocks selected measurement-service requests and Firebase Analytics event calls. Push services are not targeted.</string>
     <string name="zp_tweak_hide_media_box">Hide Media Box</string>
+    <string name="zp_tweak_hide_business_box">Hide Business Box</string>
+    <string name="zp_tweak_hide_business_box_summary">Hides the Business Box row. Regular Official Account chats stay visible.</string>
+    <string name="zp_tweak_hide_zstyle_oa">Hide zStyle Official Account</string>
+    <string name="zp_tweak_hide_zstyle_oa_summary">Hides zStyle promo chats from Messages. The OA chip still lists them.</string>
+    <string name="zp_tweak_hide_oa_chats">Hide Official Accounts in Messages</string>
+    <string name="zp_tweak_hide_oa_chats_summary">Hides Official Account rows from All. The OA chip still shows them.</string>
     <string name="zp_tweak_hide_zcloud_banner">Hide zCloud banner</string>
     <string name="zp_tweak_inbox_chip_bar">Inbox chip bar</string>
     <string name="zp_tweak_inbox_chip_bar_summary">Shows All, Chats, Groups, OA, and Strangers.</string>
@@ -141,8 +167,16 @@
     <string name="zp_tweak_ask_link_handler_summary">Opens Android’s app picker on tapped links instead of your default browser.</string>
     <string name="zp_tweak_block_seen_status">Block seen status</string>
     <string name="zp_tweak_block_seen_status_summary">Blocks outgoing read receipts while preserving delivery receipts. Incoming read receipts still depend on Zalo’s settings.</string>
+    <string name="zp_tweak_manual_mark_read_button">Manual mark-as-read button</string>
+    <string name="zp_tweak_manual_mark_read_button_summary">Adds a chat toolbar button to send a read receipt for the open chat.</string>
+    <string name="zp_manual_mark_read_action">Mark as read</string>
+    <string name="zp_manual_mark_read_sent">Marked as read</string>
+    <string name="zp_tweak_block_delivery_status">Block delivery receipts</string>
+    <string name="zp_tweak_block_delivery_status_summary">Blocks outgoing delivered acknowledgements. Independent of seen status.</string>
     <string name="zp_tweak_block_typing_status">Block typing status</string>
     <string name="zp_tweak_block_typing_status_summary">Blocks outgoing typing indicators in individual and group chats. Incoming typing indicators are unchanged.</string>
+    <string name="zp_tweak_view_online_privately">View online status privately</string>
+    <string name="zp_tweak_view_online_privately_summary">Bypasses Zalo’s local check that hides friends’ online status when your own status is off.</string>
     <string name="zp_tweak_view_stories_anonymously">View stories anonymously</string>
     <string name="zp_tweak_view_stories_anonymously_summary">Block outbound view receipts for stories and suggested stories. Local watched state, reactions, and replies stay available.</string>
     <string name="zp_tweak_auto_record_calls">Record call audio automatically</string>
@@ -168,9 +202,21 @@
     <string name="zp_tweak_hide_promo_notifications_summary">Blocks reviewed promos. Custom rules can also match chat notifications.</string>
     <string name="zp_tweak_record_notification_history">Record notification history</string>
     <string name="zp_tweak_record_notification_history_summary">Saves a separate private copy of notification text. Turning this off keeps saved history.</string>
+    <string name="zp_group_notification_alerts">Alerts and actions</string>
+    <string name="zp_notif_action_mark_read">Mark as read</string>
+    <string name="zp_tweak_notification_mark_read">Mark as read action</string>
+    <string name="zp_tweak_notification_mark_read_summary">Adds a Mark as read button to chat notifications. Honors Hide seen status.</string>
+    <string name="zp_tweak_notification_mute_group_all">Mute @All in muted groups</string>
+    <string name="zp_tweak_notification_mute_group_all_summary">Suppresses @All alerts in muted groups. Direct mentions still alert.</string>
+    <string name="zp_tweak_notification_cooldown">Notification cooldown</string>
+    <string name="zp_tweak_notification_cooldown_summary">Silences repeat sound and vibration per chat during bursts. Calls always ring.</string>
+    <string name="zp_notification_cooldown_window_title">Cooldown window</string>
+    <string name="zp_tweak_notification_enable_stranger_alerts">Enable Stranger Box alerts</string>
+    <string name="zp_tweak_notification_enable_stranger_alerts_summary">Shows out-of-app notifications for messages in Stranger Box.</string>
 
     <string name="zp_group_bottom_tabs">Bottom tabs</string>
     <string name="zp_group_startup">Startup</string>
+    <string name="zp_group_ui_cleanup">Popups and nags</string>
     <string name="zp_group_inbox_sections">Inbox sections</string>
     <string name="zp_group_category_controls">Category controls</string>
     <string name="zp_default_inbox_filter">Default inbox filter</string>
@@ -185,7 +231,11 @@
     <string name="zp_group_status_privacy">Status privacy</string>
     <string name="zp_group_recall">Recalls</string>
     <string name="zp_tweak_keep_recalled_text">Keep recalled text</string>
-    <string name="zp_tweak_keep_recalled_text_summary">Keeps text recalled by others in 1-on-1 chats. Excludes groups, media, and your own messages; server resync can still remove it.</string>
+    <string name="zp_tweak_keep_recalled_text_summary">Keeps messages recalled by others, including offline recalls synced on reconnect. Your own recalls stay native.</string>
+    <string name="zp_tweak_keep_recalled_groups">Include group chats</string>
+    <string name="zp_tweak_keep_recalled_groups_summary">Keeps messages recalled by others in group chats. Your own recalls stay native.</string>
+    <string name="zp_tweak_keep_recalled_media">Include cached media</string>
+    <string name="zp_tweak_keep_recalled_media_summary">Keeps locally cached photos, videos, voice notes, stickers, GIFs, and files recalled by others.</string>
     <string name="zp_group_translation">Translation</string>
     <string name="zp_tweak_auto_translate">Message translation</string>
     <string name="zp_tweak_auto_translate_summary">Translate chat messages and outgoing drafts without changing stored messages.</string>
@@ -509,6 +559,7 @@
     <string name="zp_delete">Delete</string>
     <string name="zp_config_prepare_required">Settings saved. Restart Zalo to activate.</string>
     <string name="zp_config_manual_restart">Settings saved. Force stop Zalo in App info, then open it to activate.</string>
+    <string name="zp_config_applied_next_launch">Settings saved. Open Zalo to activate.</string>
     <string name="zp_settings_save_failed">Could not save setting. Try again.</string>
     <string name="zp_tweak_prefer_original_photo">Prefer Original photos</string>
     <string name="zp_tweak_prefer_original_photo_summary">Use Zalo’s Original quality for selected photos and supported incoming photo shares. Camera and video keep their normal quality.</string>
@@ -567,4 +618,31 @@
     <string name="zp_update_mode_lspatch_legacy">Legacy LSPatch (API 82)</string>
     <string name="zp_update_mode_other">Other Xposed runtime</string>
     <string name="zp_update_mode_unobserved">Not observed</string>
+    <string name="zp_group_chat_safety">Safety and limits</string>
+    <string name="zp_tweak_confirm_before_call">Confirm before call</string>
+    <string name="zp_tweak_confirm_before_call_summary">Ask before placing voice, video, or group calls from chat.</string>
+    <string name="zp_tweak_bypass_protection">Bypass conversation protection</string>
+    <string name="zp_tweak_bypass_protection_summary">Allow screenshots, copying, forwarding, and saving media in protected chats.</string>
+    <string name="zp_tweak_unlimited_quick_messages">Unlimited quick messages</string>
+    <string name="zp_tweak_unlimited_quick_messages_summary">Remove the quick-message count cap.</string>
+    <string name="zp_tweak_higher_select_limits">Higher multi-select limits</string>
+    <string name="zp_tweak_higher_select_limits_summary">Raise chat multi-select to 200 messages and batch photo send to 100.</string>
+    <string name="zp_call_confirm_action">Call</string>
+    <string name="zp_call_confirm_join_action">Join</string>
+    <string name="zp_call_confirm_voice">Start voice call?</string>
+    <string name="zp_call_confirm_voice_named">Call %1$s?</string>
+    <string name="zp_call_confirm_video">Start video call?</string>
+    <string name="zp_call_confirm_video_named">Video call %1$s?</string>
+    <string name="zp_call_confirm_group">Start group call?</string>
+    <string name="zp_call_confirm_join_group">Join group call?</string>
+    <string name="zp_network_title">Network</string>
+    <string name="zp_group_network">DNS</string>
+    <string name="zp_tweak_enable_save_media">Save restricted media</string>
+    <string name="zp_tweak_enable_save_media_summary">Restore Save photo/video in profile, feed, and story viewers, and allow screenshots on avatars and covers.</string>
+    <string name="zp_tweak_hq_voice_notes">Higher-quality voice notes</string>
+    <string name="zp_tweak_hq_voice_notes_summary">Record AAC voice messages at 44.1 kHz / 128 kbps instead of 16 kHz / 64 kbps.</string>
+    <string name="zp_tweak_backup_unlimited_media_age">Unlimited Drive media backup age</string>
+    <string name="zp_tweak_backup_unlimited_media_age_summary">Back up local media of any age and keep existing Google Drive media without age pruning.</string>
+    <string name="zp_tweak_disable_doh">Disable built-in DoH</string>
+    <string name="zp_tweak_disable_doh_summary">Stop Zalo from forcing its own DNS-over-HTTPS server so Android Private DNS or AdGuard handles lookups.</string>
 </resources>

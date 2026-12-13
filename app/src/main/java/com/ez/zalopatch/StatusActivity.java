@@ -58,6 +58,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
     static final String ROUTE_DIAGNOSTICS = SettingsRoutes.ROUTE_DIAGNOSTICS;
     static final String ROUTE_UPDATES = SettingsRoutes.ROUTE_UPDATES;
     static final String INTERNAL_RESTART = SettingsRoutes.INTERNAL_RESTART;
+    static final String INTERNAL_LSPOSED_SCOPE = SettingsRoutes.INTERNAL_LSPOSED_SCOPE;
     static final String INTERNAL_ROOT_ACCESS = SettingsRoutes.INTERNAL_ROOT_ACCESS;
     static final String INTERNAL_IDENTITY = SettingsRoutes.INTERNAL_IDENTITY;
     static final String INTERNAL_INSTANCE = SettingsRoutes.INTERNAL_INSTANCE;
@@ -560,15 +561,36 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         private ZpRowPreference identity;
         private ZpRowPreference instance;
         private ZpSection identityCard;
+        private ZpSection actionsCard;
         private ZpRowPreference runtimeStatus;
+        private ZpRowPreference lsposedScope;
         private ZpRowPreference restart;
         private ZpRowPreference filter;
         private ZpRowPreference updates;
         private boolean restartAvailable = true;
+        private boolean scopeRequestInFlight;
+        private LsposedScopeHelper.Snapshot lastScopeSnapshot;
+        private RunningTargetStatus.Summary lastRunningTargets;
+        private String lastRunningTargetsPackage;
+        private final Runnable serviceStateListener = () ->
+                new android.os.Handler(android.os.Looper.getMainLooper())
+                        .post(this::refreshLsposedScope);
 
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             buildScreen();
+        }
+
+        @Override
+        public void onStart() {
+            super.onStart();
+            FrameworkConfig.addServiceListener(serviceStateListener);
+        }
+
+        @Override
+        public void onStop() {
+            FrameworkConfig.removeServiceListener(serviceStateListener);
+            super.onStop();
         }
 
         @Override
@@ -611,7 +633,8 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             });
             section.add(instance);
 
-            section = nextCard(category);
+            actionsCard = nextCard(category);
+            section = actionsCard;
             runtimeStatus = PreferenceUi.nav(context,
                     getString(R.string.zp_runtime_status_title), null);
             runtimeStatus.setIcon(R.drawable.ic_zp_heart_pulse);
@@ -622,6 +645,17 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                 return true;
             });
             section.add(runtimeStatus);
+
+            lsposedScope = PreferenceUi.action(context,
+                    getString(R.string.zp_lsposed_scope_title), null);
+            lsposedScope.setIcon(R.drawable.ic_zp_patch);
+            lsposedScope.setKey(INTERNAL_LSPOSED_SCOPE);
+            lsposedScope.setVisible(false);
+            lsposedScope.setOnPreferenceClickListener(preference -> {
+                requestLsposedScope();
+                return true;
+            });
+            section.add(lsposedScope);
 
             restart = PreferenceUi.action(context,
                     getString(R.string.zp_restart_title), null);
@@ -739,6 +773,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             refreshIdentity(target);
             refreshInstance(target);
             refreshRuntimeStatus(target);
+            refreshLsposedScope();
             refreshModuleUpdate(context, true);
             if (filter != null) {
                 // The custom-rule total needs a JSON parse off the main thread; the value is
@@ -795,16 +830,37 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                     || active.moduleVersion != BuildConfig.VERSION_CODE;
             String chip;
             int color;
-            if (prepare) {
-                chip = getString(R.string.zp_dashboard_restart_required_chip);
-                color = R.color.zp_status_warn;
-            } else if (pending > 0) {
-                chip = getResources().getQuantityString(
-                        R.plurals.zp_dashboard_pending_chip, pending, pending);
-                color = R.color.zp_status_warn;
-            } else {
-                chip = getString(R.string.zp_dashboard_no_pending_chip);
-                color = R.color.zp_status_neutral;
+            String selectedPackage = host().selectedInstancePackage();
+            RunningTargetStatus.Summary runningForSelected =
+                    selectedPackage.equals(lastRunningTargetsPackage) ? lastRunningTargets : null;
+            switch (RunningTargetStatus.resolveIdentityBadge(
+                    runningForSelected, prepare, pending)) {
+                case LOAD_FAILED:
+                    chip = getString(R.string.zp_dashboard_load_failed_chip);
+                    color = R.color.zp_status_error;
+                    break;
+                case RELOADING:
+                    chip = getString(R.string.zp_dashboard_reloading_chip);
+                    color = R.color.zp_status_warn;
+                    break;
+                case RESTART_REQUIRED:
+                    chip = getString(R.string.zp_dashboard_restart_required_chip);
+                    color = R.color.zp_status_warn;
+                    break;
+                case NEXT_LAUNCH:
+                    chip = getString(R.string.zp_dashboard_next_launch_chip);
+                    color = R.color.zp_status_neutral;
+                    break;
+                case PENDING_CHANGES:
+                    chip = getResources().getQuantityString(
+                            R.plurals.zp_dashboard_pending_chip, pending, pending);
+                    color = R.color.zp_status_warn;
+                    break;
+                case NO_PENDING:
+                default:
+                    chip = getString(R.string.zp_dashboard_no_pending_chip);
+                    color = R.color.zp_status_neutral;
+                    break;
             }
             identity.chips(new ZpRowStyle.Chip(chip, color));
             long zaloVersion = SymbolSchema.installedZaloVersionCode(context);
@@ -918,6 +974,140 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             }
         }
 
+        private void refreshLsposedScope() {
+            if (lsposedScope == null || !isAdded()) return;
+            Context context = getContext();
+            if (context == null) return;
+            Context appContext = context.getApplicationContext();
+            String selectedPackage = host().selectedInstancePackage();
+            if (!FrameworkConfig.supportsScopeRequests(appContext)) {
+                lastRunningTargets = RunningTargetStatus.Summary.unavailable();
+                lastRunningTargetsPackage = selectedPackage;
+                refreshIdentity(host().settingsContext());
+                applyLsposedScope(new LsposedScopeHelper.Snapshot(
+                        LsposedScopeHelper.Status.UNAVAILABLE,
+                        java.util.Collections.emptyList(),
+                        java.util.Collections.emptyList(),
+                        java.util.Collections.emptyList(), false, ""));
+                return;
+            }
+            new Thread(() -> {
+                RunningTargetStatus.QueryResult runningQuery =
+                        FrameworkConfig.runningTargets(appContext);
+                RunningTargetStatus.Summary runningSummary = RunningTargetStatus.evaluate(
+                        runningQuery, selectedPackage, BuildConfig.VERSION_CODE);
+                boolean multiUser = LsposedScopeHelper.hasMultipleUserProfiles(
+                        appContext, runningQuery);
+                Context module = HostPackages.base(appContext);
+                LsposedScopeHelper.Snapshot snapshot = LsposedScopeHelper.inspect(
+                        FrameworkConfig.supportsScopeRequests(module),
+                        HostPackages.additional(module),
+                        pkg -> InstanceSelection.installed(module.getPackageManager(), pkg),
+                        LsposedScopeHelper.fromService(FrameworkConfig.currentService()),
+                        multiUser);
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    if (!isAdded() || lsposedScope == null) return;
+                    if (!selectedPackage.equals(host().selectedInstancePackage())) return;
+                    lastRunningTargets = runningSummary;
+                    lastRunningTargetsPackage = selectedPackage;
+                    refreshIdentity(host().settingsContext());
+                    applyLsposedScope(snapshot);
+                });
+            }, "dashboard-lsposed-scope").start();
+        }
+
+        private void applyLsposedScope(LsposedScopeHelper.Snapshot snapshot) {
+            if (lsposedScope == null || !isAdded()) return;
+            lastScopeSnapshot = snapshot;
+            boolean wasVisible = lsposedScope.isVisible();
+            boolean visible = snapshot != null && snapshot.isVisible();
+            lsposedScope.setVisible(visible);
+            if (wasVisible != visible && actionsCard != null) {
+                actionsCard.applyShapes();
+                if (runtimeStatus != null) runtimeStatus.refreshStyle();
+                if (restart != null) restart.refreshStyle();
+            }
+            if (!visible) return;
+            boolean busy = scopeRequestInFlight || LsposedScopeHelper.isRequestInFlight();
+            if (busy) {
+                lsposedScope.setEnabled(false);
+                lsposedScope.chips();
+                lsposedScope.value(getString(R.string.zp_lsposed_scope_requesting));
+                lsposedScope.setSummary(null);
+                lsposedScope.rowStyle().setIconTint(R.color.zp_status_neutral);
+            } else {
+                switch (snapshot.status) {
+                    case MISSING:
+                        lsposedScope.setEnabled(restartAvailable);
+                        lsposedScope.value(null);
+                        lsposedScope.chips(new ZpRowStyle.Chip(
+                                getString(R.string.zp_lsposed_scope_missing),
+                                R.color.zp_status_warn));
+                        lsposedScope.setSummary(String.join(", ", snapshot.missingTargets));
+                        lsposedScope.rowStyle().setIconTint(R.color.zp_status_warn);
+                        break;
+                    case IN_SCOPE:
+                        lsposedScope.setEnabled(restartAvailable);
+                        lsposedScope.chips();
+                        lsposedScope.value(getString(snapshot.multiUserProfiles
+                                ? R.string.zp_lsposed_scope_in_scope_current_user
+                                : R.string.zp_lsposed_scope_in_scope));
+                        lsposedScope.setSummary(null);
+                        lsposedScope.rowStyle().setIconTint(R.color.zp_status_active);
+                        break;
+                    case UNKNOWN:
+                        lsposedScope.setEnabled(restartAvailable);
+                        lsposedScope.chips();
+                        lsposedScope.value(null);
+                        lsposedScope.setSummary(String.join(", ", snapshot.installedTargets));
+                        lsposedScope.rowStyle().setIconTint(R.color.zp_status_neutral);
+                        break;
+                    case NO_TARGETS:
+                        lsposedScope.setEnabled(false);
+                        lsposedScope.chips();
+                        lsposedScope.value(getString(R.string.zp_dashboard_zalo_missing));
+                        lsposedScope.setSummary(null);
+                        lsposedScope.rowStyle().setIconTint(R.color.zp_status_neutral);
+                        break;
+                    case UNAVAILABLE:
+                        break;
+                }
+            }
+            lsposedScope.refreshStyle();
+        }
+
+        private void requestLsposedScope() {
+            if (!isAdded() || !restartAvailable || scopeRequestInFlight
+                    || LsposedScopeHelper.isRequestInFlight()) {
+                return;
+            }
+            Context context = getContext();
+            if (context == null) return;
+            scopeRequestInFlight = true;
+            if (lastScopeSnapshot != null) {
+                applyLsposedScope(lastScopeSnapshot);
+            }
+            Context appContext = context.getApplicationContext();
+            java.lang.ref.WeakReference<DashboardFragment> weakSelf =
+                    new java.lang.ref.WeakReference<>(this);
+            LsposedScopeHelper.requestAsync(appContext, null, false, outcome -> {
+                DashboardFragment self = weakSelf.get();
+                RunningTargetStatus.Summary running = null;
+                if (self != null) {
+                    self.scopeRequestInFlight = false;
+                    running = self.lastRunningTargets;
+                    if (self.isAdded()) {
+                        self.applyLsposedScope(outcome.snapshot);
+                        self.refreshLsposedScope();
+                    }
+                }
+                String message = LsposedScopeHelper.outcomeMessage(appContext, outcome, running);
+                if (message != null) {
+                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
         private void setRestartEnabled(boolean enabled) {
             restartAvailable = enabled;
             if (restart != null) {
@@ -925,6 +1115,9 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             }
             if (instance != null) {
                 instance.setEnabled(enabled);
+            }
+            if (lastScopeSnapshot != null) {
+                applyLsposedScope(lastScopeSnapshot);
             }
         }
     }

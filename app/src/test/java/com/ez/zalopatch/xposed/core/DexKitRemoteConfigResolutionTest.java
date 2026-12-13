@@ -29,7 +29,7 @@ public final class DexKitRemoteConfigResolutionTest {
 
     @Test public void completeCallerQueriesResolveBothReaderAnchors() {
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        Map<String, String> anchors = DexKitFamilyResolver.resolveRemoteConfig(queries(1), diagnostics);
+        Map<String, String> anchors = DexKitSystemResolvers.resolveRemoteConfig(queries(1), diagnostics);
         assertEquals(2, anchors.size());
         assertEquals("cfg.Reader", anchors.get(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS));
         assertEquals("read", anchors.get(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD));
@@ -38,7 +38,7 @@ public final class DexKitRemoteConfigResolutionTest {
 
     @Test public void truncatedCallerQueryCannotEstablishSharedReader() {
         Map<String, String> diagnostics = new LinkedHashMap<>();
-        assertTrue(DexKitFamilyResolver.resolveRemoteConfig(queries(2), diagnostics).isEmpty());
+        assertTrue(DexKitSystemResolvers.resolveRemoteConfig(queries(2), diagnostics).isEmpty());
         assertEquals("query_error", diagnostics.get(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD));
     }
 }

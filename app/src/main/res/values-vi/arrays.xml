@@ -8,6 +8,13 @@
         <item>5000 thông báo</item>
         <item>Không giới hạn</item>
     </string-array>
+    <string-array name="zp_notification_cooldown_entries">
+        <item>10 giây</item>
+        <item>15 giây</item>
+        <item>30 giây</item>
+        <item>60 giây</item>
+        <item>2 phút</item>
+    </string-array>
     <string-array name="zp_inbox_filter_entries">
         <item>Tất cả</item>
         <item>Trò chuyện</item>

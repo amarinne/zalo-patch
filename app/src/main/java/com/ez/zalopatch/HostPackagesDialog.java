@@ -1,11 +1,19 @@
 package com.ez.zalopatch;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.EditText;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.lang.ref.WeakReference;
+import java.util.List;
+import java.util.Set;
 
 final class HostPackagesDialog {
     private HostPackagesDialog() {}
@@ -13,10 +21,6 @@ final class HostPackagesDialog {
     static String summary(Context context) {
         String packages = String.join(", ", HostPackages.additional(context));
         return packages.isEmpty() ? context.getString(R.string.zp_host_packages_none) : packages;
-    }
-
-    static void show(Context context, ZpRowPreference row) {
-        show(context, row, null);
     }
 
     static void show(Context context, ZpRowPreference row, Runnable registrationChanged) {
@@ -48,8 +52,46 @@ final class HostPackagesDialog {
                     }
                     row.setSummary(summary(context));
                     if (registrationChanged != null) registrationChanged.run();
+                    Set<String> savedClones = HostPackages.additional(context);
                     dialog.dismiss();
+                    promptScopeForClonesIfNeeded(context, savedClones);
                 }));
         dialog.show();
+    }
+
+    private static void promptScopeForClonesIfNeeded(Context context, Set<String> clones) {
+        if (clones.isEmpty() || !FrameworkConfig.supportsScopeRequests(context)) {
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        WeakReference<Context> weakUi = new WeakReference<>(context);
+        new Thread(() -> {
+            List<String> missing = LsposedScopeHelper.missingFromCandidates(appContext, clones);
+            if (missing.isEmpty()) return;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                Context ui = weakUi.get();
+                if (ui == null) return;
+                if (ui instanceof Activity) {
+                    Activity activity = (Activity) ui;
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                }
+                new MaterialAlertDialogBuilder(ui)
+                        .setTitle(R.string.zp_lsposed_scope_title)
+                        .setMessage(ui.getString(R.string.zp_lsposed_scope_clone_prompt,
+                                String.join(", ", missing)))
+                        .setNegativeButton(R.string.zp_cancel, null)
+                        .setPositiveButton(R.string.zp_lsposed_scope_request_action,
+                                (d, which) -> LsposedScopeHelper.requestAsync(
+                                        appContext, missing, false, outcome -> {
+                                            String message = LsposedScopeHelper.outcomeMessage(
+                                                    appContext, outcome);
+                                            if (message != null) {
+                                                Toast.makeText(appContext, message,
+                                                        Toast.LENGTH_SHORT).show();
+                                            }
+                                        }))
+                        .show();
+            });
+        }, "clone-scope-check").start();
     }
 }

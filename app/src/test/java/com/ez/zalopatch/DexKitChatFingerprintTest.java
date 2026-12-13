@@ -199,4 +199,87 @@ public final class DexKitChatFingerprintTest {
         assertEquals("T", DexKitChatFingerprint.typingMethod(LegacyRepository.class, "T", false).getName());
     }
 
+    static class OnlinePref {
+        static boolean showOnline() { return true; }
+        boolean nonStatic() { return true; }
+    }
+    static class OnlineFriendManager {
+        long lastActive(String uid) { return 0L; }
+        int onlineFriends(java.util.ArrayList<?> list, boolean flag, java.util.HashSet<?> set) { return 0; }
+        static long staticLastActive(String uid) { return 0L; }
+    }
+    static class SingletonManager {
+        static SingletonManager instance() { return new SingletonManager(); }
+    }
+    static class AmbiguousSingletonManager {
+        static AmbiguousSingletonManager first() { return null; }
+        static AmbiguousSingletonManager second() { return null; }
+    }
+    static class AckWithOwner {
+        final String ownerId = "";
+        String mutable = "";
+        static final String CONSTANT = "x";
+    }
+    static class AmbiguousOwnerAck {
+        final String first = "";
+        final String second = "";
+    }
+
+    @Test public void evaluateSeenTransportRequiresUniqueFiveArgCallbackShape() {
+        List<String> valid = Arrays.asList("java.util.List", "boolean", "int", "int", "mjn");
+        java.util.Map<String, String> ok = DexKitChatFingerprint.evaluateSeenTransport(Arrays.asList(
+                hit("j4w", "e", valid),
+                hit("decoy", "f", Arrays.asList("java.util.List", "boolean", "int", "int", "java.lang.String"))));
+        assertEquals("j4w", ok.get(DexKitChatFingerprint.ANCHOR_SEEN_TRANSPORT_CLASS));
+        assertEquals("e", ok.get(DexKitChatFingerprint.ANCHOR_SEEN_TRANSPORT_SEEN_METHOD));
+
+        assertTrue(DexKitChatFingerprint.evaluateSeenTransport(Arrays.asList(
+                hit("j4w", "e", valid), hit("k4w", "e", valid))).isEmpty());
+        assertTrue(DexKitChatFingerprint.evaluateSeenTransport(Arrays.asList()).isEmpty());
+    }
+
+    @Test public void evaluateOnlinePrefAndFriendManagerRequireUniqueShapes() {
+        java.util.Map<String, String> pref = DexKitChatFingerprint.evaluateOnlinePref(Arrays.asList(
+                hit("x8s", "N2", Arrays.asList()),
+                hit("decoy", "x", Arrays.asList("java.lang.String"))));
+        assertEquals("x8s", pref.get(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS));
+        assertEquals("N2", pref.get(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD));
+        assertTrue(DexKitChatFingerprint.evaluateOnlinePref(Arrays.asList(
+                hit("x8s", "N2", Arrays.asList()), hit("y8s", "N2", Arrays.asList()))).isEmpty());
+
+        java.util.Map<String, String> fm = DexKitChatFingerprint.evaluateOnlineFriendManager(
+                Arrays.asList(
+                        hit("f2b", "o", Arrays.asList("java.lang.String")),
+                        hit("other", "o", Arrays.asList("java.lang.String"))),
+                Arrays.asList(
+                        hit("f2b", "d", Arrays.asList("java.util.ArrayList", "boolean", "java.util.HashSet"))));
+        assertEquals("f2b", fm.get(DexKitChatFingerprint.ANCHOR_ONLINE_FRIEND_MANAGER_CLASS));
+        assertEquals("o", fm.get(DexKitChatFingerprint.ANCHOR_ONLINE_LAST_ACTIVE_METHOD));
+        assertEquals("d", fm.get(DexKitChatFingerprint.ANCHOR_ONLINE_FRIENDS_METHOD));
+
+        assertTrue(DexKitChatFingerprint.evaluateOnlineFriendManager(
+                Arrays.asList(
+                        hit("f2b", "o", Arrays.asList("java.lang.String")),
+                        hit("g2b", "o", Arrays.asList("java.lang.String"))),
+                Arrays.asList(
+                        hit("f2b", "d", Arrays.asList("java.util.ArrayList", "boolean", "java.util.HashSet")),
+                        hit("g2b", "d", Arrays.asList("java.util.ArrayList", "boolean", "java.util.HashSet")))).isEmpty());
+    }
+
+    @Test public void liveReflectionChecksValidateOnlineSingletonAndAckOwner() {
+        assertEquals("showOnline",
+                DexKitChatFingerprint.onlinePrefMethod(OnlinePref.class, "showOnline").getName());
+        assertEquals(null, DexKitChatFingerprint.onlinePrefMethod(OnlinePref.class, "nonStatic"));
+        assertEquals("lastActive",
+                DexKitChatFingerprint.onlineLastActiveMethod(OnlineFriendManager.class, "lastActive").getName());
+        assertEquals(null,
+                DexKitChatFingerprint.onlineLastActiveMethod(OnlineFriendManager.class, "staticLastActive"));
+        assertEquals("onlineFriends",
+                DexKitChatFingerprint.onlineFriendsMethod(OnlineFriendManager.class, "onlineFriends").getName());
+        assertEquals("instance", DexKitChatFingerprint.seenManagerSingleton(SingletonManager.class));
+        assertEquals("", DexKitChatFingerprint.seenManagerSingleton(AmbiguousSingletonManager.class));
+        assertEquals("ownerId", DexKitChatFingerprint.ackOwnerField(AckWithOwner.class));
+        assertEquals("", DexKitChatFingerprint.ackOwnerField(AmbiguousOwnerAck.class));
+    }
+
 }

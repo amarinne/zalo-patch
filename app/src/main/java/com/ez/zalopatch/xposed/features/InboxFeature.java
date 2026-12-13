@@ -30,6 +30,9 @@ public final class InboxFeature extends Feature {
     private static final String FEATURE_FILTER_BAR = "inbox.filter_bar";
     private static final String FEATURE_ROWS = "inbox.rows";
     private static final String FEATURE_MEDIA_BOX = "inbox.media_box";
+    private static final String FEATURE_BUSINESS_BOX = "inbox.business_box";
+    private static final String FEATURE_ZSTYLE_OA = "inbox.zstyle_oa";
+    private static final String FEATURE_OA_CHATS = "inbox.oa_chats";
     private static final String FEATURE_TAP_DIAGNOSTICS = "inbox.tap_diagnostics";
     private static final String FEATURE_DELETED_GROUP = "inbox.deleted_group";
     private static final String MESSAGE_VIEW_CLASS = "com.zing.zalo.ui.maintab.msg.MessagesView";
@@ -72,6 +75,9 @@ public final class InboxFeature extends Feature {
     private final boolean categoriesCompatible;
     private final String categoryCompatibilityError;
     private boolean hideMediaEnabled;
+    private boolean hideBusinessBoxEnabled;
+    private boolean hideZStyleOaEnabled;
+    private boolean hideOaChatsEnabled;
     private boolean categoriesEnabled;
     private boolean categoriesConfigured;
     private static final java.util.Set<String> schemaSourceChecks = java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
@@ -123,8 +129,16 @@ public final class InboxFeature extends Feature {
     @Override
     public void doHook() {
         boolean configuredHideMedia = HookConfig.isEnabled(Tweaks.KEY_HIDE_MEDIA_BOX);
+        boolean configuredHideBiz = HookConfig.isEnabled(Tweaks.KEY_HIDE_BUSINESS_BOX);
+        boolean configuredHideZStyleOa = HookConfig.isEnabled(Tweaks.KEY_HIDE_ZSTYLE_OA);
+        boolean configuredHideOaChats = HookConfig.isEnabled(Tweaks.KEY_HIDE_OA_CHATS);
         boolean configuredCategories = HookConfig.isEnabled(Tweaks.KEY_FILTER_POPOVER_CATEGORIES);
+        boolean anyListFilter = configuredHideMedia || configuredHideBiz
+                || configuredHideZStyleOa || configuredHideOaChats || configuredCategories;
         hideMediaEnabled = configuredHideMedia && mediaCompatible;
+        hideBusinessBoxEnabled = configuredHideBiz && mediaCompatible;
+        hideZStyleOaEnabled = configuredHideZStyleOa && categoriesCompatible;
+        hideOaChatsEnabled = configuredHideOaChats && categoriesCompatible;
         categoriesEnabled = configuredCategories && categoriesCompatible;
         categoriesConfigured = configuredCategories;
         SymbolProfile selected = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
@@ -141,7 +155,7 @@ public final class InboxFeature extends Feature {
                 HookConfig.isEnabled(Tweaks.KEY_CATEGORY_GROUPS),
                 categoriesEnabled && HookConfig.isEnabled(Tweaks.KEY_CATEGORY_OA),
                 false); // Strangers opens a separate native screen; never filter the inbox by its box row.
-        if (!configuredHideMedia && !configuredCategories) {
+        if (!anyListFilter) {
             SelfCheckRegistry.markDisabled(FEATURE_FILTER, messageAdapterClass());
         }
         if (!configuredHideMedia) {
@@ -151,6 +165,12 @@ public final class InboxFeature extends Feature {
             SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, "structural preflight",
                     mediaCompatibilityError);
         }
+        markInboxTogglePreflight(FEATURE_BUSINESS_BOX, configuredHideBiz, mediaCompatible,
+                mediaCompatibilityError, "Business Box row filter");
+        markInboxTogglePreflight(FEATURE_ZSTYLE_OA, configuredHideZStyleOa, categoriesCompatible,
+                categoryCompatibilityError, "zStyle OA row filter");
+        markInboxTogglePreflight(FEATURE_OA_CHATS, configuredHideOaChats, categoriesCompatible,
+                categoryCompatibilityError, "OA row filter");
         if (!configuredCategories) {
             SelfCheckRegistry.markDisabled(FEATURE_FILTER_BAR, "RecyclerView.setAdapter");
         } else if (!categoriesCompatible) {
@@ -173,7 +193,7 @@ public final class InboxFeature extends Feature {
             SelfCheckRegistry.markDisabled(FEATURE_TAP_DIAGNOSTICS, "debug diagnostics off");
         }
 
-        if (configuredHideMedia || configuredCategories) {
+        if (anyListFilter) {
             String adapter = messageAdapterClass();
             boolean pinnedOk = false;
             if (!adapter.isEmpty()) {
@@ -203,7 +223,7 @@ public final class InboxFeature extends Feature {
                     "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")",
                     this::hookMediaBoxLayout);
         }
-        if ((configuredHideMedia || configuredCategories) && HookConfig.isDebugEnabled()) {
+        if (anyListFilter && HookConfig.isDebugEnabled()) {
             // Debug-started processes only: headless stimulus for `zalo-verify behave`.
             runGuarded("Inbox behave stimulus", FEATURE_FILTER, BEHAVE_ACTION,
                     this::hookBehaveStimulus);
@@ -542,13 +562,28 @@ public final class InboxFeature extends Feature {
         log("Adapter list hooks installed -> " + hooked + " methods on " + adapterName);
         if (hooked > 0) {
             SelfCheckRegistry.markInstalled(FEATURE_FILTER, adapterName, hooked);
+            if (hideBusinessBoxEnabled) SelfCheckRegistry.markInstalled(FEATURE_BUSINESS_BOX, adapterName, hooked);
+            if (hideZStyleOaEnabled) SelfCheckRegistry.markInstalled(FEATURE_ZSTYLE_OA, adapterName, hooked);
+            if (hideOaChatsEnabled) SelfCheckRegistry.markInstalled(FEATURE_OA_CHATS, adapterName, hooked);
         } else {
             SelfCheckRegistry.markStale(FEATURE_FILTER, adapterName, "no List setter methods");
             if (hideMediaEnabled) {
                 SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, adapterName,
                         "no List setter methods");
             }
+            if (hideBusinessBoxEnabled) SelfCheckRegistry.markStale(FEATURE_BUSINESS_BOX, adapterName, "no List setter methods");
+            if (hideZStyleOaEnabled) SelfCheckRegistry.markStale(FEATURE_ZSTYLE_OA, adapterName, "no List setter methods");
+            if (hideOaChatsEnabled) SelfCheckRegistry.markStale(FEATURE_OA_CHATS, adapterName, "no List setter methods");
             throw new NoSuchMethodException(adapterName + " has no List setter methods");
+        }
+    }
+
+    private static void markInboxTogglePreflight(String feature, boolean configured,
+                                                 boolean compatible, String error, String label) {
+        if (!configured) {
+            SelfCheckRegistry.markDisabled(feature, label);
+        } else if (!compatible) {
+            SelfCheckRegistry.markStale(feature, "structural preflight", error);
         }
     }
 
@@ -563,11 +598,14 @@ public final class InboxFeature extends Feature {
 
     private List<Object> filterInboxItemsOrThrow(List<?> original) {
         boolean hideMedia = effectiveHideMediaBox();
+        boolean hideBiz = hideBusinessBoxEnabled;
         String category = sessionSelectedCategory;
+        boolean hideOa = InboxRowFilter.shouldHideOaInCategory(
+                hideOaChatsEnabled, category, CATEGORY_FOCUSED);
+        boolean hideZStyle = hideZStyleOaEnabled && CATEGORY_FOCUSED.equals(category);
         boolean applyCategory = !CATEGORY_FOCUSED.equals(category);
 
-
-        if (!hideMedia && !applyCategory) {
+        if (!hideMedia && !hideBiz && !hideOa && !hideZStyle && !applyCategory) {
             return new ArrayList<>(original);
         }
 
@@ -575,12 +613,27 @@ public final class InboxFeature extends Feature {
         List<Object> mediaFiltered = new ArrayList<>(original.size());
         int classifiable = 0;
         int removedMedia = 0;
+        int removedBiz = 0;
+        int removedOa = 0;
+        int removedZStyle = 0;
         for (Object item : original) {
             if (hideMedia && isVerifiedMediaBoxRow(item)) {
                 removedMedia++;
                 continue;
             }
+            if (hideBiz && isVerifiedBizBoxRow(item)) {
+                removedBiz++;
+                continue;
+            }
             mediaFiltered.add(item);
+            if (hideOa && isOaItem(item)) {
+                removedOa++;
+                continue;
+            }
+            if (hideZStyle && isZStyleOaRow(item)) {
+                removedZStyle++;
+                continue;
+            }
             if (applyCategory) {
                 if (conversationOf(item) != null) {
                     classifiable++;
@@ -595,6 +648,18 @@ public final class InboxFeature extends Feature {
             SelfCheckRegistry.incrementHit(FEATURE_MEDIA_BOX, messageAdapterClass(),
                     "verified Media Box rows removed=" + removedMedia);
         }
+        if (removedBiz > 0) {
+            SelfCheckRegistry.incrementHit(FEATURE_BUSINESS_BOX, messageAdapterClass(),
+                    "verified Business Box rows removed=" + removedBiz);
+        }
+        if (removedOa > 0) {
+            SelfCheckRegistry.incrementHit(FEATURE_OA_CHATS, messageAdapterClass(),
+                    "OA rows hidden=" + removedOa);
+        }
+        if (removedZStyle > 0) {
+            SelfCheckRegistry.incrementHit(FEATURE_ZSTYLE_OA, messageAdapterClass(),
+                    "zStyle OA rows hidden=" + removedZStyle);
+        }
         if (applyCategory && classifiable == 0 && !original.isEmpty()) {
             logSymbolFailure("filter", messageAdapterClass(),
                     new IllegalStateException("no classifiable items; showing all"));
@@ -605,48 +670,73 @@ public final class InboxFeature extends Feature {
             SelfCheckRegistry.markSuppressed(FEATURE_FILTER, messageAdapterClass(),
                     "category=" + category + " in=" + original.size() + " out=" + filtered.size()
                             + " unknown=" + countUnknownItems(original));
-        } else if (hideMedia) {
+        } else if (hideMedia || hideBiz || hideOa || hideZStyle) {
             SelfCheckRegistry.markSuppressed(FEATURE_FILTER, messageAdapterClass(),
-                    "media-only in=" + original.size() + " out=" + filtered.size());
+                    "declutter in=" + original.size() + " out=" + filtered.size());
         }
         return filtered;
     }
 
     private boolean isVerifiedMediaBoxRow(Object item) {
-        // Advisory read: the symbol-free layout route carries Media Box hiding, so an
-        // absent or stale item class must never mark the inbox family stale.
         String mapped = SymbolSchema.string(HookConfig.resolveModuleContextForHooks(),
                 "symbols.inbox.media_box_item_class", "");
         if (item == null || mapped.isEmpty() || !mapped.equals(item.getClass().getName())) return false;
-        try {
-            // October's adapter binds this exact row to MediaBoxModuleView. The native
-            // synthetic UID guards against an unrelated rotated class; the accessor is
-            // re-read from the resolved class so a rename needs no schema path.
-            String uidMethod = mediaBoxUidMethod(item);
-            if (uidMethod.isEmpty()) {
-                return false;
+        return matchesSentinelUid(item, MEDIA_BOX_ACCESSORS, "-8");
+    }
+
+    private boolean isVerifiedBizBoxRow(Object item) {
+        if (item == null) return false;
+        String mapped = SymbolSchema.string(HookConfig.resolveModuleContextForHooks(),
+                "symbols.inbox.biz_box_item_class", "");
+        if (!mapped.isEmpty()) {
+            return mapped.equals(item.getClass().getName())
+                    && matchesSentinelUid(item, BIZ_BOX_ACCESSORS, InboxRowFilter.BIZ_BOX_SENTINEL);
+        }
+        return hasBizBoxConstructor(item.getClass())
+                && matchesSentinelUid(item, BIZ_BOX_ACCESSORS, InboxRowFilter.BIZ_BOX_SENTINEL);
+    }
+
+    private boolean isZStyleOaRow(Object item) {
+        Object conversation = conversationOf(item);
+        if (conversation == null || !isOaItem(item)) return false;
+        String dpnField = rowAnchors().conversationDpnField;
+        String displayName = dpnField.isEmpty() ? null : stringField(conversation, dpnField);
+        return InboxRowFilter.shouldHideZStyleOaInCategory(
+                hideZStyleOaEnabled, sessionSelectedCategory, CATEGORY_FOCUSED, true, displayName);
+    }
+
+    private static boolean hasBizBoxConstructor(Class<?> rowClass) {
+        for (java.lang.reflect.Constructor<?> ctor : rowClass.getDeclaredConstructors()) {
+            Class<?>[] params = ctor.getParameterTypes();
+            if (params.length == 2 && CONVERSATION_CLASS.equals(params[0].getName())
+                    && params[1] == String.class) {
+                return true;
             }
-            return "-8".equals(callRowMethod(item, uidMethod));
+        }
+        return false;
+    }
+
+    private static boolean matchesSentinelUid(Object item, Map<String, String> cache, String sentinel) {
+        try {
+            String uidMethod = sentinelUidMethod(item, cache, sentinel);
+            return !uidMethod.isEmpty() && sentinel.equals(callRowMethod(item, uidMethod));
         } catch (Throwable ignored) {
             return false;
         }
     }
 
-    /** Cached per row class: the no-arg String accessor that returns the {@code -8} sentinel. */
     private static final java.util.Map<String, String> MEDIA_BOX_ACCESSORS =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final String NO_MEDIA_BOX_ACCESSOR = "";
+    private static final java.util.Map<String, String> BIZ_BOX_ACCESSORS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final String NO_SENTINEL_ACCESSOR = "";
 
-    private static String mediaBoxUidMethod(Object item) {
-        if (item == null) {
-            return NO_MEDIA_BOX_ACCESSOR;
-        }
+    private static String sentinelUidMethod(Object item, Map<String, String> cache, String sentinel) {
+        if (item == null) return NO_SENTINEL_ACCESSOR;
         Class<?> rowClass = item.getClass();
-        String cached = MEDIA_BOX_ACCESSORS.get(rowClass.getName());
-        if (cached != null) {
-            return cached;
-        }
-        String found = NO_MEDIA_BOX_ACCESSOR;
+        String cached = cache.get(rowClass.getName());
+        if (cached != null) return cached;
+        String found = NO_SENTINEL_ACCESSOR;
         for (Method method : rowClass.getDeclaredMethods()) {
             if (java.lang.reflect.Modifier.isStatic(method.getModifiers())
                     || method.getParameterTypes().length != 0
@@ -655,14 +745,14 @@ public final class InboxFeature extends Feature {
             }
             try {
                 method.setAccessible(true);
-                if ("-8".equals(method.invoke(item))) {
+                if (sentinel.equals(method.invoke(item))) {
                     found = method.getName();
                     break;
                 }
             } catch (Throwable ignored) {
             }
         }
-        MEDIA_BOX_ACCESSORS.put(rowClass.getName(), found);
+        cache.put(rowClass.getName(), found);
         return found;
     }
 
@@ -1089,6 +1179,7 @@ public final class InboxFeature extends Feature {
         final String conversationField;
         final String categoryIntField;
         final String conversationUidField;
+        final String conversationDpnField;
         final String topOutField;
         final String topOutValueField;
         final String rowUidMethod;
@@ -1100,6 +1191,7 @@ public final class InboxFeature extends Feature {
             conversationField = conversationField();
             categoryIntField = categoryIntField();
             conversationUidField = conversationUidField();
+            conversationDpnField = conversationDpnField();
             topOutField = topOutField();
             topOutValueField = topOutValueField();
             rowUidMethod = rowUidMethod();
@@ -1613,6 +1705,11 @@ public final class InboxFeature extends Feature {
 
     private static String conversationUidField() {
         return trackedSchemaString("symbols.inbox.conversation_uid_field", "");
+    }
+
+    private static String conversationDpnField() {
+        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(),
+                "symbols.inbox.conversation_dpn_field", "");
     }
 
     private static String topOutField() {

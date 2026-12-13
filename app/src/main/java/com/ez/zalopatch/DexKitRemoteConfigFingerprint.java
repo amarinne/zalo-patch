@@ -19,6 +19,9 @@ public final class DexKitRemoteConfigFingerprint {
     /** Picker entitlement key read through the same integer reader. */
     public static final String ALLOW_ORIGINAL_KEY =
             "media_picker@pick_quality@allow_send_original_photo";
+    /** Out-of-app Stranger Box notification gate read through the same integer reader. */
+    public static final String STRANGER_BOX_NOTI_KEY =
+            "features@notification_config@out_app_noti@show_for_stranger_box";
 
     private DexKitRemoteConfigFingerprint() {
     }

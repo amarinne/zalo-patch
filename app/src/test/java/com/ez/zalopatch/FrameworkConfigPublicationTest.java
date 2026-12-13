@@ -137,6 +137,140 @@ public final class FrameworkConfigPublicationTest {
         }
     }
 
+    @Test public void supportsScopeRequestsRequiresModernNonLspatchBoundService() throws Exception {
+        Field boundField = FrameworkConfig.class.getDeclaredField("boundService");
+        Field nameField = FrameworkConfig.class.getDeclaredField("serviceFrameworkName");
+        boundField.setAccessible(true);
+        nameField.setAccessible(true);
+        Object prevBound = boundField.get(null);
+        Object prevName = nameField.get(null);
+        try {
+            TestContext context = new TestContext();
+            boundField.set(null, null);
+            bind(null);
+            nameField.set(null, "LSPosed");
+            assertFalse(FrameworkConfig.supportsScopeRequests(context));
+
+            XposedService stub = service(new Preferences());
+            boundField.set(null, stub);
+            if (BuildConfig.LSPATCH) {
+                assertFalse(FrameworkConfig.supportsScopeRequests(context));
+            } else {
+                nameField.set(null, "LSPosed");
+                assertTrue(FrameworkConfig.supportsScopeRequests(context));
+                nameField.set(null, "Vector");
+                assertTrue(FrameworkConfig.supportsScopeRequests(context));
+                nameField.set(null, "LSPatch");
+                assertFalse(FrameworkConfig.supportsScopeRequests(context));
+                nameField.set(null, "NPatch");
+                assertFalse(FrameworkConfig.supportsScopeRequests(context));
+            }
+        } finally {
+            boundField.set(null, prevBound);
+            nameField.set(null, prevName);
+        }
+    }
+
+    @Test public void deleteCloneRemotePreferencesRemovesOnlyRemovedClonesAndNeverBaseGroup() throws Exception {
+        Field boundField = FrameworkConfig.class.getDeclaredField("boundService");
+        boundField.setAccessible(true);
+        Object prevBound = boundField.get(null);
+        java.util.List<String> deletedGroups = new java.util.ArrayList<>();
+        try {
+            XposedService fake = proxyService(102, "LSPosed", "1.10.2", 7102L,
+                    XposedService.PROP_CAP_REMOTE | XposedService.PROP_RT_API_PROTECTION,
+                    deletedGroups);
+            boundField.set(null, fake);
+
+            assertFalse(FrameworkConfig.deleteCloneRemotePreferences(HostPackages.ZALO));
+            assertFalse(FrameworkConfig.deleteCloneRemotePreferences(""));
+            assertFalse(FrameworkConfig.deleteCloneRemotePreferences(null));
+            assertTrue(deletedGroups.isEmpty());
+
+            String cloneA = "com.zing.zalo.clonea";
+            String cloneB = "com.zing.zalo.cloneb";
+            java.util.Set<String> removed = HostPackages.removedPackages(
+                    new java.util.TreeSet<>(java.util.Arrays.asList(cloneA, cloneB, HostPackages.ZALO)),
+                    java.util.Collections.singleton(cloneB));
+            assertEquals(java.util.Collections.singleton(cloneA), removed);
+
+            boolean cleaned = FrameworkConfig.deleteCloneRemotePreferences(cloneA);
+            if (BuildConfig.LSPATCH) {
+                assertFalse(cleaned);
+                assertTrue(deletedGroups.isEmpty());
+            } else {
+                assertTrue(cleaned);
+                assertEquals(java.util.Collections.singletonList(ConfigSnapshot.remoteGroup(cloneA)),
+                        deletedGroups);
+            }
+        } finally {
+            boundField.set(null, prevBound);
+        }
+    }
+
+    @Test public void serviceMetadataAndRunningTargetsRespectApiVersionAndProperties() throws Exception {
+        Field boundField = FrameworkConfig.class.getDeclaredField("boundService");
+        Field nameField = FrameworkConfig.class.getDeclaredField("serviceFrameworkName");
+        boundField.setAccessible(true);
+        nameField.setAccessible(true);
+        Object prevBound = boundField.get(null);
+        Object prevName = nameField.get(null);
+        try {
+            TestContext context = new TestContext();
+            nameField.set(null, "LSPosed");
+            boundField.set(null, proxyService(101, "LSPosed", "1.9.3", 7000L,
+                    XposedService.PROP_CAP_REMOTE, new java.util.ArrayList<>()));
+            assertFalse(FrameworkConfig.runningTargets(context).available);
+
+            boundField.set(null, proxyService(102, "Vector", "1.11.0", 7200L,
+                    XposedService.PROP_CAP_REMOTE | XposedService.PROP_RT_API_PROTECTION,
+                    new java.util.ArrayList<>()));
+            FrameworkConfig.ServiceMetadata meta = FrameworkConfig.serviceMetadata(context);
+            if (BuildConfig.LSPATCH) {
+                assertFalse(meta.serviceBound);
+                assertFalse(meta.apiProtectionEnabled);
+                assertFalse(FrameworkConfig.runningTargets(context).available);
+            } else {
+                assertTrue(meta.serviceBound);
+                assertEquals(102, meta.apiVersion);
+                assertEquals("Vector", meta.frameworkName);
+                assertEquals("1.11.0", meta.frameworkVersion);
+                assertEquals(7200L, meta.frameworkVersionCode);
+                assertTrue(meta.remoteCapability);
+                assertTrue(meta.apiProtectionEnabled);
+                assertTrue(FrameworkConfig.runningTargets(context).available);
+            }
+        } finally {
+            boundField.set(null, prevBound);
+            nameField.set(null, prevName);
+        }
+    }
+
+    private static XposedService proxyService(int apiVersion, String name, String version,
+                                              long versionCode, long props,
+                                              java.util.List<String> deletedGroups) throws Exception {
+        Class<?> aidl = Class.forName("io.github.libxposed.service.IXposedService");
+        Object proxy = Proxy.newProxyInstance(aidl.getClassLoader(), new Class<?>[]{aidl},
+                (self, method, args) -> {
+                    switch (method.getName()) {
+                        case "getApiVersion": return apiVersion;
+                        case "getFrameworkName": return name;
+                        case "getFrameworkVersion": return version;
+                        case "getFrameworkVersionCode": return versionCode;
+                        case "getFrameworkProperties": return props;
+                        case "getRunningTargets": return java.util.Collections.emptyList();
+                        case "deleteRemotePreferences":
+                            deletedGroups.add((String) args[0]);
+                            return null;
+                        default:
+                            throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+        Constructor<XposedService> constructor = XposedService.class.getDeclaredConstructor(aidl);
+        constructor.setAccessible(true);
+        return constructor.newInstance(proxy);
+    }
+
     @Test public void failedRemoteCommitCannotUseItsUpdatedCacheAsDeliveryEvidence() throws Exception {
         Preferences local = new Preferences();
         Preferences remote = new Preferences();

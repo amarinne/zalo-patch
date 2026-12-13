@@ -64,11 +64,24 @@ public final class SettingsRestart extends ViewModel {
             state.setValue(new State(Phase.RESTART, null, null));
             Context manualContext = application;
             ZaloRestart.InstanceTarget captured = scopedTarget;
+            String targetPackage = captured == null
+                    ? HostPackages.ZALO : captured.selection.packageName;
             new Thread(() -> {
                 boolean published = captured == null
                         ? FrameworkConfig.apply(manualContext)
                         : captured.valid() && FrameworkConfig.apply(captured.context());
-                main.post(() -> done(token, published ? ZaloRestart.Result.MANUAL : ZaloRestart.Result.FAILED));
+                ZaloRestart.Result result;
+                if (!published) {
+                    result = ZaloRestart.Result.FAILED;
+                } else {
+                    RunningTargetStatus.Summary running = RunningTargetStatus.evaluate(
+                            FrameworkConfig.runningTargets(manualContext),
+                            targetPackage, BuildConfig.VERSION_CODE);
+                    result = RunningTargetStatus.requiresManualForceStop(running)
+                            ? ZaloRestart.Result.MANUAL
+                            : ZaloRestart.Result.APPLIED_NEXT_LAUNCH;
+                }
+                main.post(() -> done(token, result));
             }, "settings-manual-restart").start();
             return;
         }

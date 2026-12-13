@@ -79,7 +79,10 @@ public final class SettingsModelTest {
                 Tweaks.KEY_VIEW_STORIES_ANONYMOUSLY, Tweaks.KEY_PREFER_ORIGINAL_PHOTO,
                 Tweaks.KEY_DISABLE_ADTIMA_OFFLINE_TRACKING, Tweaks.KEY_HIDE_STORY_ADS,
                 Tweaks.KEY_HIDE_VIDEO_ADS, Tweaks.KEY_CUSTOM_REACTION,
-                Tweaks.KEY_KEEP_RECALLED_TEXT, Tweaks.KEY_HIDE_PROMO_SERVICES}) {
+                Tweaks.KEY_KEEP_RECALLED_TEXT, Tweaks.KEY_KEEP_RECALLED_GROUPS,
+                Tweaks.KEY_KEEP_RECALLED_MEDIA, Tweaks.KEY_BLOCK_DELIVERY_STATUS,
+                Tweaks.KEY_MANUAL_MARK_READ_BUTTON, Tweaks.KEY_VIEW_ONLINE_PRIVATELY,
+                Tweaks.KEY_HIDE_PROMO_SERVICES}) {
             Tweaks.SettingDef setting = Tweaks.find(key);
             assertTrue(key, setting instanceof Tweaks.Toggle);
             assertEquals(key, Boolean.FALSE, setting.defaultValue());
@@ -119,10 +122,20 @@ public final class SettingsModelTest {
         Map<String, Boolean> values = new HashMap<>();
         assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_ASK_LINK_HANDLER, k -> values.getOrDefault(k, false)));
         assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_BACKUP_PUSH_INTERVAL, k -> values.getOrDefault(k, false)));
+        assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_MANUAL_MARK_READ_BUTTON, k -> values.getOrDefault(k, false)));
+        assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_KEEP_RECALLED_GROUPS, k -> values.getOrDefault(k, false)));
+        assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_KEEP_RECALLED_MEDIA, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_BLOCK_DELIVERY_STATUS, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_VIEW_ONLINE_PRIVATELY, k -> values.getOrDefault(k, false)));
         values.put(Tweaks.KEY_OPEN_LINKS_EXTERNALLY, true);
         values.put(Tweaks.KEY_BACKUP_FREQUENT_PUSH, true);
+        values.put(Tweaks.KEY_BLOCK_SEEN_STATUS, true);
+        values.put(Tweaks.KEY_KEEP_RECALLED_TEXT, true);
         assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_ASK_LINK_HANDLER, k -> values.getOrDefault(k, false)));
         assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_BACKUP_PUSH_INTERVAL, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_MANUAL_MARK_READ_BUTTON, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_KEEP_RECALLED_GROUPS, k -> values.getOrDefault(k, false)));
+        assertTrue(Tweaks.isRowEnabled(Tweaks.KEY_KEEP_RECALLED_MEDIA, k -> values.getOrDefault(k, false)));
 
         values.put(Tweaks.KEY_HIDE_REACTION_ROW, true);
         assertFalse(Tweaks.isRowEnabled(Tweaks.KEY_CUSTOM_REACTION, k -> values.getOrDefault(k, false)));

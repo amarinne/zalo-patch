@@ -71,6 +71,96 @@ final class DexKitInboxResolver {
         resolved.put(DexKitInboxFingerprint.ANCHOR_MEDIA_BOX_ITEM, resolution.itemClass);
     }
 
+    private static void resolveBizBoxRow(DexKitScanTransport.HostIdentity host,
+                                         Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+                                         Map<String, String> anchorStatus,
+                                         Map<String, String> resolved) {
+        DexKitBridgeRunner.QueryResult result = precomputedStrings == null
+                ? null : precomputedStrings.get(DexKitInboxFingerprint.QUERY_BIZ_BOX_UID);
+        if (result == null) {
+            try {
+                result = DexKitBridgeRunner.scanMethods(host.sourceDir,
+                        java.util.Collections.singletonList(
+                                new DexKitBridgeRunner.MethodSpec(
+                                        DexKitInboxFingerprint.QUERY_BIZ_BOX_UID,
+                                        null, "java.lang.String", 0)
+                                        .string(DexKitInboxFingerprint.BIZ_BOX_SENTINEL)))
+                        .get(DexKitInboxFingerprint.QUERY_BIZ_BOX_UID);
+            } catch (Throwable throwable) {
+                anchorStatus.put("symbols.inbox.biz_box", "bridge_failed");
+                return;
+            }
+        }
+        if (result == null || !result.error.isEmpty()) {
+            anchorStatus.put("symbols.inbox.biz_box",
+                    result == null ? "query_missing" : result.error);
+            return;
+        }
+        List<DexKitInboxFingerprint.MediaBoxCandidate> candidates = new ArrayList<>();
+        for (DexKitBridgeRunner.RawHit hit : result.hits) {
+            if (hit == null || hit.className.isEmpty() || hit.methodName.isEmpty()) {
+                continue;
+            }
+            MediaBoxShape shape = boxRowShape(host.loader, hit.className, true);
+            candidates.add(new DexKitInboxFingerprint.MediaBoxCandidate(
+                    hit.className, hit.methodName, shape.conversationFields,
+                    shape.conversationConstructor));
+        }
+        DexKitInboxFingerprint.MediaBoxResolution resolution =
+                DexKitInboxFingerprint.resolveBizBoxUid(candidates);
+        anchorStatus.put("symbols.inbox.biz_box",
+                resolution.status + " " + resolution.uidMethod + " hits=" + result.hits.size());
+        if (resolution.resolved()) {
+            resolved.put(DexKitInboxFingerprint.ANCHOR_BIZ_BOX_ITEM, resolution.itemClass);
+        }
+    }
+
+    private static void resolveDpnField(DexKitScanTransport.HostIdentity host,
+                                        Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+                                        Map<String, String> anchorStatus,
+                                        Map<String, String> resolved) {
+        String uidField = resolved.get(DexKitInboxFingerprint.ANCHOR_UID_FIELD);
+        if (uidField == null || uidField.isEmpty()) {
+            return;
+        }
+        DexKitBridgeRunner.QueryResult result = precomputedStrings == null
+                ? null : precomputedStrings.get(DexKitInboxFingerprint.QUERY_DPN_TOSTRING);
+        if (result == null) {
+            try {
+                result = DexKitBridgeRunner.scanMethods(host.sourceDir,
+                        java.util.Collections.singletonList(
+                                new DexKitBridgeRunner.MethodSpec(
+                                        DexKitInboxFingerprint.QUERY_DPN_TOSTRING,
+                                        null, "java.lang.String", 0)
+                                        .name("toString")
+                                        .strings(DexKitInboxFingerprint.DPN_TOSTRING_STRINGS)
+                                        .details(false)))
+                        .get(DexKitInboxFingerprint.QUERY_DPN_TOSTRING);
+            } catch (Throwable throwable) {
+                anchorStatus.put("symbols.inbox.dpn", "bridge_failed");
+                return;
+            }
+        }
+        if (result == null || !result.error.isEmpty()) {
+            anchorStatus.put("symbols.inbox.dpn",
+                    result == null ? "query_missing" : result.error);
+            return;
+        }
+        List<DexKitInboxFingerprint.MethodHit> hits = new ArrayList<>();
+        for (DexKitBridgeRunner.RawHit raw : result.hits) {
+            if (raw != null && !raw.className.isEmpty() && !raw.methodName.isEmpty()) {
+                hits.add(new DexKitInboxFingerprint.MethodHit(
+                        raw.className, raw.methodName, raw.usedFields));
+            }
+        }
+        DexKitInboxFingerprint.Resolution resolution = DexKitInboxFingerprint.resolveDpnField(
+                hits, uidField, conversationStringFields(host.loader));
+        anchorStatus.put("symbols.inbox.dpn", resolution.status);
+        if (resolution.resolved()) {
+            resolved.put(DexKitInboxFingerprint.ANCHOR_DPN_FIELD, resolution.field);
+        }
+    }
+
     /** Measured row shape of one candidate class. */
     private static final class MediaBoxShape {
         final int conversationFields;
@@ -88,6 +178,11 @@ final class DexKitInboxResolver {
      * qualifies.
      */
     private static MediaBoxShape mediaBoxShape(ClassLoader loader, String className) {
+        return boxRowShape(loader, className, false);
+    }
+
+    private static MediaBoxShape boxRowShape(ClassLoader loader, String className,
+                                             boolean requireStringSecondParam) {
         if (loader == null || className == null || className.isEmpty()) {
             return new MediaBoxShape(0, false);
         }
@@ -108,7 +203,13 @@ final class DexKitInboxResolver {
             boolean constructor = false;
             for (java.lang.reflect.Constructor<?> candidate : owner.getDeclaredConstructors()) {
                 Class<?>[] parameters = candidate.getParameterTypes();
-                if (parameters.length == 1 && parameters[0] == conversation) {
+                if (!requireStringSecondParam && parameters.length == 1
+                        && parameters[0] == conversation) {
+                    constructor = true;
+                    break;
+                }
+                if (requireStringSecondParam && parameters.length == 2
+                        && parameters[0] == conversation && parameters[1] == String.class) {
                     constructor = true;
                     break;
                 }
@@ -406,7 +507,9 @@ final class DexKitInboxResolver {
             Map<String, String> anchorStatus) {
         Map<String, String> resolved = new LinkedHashMap<>();
         resolveRowAnchors(host, anchorStatus, resolved);
+        resolveDpnField(host, precomputedStrings, anchorStatus, resolved);
         resolveMediaBoxRow(host, precomputedStrings, anchorStatus, resolved);
+        resolveBizBoxRow(host, precomputedStrings, anchorStatus, resolved);
         resolveDeletedGroupStore(host, precomputedStrings, anchorStatus, resolved);
         // BIZ_BOX links the discriminator to OA semantics rather than a field letter.
         List<String> intFields = conversationIntFields(host.loader);

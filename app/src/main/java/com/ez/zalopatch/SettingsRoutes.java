@@ -18,6 +18,7 @@ final class SettingsRoutes {
     static final String ROUTE_DIAGNOSTICS = "diagnostics";
     static final String ROUTE_UPDATES = "updates";
     static final String INTERNAL_RESTART = "internal.restart_zalo";
+    static final String INTERNAL_LSPOSED_SCOPE = "internal.lsposed_scope";
     static final String INTERNAL_ROOT_ACCESS = "internal.root_access";
     static final String INTERNAL_IDENTITY = "internal.dashboard_identity";
     static final String INTERNAL_INSTANCE = "internal.dashboard_instance";

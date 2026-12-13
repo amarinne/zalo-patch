@@ -444,6 +444,34 @@ public final class DexKitOverlayTest {
     }
 
     @Test
+    public void neighborUpdatePopupsDoNotLeakIntoOverlay() throws Exception {
+        JSONObject neighbor = new JSONObject(
+                "{\"update_popups\":{"
+                        + "\"inapp_review_class\":\"old.Review\",\"inapp_review_method\":\"c\","
+                        + "\"update_push_class\":\"old.Push\",\"update_push_method\":\"c\","
+                        + "\"update_badge_class\":\"old.Badge\",\"update_badge_method\":\"b\"}}");
+        JSONObject withoutExact = DexKitOverlay.compose(null, neighbor, new HashMap<>(), "", "");
+        assertFalse(withoutExact.has("update_popups"));
+
+        Map<String, String> discovered = new HashMap<>();
+        discovered.put(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_CLASS, "new.Review");
+        discovered.put(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_METHOD, "c");
+        JSONObject withDiscovered = DexKitOverlay.compose(null, neighbor, discovered, "", "");
+        assertEquals("new.Review", withDiscovered.getJSONObject("update_popups")
+                .getString("inapp_review_class"));
+        assertFalse(withDiscovered.getJSONObject("update_popups").has("update_push_class"));
+
+        JSONObject exact = new JSONObject(
+                "{\"update_popups\":{\"inapp_review_class\":\"exact.Review\","
+                        + "\"inapp_review_method\":\"r\"}}");
+        JSONObject withExact = DexKitOverlay.compose(exact, neighbor, discovered, "", "");
+        assertEquals("exact.Review", withExact.getJSONObject("update_popups")
+                .getString("inapp_review_class"));
+        assertEquals("r", withExact.getJSONObject("update_popups")
+                .getString("inapp_review_method"));
+    }
+
+    @Test
     public void countResolvedCountsAppliedDescriptors() throws Exception {        Map<String, String> dexkit = new HashMap<>();
         dexkit.put("symbols.webview.open_dispatch_method", "k");
         dexkit.put("symbols.webview.redirect_transform_method", "");

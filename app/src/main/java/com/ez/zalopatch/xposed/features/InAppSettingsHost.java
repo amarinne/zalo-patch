@@ -821,6 +821,15 @@ final class InAppSettingsHost {
                 str(R.string.zp_embedded_companion_required),
                 null, null, false, null, false)));
 
+        addCategoryHeader(list, str(R.string.zp_group_notification_alerts));
+        List<View> alertRows = new ArrayList<>();
+        for (Tweaks.SettingDef def : Tweaks.Group.NOTIFICATION_BEHAVIOR.defs()) {
+            View row = buildSettingRow(def);
+            row.setTag(def.key());
+            alertRows.add(row);
+        }
+        addCardGroup(list, alertRows);
+
         addCategoryHeader(list, str(R.string.zp_filter_custom_lists));
         NotificationRuleStore.RuleSet rules = EmbeddedConfig.loadRules(hostActivity);
         List<View> ruleRows = new ArrayList<>();

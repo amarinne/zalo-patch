@@ -16,6 +16,20 @@
         <item>5000</item>
         <item>0</item>
     </string-array>
+    <string-array name="zp_notification_cooldown_entries">
+        <item>10 seconds</item>
+        <item>15 seconds</item>
+        <item>30 seconds</item>
+        <item>60 seconds</item>
+        <item>2 minutes</item>
+    </string-array>
+    <string-array name="zp_notification_cooldown_values">
+        <item>10</item>
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+    </string-array>
     <string-array name="zp_inbox_filter_entries">
         <item>All</item>
         <item>Chats</item>

@@ -212,6 +212,7 @@ final class DexKitZinstantResolver {
                      DexKitScanTransport.claimScan(context, host)) {
             Bundle claim = claimResult.bundle;
             if (claim == null || !claim.getBoolean("allowed", false)) {
+                DexKitTrace.startup(host.versionCode, "pilot_claim", "deferred", started);
                 String reason = claim == null ? "scan unavailable"
                         : claim.getString("reason", "scan unavailable");
                 if (reason.contains("already in progress")) {
@@ -235,6 +236,7 @@ final class DexKitZinstantResolver {
             loadError = throwable.getClass().getSimpleName();
         }
         if (loadError != null) {
+            DexKitTrace.pilot(host.versionCode, "native_load_failed", started, null);
             DexKitScanTransport.recordFailure(context, host, "native_load_failed: " + loadError);
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "native_load_failed",
                     loadError + "; existing fallback policy applies", "");
@@ -247,6 +249,7 @@ final class DexKitZinstantResolver {
             apkSize = host.apkSize > 0L
                     ? host.apkSize : DexKitScanTransport.fileLength(host.sourceDir);
         } catch (Throwable throwable) {
+            DexKitTrace.pilot(host.versionCode, "apk_hash_failed", started, null);
             DexKitScanTransport.recordFailure(context, host, "apk_hash_failed");
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "apk_hash_failed",
                     throwable.getClass().getSimpleName(), "");
@@ -256,6 +259,7 @@ final class DexKitZinstantResolver {
         try {
             results = DexKitBridgeRunner.scanBaseApk(host.sourceDir);
         } catch (Throwable throwable) {
+            DexKitTrace.pilot(host.versionCode, "bridge_failed", started, null);
             DexKitScanTransport.recordFailure(context, host, "bridge_failed");
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "failed", "bridge_failed",
                     "", throwable.getClass().getSimpleName());
@@ -293,6 +297,7 @@ final class DexKitZinstantResolver {
         DexKitPilotPolicy.ScanOutcome outcome =
                 DexKitPilotPolicy.resolveScanOutcome(scanInputs);
         if (!outcome.record) {
+            DexKitTrace.pilot(host.versionCode, "query_error", started, null);
             DexKitScanTransport.recordFailure(context, host, outcome.retryReason);
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", outcome.retryReason, "", "");
             return;
@@ -302,12 +307,15 @@ final class DexKitZinstantResolver {
             List<String> errors = new ArrayList<>();
             if (!SymbolPreflight.checkZinstantDescriptors(host.loader, entry.adBind,
                     entry.feedBind, errors)) {
+                DexKitTrace.pilot(host.versionCode, "preflight_failed", started, null);
                 DexKitScanTransport.recordFailure(context, host, "preflight_failed");
                 SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "preflight_failed",
                         String.join("; ", errors), "");
                 return;
             }
         }
+        DexKitTrace.pilot(host.versionCode, entry.negative ? "no_match"
+                : DexKitCache.fullyResolved(entry) ? "resolved" : "partial", started, entry);
         Bundle recorded = DexKitScanTransport.recordCache(context, DexKitCache.serialize(entry));
         if (recorded != null && recorded.getBoolean("recorded", false)) {
             String detail = (entry.negative ? "confirmed miss " : "cache ready ")

@@ -3,9 +3,7 @@ package com.ez.zalopatch.xposed.core;
 import android.content.Context;
 
 import com.ez.zalopatch.DexKitAnchors;
-import com.ez.zalopatch.DexKitVideoAdsFingerprint;
-import com.ez.zalopatch.DexKitZinstantFingerprint;
-import com.ez.zalopatch.HashUtils;
+import com.ez.zalopatch.DexKitFamilyState;
 import com.ez.zalopatch.SymbolSchema;
 import com.ez.zalopatch.SystemProps;
 
@@ -14,6 +12,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 
 final class DexKitProfileComparison {
@@ -58,81 +57,76 @@ final class DexKitProfileComparison {
             XpLog.i("ZaloPatch: DexKit compare unavailable: apk missing " + apkPath);
             return;
         }
-        String codeDigest;
-        try {
-            codeDigest = HashUtils.sha256(apk);
-        } catch (Throwable throwable) {
-            codeDigest = "";
-        }
+        String installedApk = context != null && context.getApplicationInfo() != null
+                ? context.getApplicationInfo().sourceDir : "";
         ClassLoader targetLoader = context.getClassLoader();
-        try {
-            File optimized = new File(context.getCodeCacheDir(), "dexkit-compare");
-            optimized.mkdirs();
-            final ClassLoader parent = context.getClassLoader();
-            // Child-first for app code: obfuscated names (e.g. tf1.w) exist in both the
-            // installed and the retained release with different members; parent-first would
-            // silently reflect the installed class. Framework and shared libs stay parent-first.
-            targetLoader = new dalvik.system.DexClassLoader(
-                    apkPath, optimized.getAbsolutePath(), null, parent) {
-                @Override
-                protected Class<?> loadClass(String name, boolean resolve)
-                        throws ClassNotFoundException {
-                    synchronized (this) {
-                        Class<?> cached = findLoadedClass(name);
-                        if (cached != null) {
-                            return cached;
-                        }
-                        boolean shared = name.startsWith("java.")
-                                || name.startsWith("javax.")
-                                || name.startsWith("android.")
-                                || name.startsWith("androidx.")
-                                || name.startsWith("kotlin.")
-                                || name.startsWith("kotlinx.")
-                                || name.startsWith("com.google.");
-                        if (!shared) {
-                            try {
-                                Class<?> found = findClass(name);
-                                if (resolve) {
-                                    resolveClass(found);
-                                }
-                                return found;
-                            } catch (ClassNotFoundException ignored) {
+        if (!apkPath.equals(installedApk)) {
+            try {
+                File optimized = new File(context.getCodeCacheDir(), "dexkit-compare");
+                optimized.mkdirs();
+                final ClassLoader parent = context.getClassLoader();
+                // Child-first for app code: obfuscated names (e.g. tf1.w) exist in both the
+                // installed and the retained release with different members; parent-first would
+                // silently reflect the installed class. Framework and shared libs stay parent-first.
+                targetLoader = new dalvik.system.DexClassLoader(
+                        apkPath, optimized.getAbsolutePath(), null, parent) {
+                    @Override
+                    protected Class<?> loadClass(String name, boolean resolve)
+                            throws ClassNotFoundException {
+                        synchronized (this) {
+                            Class<?> cached = findLoadedClass(name);
+                            if (cached != null) {
+                                return cached;
                             }
+                            boolean shared = name.startsWith("java.")
+                                    || name.startsWith("javax.")
+                                    || name.startsWith("android.")
+                                    || name.startsWith("androidx.")
+                                    || name.startsWith("kotlin.")
+                                    || name.startsWith("kotlinx.")
+                                    || name.startsWith("com.google.");
+                            if (!shared) {
+                                try {
+                                    Class<?> found = findClass(name);
+                                    if (resolve) {
+                                        resolveClass(found);
+                                    }
+                                    return found;
+                                } catch (ClassNotFoundException ignored) {
+                                }
+                            }
+                            return super.loadClass(name, resolve);
                         }
-                        return super.loadClass(name, resolve);
                     }
-                }
-            };
-        } catch (Throwable ignored) {
+                };
+            } catch (Throwable ignored) {
+            }
         }
         DexKitScanTransport.HostIdentity host = new DexKitScanTransport.HostIdentity(
                 versionCode, 0L, apkPath, apk.length(), targetLoader);
-        Map<String, DexKitBridgeRunner.QueryResult> results;
-        Map<String, DexKitBridgeRunner.QueryResult> stringResults;
-        try {
-            results = DexKitBridgeRunner.scanMethods(apkPath, DexKitFamilyResolver.familySpecs());
-            stringResults = DexKitBridgeRunner.scanStrings(apkPath, DexKitFamilyResolver.stringSpecs());
-        } catch (Throwable throwable) {
-            XpLog.e("ZaloPatch: DexKit compare scan failed", throwable);
+        DexKitFamilyResolver.ColdScanOutput scan = DexKitFamilyResolver.executeColdScan(
+                context, "", host, null, null, null,
+                new LinkedHashSet<>(DexKitFamilyState.FAMILIES), System.nanoTime(), false);
+        if (!scan.errorKind().isEmpty() || scan.entry() == null) {
+            XpLog.i("ZaloPatch: DexKit compare failed error=" + scan.errorKind()
+                    + " detail=" + scan.errorDetail());
             return;
         }
-        boolean retained = DexKitZinstantFingerprint.isRetainedVersion(versionCode);
-        Map<String, String> resolved = new LinkedHashMap<>();
-        Map<String, String> anchorStatus = new LinkedHashMap<>();
-        resolved.putAll(DexKitSystemResolvers.resolveWebview(host, codeDigest, results, retained, anchorStatus));
-        resolved.putAll(DexKitSystemResolvers.resolvePasscode(codeDigest, stringResults, retained, anchorStatus));
-        resolved.putAll(DexKitSystemResolvers.resolveRemoteConfig(stringResults, anchorStatus));
-        resolved.putAll(DexKitSystemResolvers.resolveTelemetry(results, stringResults, anchorStatus));
-        resolved.putAll(DexKitBottomTabsResolver.resolve(context, host, anchorStatus, false));
-        resolved.putAll(DexKitSystemResolvers.resolveMe(results, anchorStatus));
-        resolved.putAll(DexKitInboxResolver.resolve(host, anchorStatus));
-        resolved.putAll(DexKitMessagingResolvers.resolveChat(host, results, anchorStatus));
-        resolved.putAll(DexKitMessagingResolvers.resolveStoryRequests(results, anchorStatus));
-        resolved.putAll(DexKitAdsResolvers.resolveAdtima(apkPath, results, anchorStatus));
-        resolved.putAll(DexKitAdsResolvers.resolveStoryAds(DexKitOverlayPreflight.loaderOf(host), results, anchorStatus));
-        for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
-            resolved.putAll(DexKitAdsResolvers.resolveVideoAds(host, route, results, anchorStatus));
+        Map<String, String> resolved = new LinkedHashMap<>(scan.entry().extended);
+        Map<String, String> rawResolved = scan.rawExtended() != null
+                ? scan.rawExtended() : new LinkedHashMap<>();
+        if (!scan.entry().adBind.isEmpty()) {
+            resolved.put("symbols.zinstant.ad_bind_method", scan.entry().adBind);
         }
+        if (!scan.entry().feedBind.isEmpty()) {
+            resolved.put("symbols.zinstant.feed_bind_method", scan.entry().feedBind);
+        }
+        StringBuilder famSummary = new StringBuilder();
+        for (Map.Entry<String, DexKitFamilyState.State> item : scan.entry().families.entrySet()) {
+            if (famSummary.length() > 0) famSummary.append(' ');
+            famSummary.append(item.getKey()).append('=').append(item.getValue().status);
+        }
+        XpLog.i("ZaloPatch: DexKit compare families (" + scan.durationMs() + "ms) " + famSummary);
         JSONObject symbols = SymbolSchema.bundledSymbolsForVersion(context, versionCode);
         int agree = 0;
         int disagree = 0;
@@ -140,11 +134,17 @@ final class DexKitProfileComparison {
         int unprofiled = 0;
         for (DexKitAnchors.Anchor anchor : DexKitAnchors.all()) {
             String actual = resolved.get(anchor.path);
+            String expected = expectedAnchorValue(symbols, anchor.path);
             if (actual == null || actual.isEmpty()) {
                 missing++;
+                if (!expected.isEmpty()) {
+                    String raw = rawResolved.get(anchor.path);
+                    XpLog.i("ZaloPatch: DexKit compare MISSING " + anchor.path
+                            + " profile=" + expected
+                            + (raw == null || raw.isEmpty() ? "" : " raw=" + raw + " (preflight_dropped)"));
+                }
                 continue;
             }
-            String expected = expectedAnchorValue(symbols, anchor.path);
             if (expected.isEmpty()) {
                 unprofiled++;
                 XpLog.i("ZaloPatch: DexKit compare " + anchor.path
@@ -153,7 +153,7 @@ final class DexKitProfileComparison {
                 agree++;
             } else {
                 disagree++;
-                XpLog.i("ZaloPatch: DexKit compare " + anchor.path
+                XpLog.i("ZaloPatch: DexKit compare DISAGREE " + anchor.path
                         + " dexkit=" + actual + " profile=" + expected);
             }
         }
@@ -161,7 +161,7 @@ final class DexKitProfileComparison {
                 + " anchors=" + DexKitAnchors.all().size()
                 + " agree=" + agree + " disagree=" + disagree
                 + " missing=" + missing + " unprofiled=" + unprofiled);
-        XpLog.i("ZaloPatch: DexKit compare status " + DexKitFamilyResolver.anchorStatusForLog(anchorStatus));
+        XpLog.i("ZaloPatch: DexKit compare status " + scan.anchorStatus());
     }
 
     /** Ground-truth value for one anchor, mapping flat bottom-tabs leaves onto the nested profile. */

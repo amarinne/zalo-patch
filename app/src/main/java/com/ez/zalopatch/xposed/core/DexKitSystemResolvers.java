@@ -5,9 +5,11 @@ import com.ez.zalopatch.DexKitCallFingerprint;
 import com.ez.zalopatch.DexKitCallPeerFingerprint;
 import com.ez.zalopatch.DexKitMeFingerprint;
 import com.ez.zalopatch.DexKitMediaFingerprint;
+import com.ez.zalopatch.DexKitNotificationFingerprint;
 import com.ez.zalopatch.DexKitPasscodeFingerprint;
 import com.ez.zalopatch.DexKitRemoteConfigFingerprint;
 import com.ez.zalopatch.DexKitTelemetryFingerprint;
+import com.ez.zalopatch.DexKitUpdatePopupsFingerprint;
 import com.ez.zalopatch.DexKitWebviewFingerprint;
 import com.ez.zalopatch.FingerprintResolver;
 
@@ -555,6 +557,43 @@ final class DexKitSystemResolvers {
         return hits;
     }
 
+    static Map<String, String> resolveNotifications(ClassLoader loader,
+            Map<String, DexKitBridgeRunner.QueryResult> results, Map<String, String> status) {
+        Map<String, String> found = new LinkedHashMap<>();
+        String anchor = DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS;
+        DexKitBridgeRunner.QueryResult query =
+                results == null ? null : results.get(DexKitNotificationFingerprint.QUERY_INPUT_HOLDER);
+        if (query == null || !query.error.isEmpty() || query.matchCount != query.hits.size()) {
+            putStatus(status, anchor, "query_error");
+            return found;
+        }
+        if (query.matchCount != 1) {
+            putStatus(status, anchor, query.matchCount == 0 ? "no_match" : "ambiguous");
+            return found;
+        }
+        List<DexKitNotificationFingerprint.Hit> hits = new ArrayList<>();
+        for (DexKitBridgeRunner.RawHit raw : query.hits) {
+            boolean hasCtor = false;
+            try {
+                Class<?> owner = Class.forName(raw.className, false, loader);
+                hasCtor = DexKitNotificationFingerprint.inputHolderConstructor(owner) != null;
+            } catch (Throwable ignored) {
+            }
+            hits.add(new DexKitNotificationFingerprint.Hit(
+                    raw.className, raw.methodName, raw.returnTypeName,
+                    raw.paramCount, raw.isStatic, hasCtor));
+        }
+        DexKitNotificationFingerprint.Hit selected = DexKitNotificationFingerprint.select(
+                query.matchCount, hits, query.error);
+        if (selected == null) {
+            putStatus(status, anchor, "preflight_rejected");
+            return found;
+        }
+        found.put(anchor, selected.owner);
+        putStatus(status, anchor, "resolved");
+        return found;
+    }
+
     static String companionFieldType(ClassLoader loader) {
         if (loader == null) return "";
         try {
@@ -577,6 +616,50 @@ final class DexKitSystemResolvers {
                     raw.returnTypeName, raw.paramTypeNames, raw.isStatic,
                     isInterface(loader, raw, 0),
                     isInterface(loader, raw, raw.paramTypeNames.size() - 1)));
+        }
+        return hits;
+    }
+
+    static Map<String, String> resolveUpdatePopups(
+            Map<String, DexKitBridgeRunner.QueryResult> stringResults,
+            Map<String, String> anchorStatus) {
+        Map<String, String> resolved = new LinkedHashMap<>();
+        DexKitBridgeRunner.QueryResult review = stringResults.get(DexKitUpdatePopupsFingerprint.QUERY_REVIEW);
+        DexKitBridgeRunner.QueryResult push = stringResults.get(DexKitUpdatePopupsFingerprint.QUERY_UPDATE_PUSH);
+        DexKitBridgeRunner.QueryResult badge = stringResults.get(DexKitUpdatePopupsFingerprint.QUERY_UPDATE_BADGE);
+        if (review == null || push == null || badge == null
+                || !review.error.isEmpty() || !push.error.isEmpty() || !badge.error.isEmpty()) {
+            putStatus(anchorStatus, "symbols.update_popups.query", "query_error");
+            return resolved;
+        }
+        DexKitUpdatePopupsFingerprint.Resolution reviewRes =
+                DexKitUpdatePopupsFingerprint.resolveReviewGate(updatePopupHits(review));
+        DexKitUpdatePopupsFingerprint.Resolution pushRes =
+                DexKitUpdatePopupsFingerprint.resolveUpdatePush(updatePopupHits(push));
+        DexKitUpdatePopupsFingerprint.Resolution badgeRes =
+                DexKitUpdatePopupsFingerprint.resolveUpdateBadge(updatePopupHits(badge));
+        putStatus(anchorStatus, "symbols.update_popups.review", reviewRes.status());
+        putStatus(anchorStatus, "symbols.update_popups.push", pushRes.status());
+        putStatus(anchorStatus, "symbols.update_popups.badge", badgeRes.status());
+        if (reviewRes.resolved() && pushRes.resolved() && badgeRes.resolved()) {
+            resolved.put(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_CLASS, reviewRes.owner());
+            resolved.put(DexKitUpdatePopupsFingerprint.ANCHOR_REVIEW_METHOD, reviewRes.method());
+            resolved.put(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_MANAGER_CLASS, pushRes.owner());
+            resolved.put(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_PUSH_METHOD, pushRes.method());
+            resolved.put(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_BADGE_CLASS, badgeRes.owner());
+            resolved.put(DexKitUpdatePopupsFingerprint.ANCHOR_UPDATE_BADGE_METHOD, badgeRes.method());
+        }
+        return resolved;
+    }
+
+    private static List<DexKitUpdatePopupsFingerprint.MethodHit> updatePopupHits(
+            DexKitBridgeRunner.QueryResult result) {
+        List<DexKitUpdatePopupsFingerprint.MethodHit> hits = new ArrayList<>();
+        for (DexKitBridgeRunner.RawHit raw : result.hits) {
+            if (raw == null) continue;
+            hits.add(new DexKitUpdatePopupsFingerprint.MethodHit(
+                    raw.className, raw.methodName, raw.returnTypeName,
+                    raw.paramTypeNames, raw.isStatic));
         }
         return hits;
     }

@@ -182,6 +182,8 @@ final class DexKitMessagingResolvers {
                 resolved.put(DexKitChatFingerprint.ANCHOR_ACK_METHOD, ack.ackMethod);
                 resolved.putAll(resolveSeenQueue(
                         host, ack.repositoryClass, precomputedStrings, anchorStatus));
+                resolved.putAll(resolveSeenTransport(results, precomputedStrings, anchorStatus));
+                resolved.putAll(resolveOnlinePrivacy(host, results, precomputedStrings, anchorStatus));
                 resolveChatTyping(host, results, ack.repositoryClass, anchorStatus, resolved);
                 return resolved;
             }
@@ -206,6 +208,8 @@ final class DexKitMessagingResolvers {
                 resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_METHOD, resolution.typingMethod);
                 resolved.putAll(resolveSeenQueue(
                         host, resolution.repositoryClass, precomputedStrings, anchorStatus));
+                resolved.putAll(resolveSeenTransport(results, precomputedStrings, anchorStatus));
+                resolved.putAll(resolveOnlinePrivacy(host, results, precomputedStrings, anchorStatus));
                 return resolved;
             }
             if (!"no_repository".equals(resolution.status)
@@ -330,10 +334,12 @@ final class DexKitMessagingResolvers {
                     status = "query_error";
                 } else {
                     List<String> fields = new ArrayList<>();
+                    Set<String> byUidMethods = new java.util.LinkedHashSet<>();
                     for (DexKitBridgeRunner.RawHit guard : guards.hits) {
                         if (guard.paramTypeNames.equals(
                                 java.util.Collections.singletonList("java.lang.String"))) {
                             fields.addAll(guard.usedFields);
+                            byUidMethods.add(guard.methodName);
                         }
                     }
                     Class<?> ack = Class.forName(
@@ -344,6 +350,19 @@ final class DexKitMessagingResolvers {
                         status = "ambiguous_or_no_ack_type";
                     } else {
                         selected.put(DexKitChatFingerprint.ANCHOR_ACK_TYPE, typeField);
+                        String ownerField = DexKitChatFingerprint.ackOwnerField(ack);
+                        if (!ownerField.isEmpty()) {
+                            selected.put(DexKitChatFingerprint.ANCHOR_ACK_OWNER, ownerField);
+                        }
+                        Class<?> managerClass = Class.forName(manager, false, host.loader);
+                        String singleton = DexKitChatFingerprint.seenManagerSingleton(managerClass);
+                        if (!singleton.isEmpty()) {
+                            selected.put(DexKitChatFingerprint.ANCHOR_SINGLETON, singleton);
+                        }
+                        if (byUidMethods.size() == 1) {
+                            selected.put(DexKitChatFingerprint.ANCHOR_BY_UID,
+                                    byUidMethods.iterator().next());
+                        }
                         status = "resolved";
                     }
                 }
@@ -354,5 +373,96 @@ final class DexKitMessagingResolvers {
         }
         anchorStatus.put("symbols.chat.queue", status);
         return selected;
+    }
+
+    private static Map<String, String> resolveSeenTransport(
+            Map<String, DexKitBridgeRunner.QueryResult> results,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+            Map<String, String> anchorStatus) {
+        DexKitBridgeRunner.QueryResult query = precomputedStrings != null
+                ? precomputedStrings.get(DexKitChatFingerprint.QUERY_SEEN_TRANSPORT) : null;
+        if (query == null && results != null) {
+            query = results.get(DexKitChatFingerprint.QUERY_SEEN_TRANSPORT);
+        }
+        if (query == null) {
+            return new LinkedHashMap<>();
+        }
+        if (!query.error.isEmpty()) {
+            putStatus(anchorStatus, "symbols.chat.transport", "query_error");
+            return new LinkedHashMap<>();
+        }
+        Map<String, String> found = DexKitChatFingerprint.evaluateSeenTransport(chatHits(query));
+        putStatus(anchorStatus, "symbols.chat.transport",
+                found.isEmpty() ? "no_transport" : "resolved");
+        return found;
+    }
+
+    private static Map<String, String> resolveOnlinePrivacy(
+            DexKitScanTransport.HostIdentity host,
+            Map<String, DexKitBridgeRunner.QueryResult> results,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
+            Map<String, String> anchorStatus) {
+        Map<String, String> resolved = new LinkedHashMap<>();
+        DexKitBridgeRunner.QueryResult prefQuery = precomputedStrings != null
+                ? precomputedStrings.get(DexKitChatFingerprint.QUERY_ONLINE_PREF) : null;
+        if (prefQuery == null && results != null) {
+            prefQuery = results.get(DexKitChatFingerprint.QUERY_ONLINE_PREF);
+        }
+        if (prefQuery == null) {
+            return resolved;
+        }
+        if (!prefQuery.error.isEmpty()) {
+            putStatus(anchorStatus, "symbols.chat.online", "query_error");
+            return resolved;
+        }
+        List<DexKitChatFingerprint.MethodHit> staticHits = new ArrayList<>();
+        for (DexKitBridgeRunner.RawHit raw : prefQuery.hits) {
+            if (raw.isStatic && "boolean".equals(raw.returnTypeName) && raw.paramCount == 0) {
+                staticHits.add(new DexKitChatFingerprint.MethodHit(
+                        raw.className, raw.methodName, raw.paramTypeNames));
+            }
+        }
+        Map<String, String> pref = DexKitChatFingerprint.evaluateOnlinePref(staticHits);
+        if (pref.isEmpty()) {
+            putStatus(anchorStatus, "symbols.chat.online", "no_online_pref");
+            return resolved;
+        }
+        if (host == null || host.sourceDir == null || host.sourceDir.isEmpty()) {
+            return resolved;
+        }
+        String prefClass = pref.get(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS);
+        String prefMethod = pref.get(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD);
+        try {
+            Map<String, DexKitBridgeRunner.QueryResult> invokers = DexKitBridgeRunner.findInvokers(
+                    host.sourceDir, java.util.Arrays.asList(
+                            new DexKitBridgeRunner.InvokerSpec("chat.online_last_active",
+                                    prefClass, prefMethod, null, "boolean",
+                                    java.util.Collections.emptyList(), "long",
+                                    java.util.Collections.singletonList("java.lang.String")),
+                            new DexKitBridgeRunner.InvokerSpec("chat.online_friends",
+                                    prefClass, prefMethod, null, "boolean",
+                                    java.util.Collections.emptyList(), "int",
+                                    java.util.Arrays.asList("java.util.ArrayList", "boolean",
+                                            "java.util.HashSet"))));
+            DexKitBridgeRunner.QueryResult lastQ = invokers.get("chat.online_last_active");
+            DexKitBridgeRunner.QueryResult friendsQ = invokers.get("chat.online_friends");
+            if (lastQ == null || !lastQ.error.isEmpty()
+                    || friendsQ == null || !friendsQ.error.isEmpty()) {
+                putStatus(anchorStatus, "symbols.chat.online", "query_error");
+                return resolved;
+            }
+            Map<String, String> fm = DexKitChatFingerprint.evaluateOnlineFriendManager(
+                    chatHits(lastQ), chatHits(friendsQ));
+            if (fm.isEmpty()) {
+                putStatus(anchorStatus, "symbols.chat.online", "no_online_friend_manager");
+                return resolved;
+            }
+            resolved.putAll(pref);
+            resolved.putAll(fm);
+            putStatus(anchorStatus, "symbols.chat.online", "resolved");
+        } catch (Throwable ignored) {
+            putStatus(anchorStatus, "symbols.chat.online", "query_error");
+        }
+        return resolved;
     }
 }

@@ -47,6 +47,8 @@ public final class ModuleIpcContract {
     public static final String METHOD_SETTINGS_STATE = "settings_state";
     public static final String METHOD_SAVE_SETTINGS = "save_settings";
     public static final String METHOD_RESTART_ZALO = "restart_zalo";
+    public static final String METHOD_REQUEST_LSPOSED_SCOPE = "request_lsposed_scope";
+    public static final String METHOD_RUNNING_TARGETS = "running_targets";
     public static final String METHOD_SYNC_PROPERTIES = "sync_properties";
     public static final String METHOD_APPLY_CONFIG = "apply_config";
     public static final String METHOD_CHECK_MODULE_UPDATE = "check_module_update";

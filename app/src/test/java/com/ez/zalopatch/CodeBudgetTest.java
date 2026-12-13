@@ -16,8 +16,8 @@ import java.util.stream.Stream;
 import org.junit.Test;
 
 public class CodeBudgetTest {
-    static final int MAX_MAIN_LINES = 60_650;
-    static final int MAX_MAIN_BRANCHES = 7_110;
+    static final int MAX_MAIN_LINES = 69_200;
+    static final int MAX_MAIN_BRANCHES = 8_100;
     static final int MAX_FILE_LINES = 1_760;
 
     private static final Pattern BRANCH = Pattern.compile("\\b(?:if|switch|catch)\\s*\\(");

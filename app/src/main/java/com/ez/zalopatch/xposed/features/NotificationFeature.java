@@ -2,6 +2,7 @@ package com.ez.zalopatch.xposed.features;
 
 import android.app.Notification;
 import android.content.Context;
+import android.os.SystemClock;
 
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.CallRecordingMetadata;
@@ -21,6 +22,10 @@ public final class NotificationFeature extends Feature {
     private static final String FEATURE = "notifications.promo";
     private static final String OBSERVER_FEATURE = "notifications.observer";
     private static final String HISTORY_FEATURE = "notifications.history";
+    static final String MARK_READ_FEATURE = "notifications.mark_read_action";
+    static final String COOLDOWN_FEATURE = "notifications.cooldown";
+
+    private final NotificationCooldownPolicy cooldownPolicy = new NotificationCooldownPolicy();
 
     public NotificationFeature(ClassLoader classLoader) {
         super(classLoader);
@@ -36,6 +41,18 @@ public final class NotificationFeature extends Feature {
         boolean filterEnabled = HookConfig.isEnabled(Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS);
         boolean historyEnabled = HookConfig.isEnabled(Tweaks.KEY_RECORD_NOTIFICATION_HISTORY);
         boolean callMetadataEnabled = HookConfig.isEnabled(Tweaks.KEY_AUTO_RECORD_CALLS);
+        boolean markReadEnabled = HookConfig.isEnabled(Tweaks.KEY_NOTIFICATION_MARK_READ_ACTION);
+        boolean cooldownEnabled = HookConfig.isEnabled(Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED);
+        final long cooldownWindowMs = cooldownEnabled
+                ? HookConfig.getLevel(Tweaks.KEY_NOTIFICATION_COOLDOWN_SECONDS) * 1000L
+                : 0L;
+        final boolean hideSeenEnabled = HookConfig.isEnabled(Tweaks.KEY_BLOCK_SEEN_STATUS);
+        final NotificationMarkReadHelper.GuardStatus seenGuard = markReadEnabled
+                ? NotificationMarkReadHelper.installSeenGuardIfNeeded(
+                        classLoader, hideSeenEnabled, MARK_READ_FEATURE)
+                : NotificationMarkReadHelper.GuardStatus.NOT_NEEDED;
+        final boolean allowMarkRead = markReadEnabled
+                && NotificationMarkReadHelper.shouldAllowPromotion(hideSeenEnabled, seenGuard);
         Context fixtureContext = HookConfig.resolveFallbackContextForHooks();
         if (fixtureContext != null) NotificationE2eFixture.cleanupOrphans(fixtureContext);
         if (HookConfig.isDebugEnabled()) {
@@ -48,10 +65,18 @@ public final class NotificationFeature extends Feature {
                         throwable.getClass().getSimpleName());
             }
         }
-        if (!filterEnabled && !historyEnabled && !callMetadataEnabled) {
+        if (!filterEnabled && !historyEnabled && !callMetadataEnabled
+                && !allowMarkRead && !cooldownEnabled) {
             SelfCheckRegistry.markDisabled(FEATURE, "NotificationManager.notify");
             SelfCheckRegistry.markDisabled(OBSERVER_FEATURE, "NotificationManager.notify");
             SelfCheckRegistry.markDisabled(HISTORY_FEATURE, "NotificationManager.notify");
+            if (markReadEnabled) {
+                SelfCheckRegistry.markStale(MARK_READ_FEATURE, "NotificationManager.notify",
+                        "Hide Seen guard unavailable for mark-as-read");
+            } else {
+                SelfCheckRegistry.markDisabled(MARK_READ_FEATURE, "NotificationManager.notify");
+            }
+            SelfCheckRegistry.markDisabled(COOLDOWN_FEATURE, "NotificationManager.notify");
             return;
         }
         try {
@@ -73,20 +98,40 @@ public final class NotificationFeature extends Feature {
                             CallRecordingMetadata.observe(notification);
                         }
                         String metadata = NotificationPromoClassifier.notificationMetadata(notification);
-                        boolean promo = NotificationPromoClassifier.isPromoNotification(notification);
+                        boolean promo = (filterEnabled || historyEnabled)
+                                && NotificationPromoClassifier.isPromoNotification(notification);
                         if (historyEnabled) {
                             recordHistory(param, method, notification, promo, filterEnabled && promo, metadata);
                         }
-                        if (!filterEnabled) {
+                        if (filterEnabled && promo) {
+                            param.setResult(null);
+                            SelfCheckRegistry.markSuppressed(FEATURE, "NotificationManager#" + method.getName(), metadata);
+                            log("Blocked promo notification: " + metadata);
                             return;
                         }
-                        if (!promo) {
+                        if (allowMarkRead) {
+                            Context hostContext = HookConfig.resolveFallbackContextForHooks();
+                            if (NotificationMarkReadHelper.tryAttachMarkReadAction(notification, hostContext)) {
+                                SelfCheckRegistry.incrementHit(MARK_READ_FEATURE,
+                                        "NotificationManager#" + method.getName(), metadata);
+                            }
+                        }
+                        if (cooldownEnabled && cooldownWindowMs > 0L
+                                && !NotificationCooldownPolicy.isExempt(notification)) {
+                            String key = NotificationCooldownPolicy.conversationKey(
+                                    notification, notificationTagArg(param, method),
+                                    notificationIdArg(param, method));
+                            if (cooldownPolicy.shouldSilence(
+                                    key, SystemClock.elapsedRealtime(), cooldownWindowMs)) {
+                                NotificationCooldownPolicy.applySilence(notification);
+                                SelfCheckRegistry.markSuppressed(COOLDOWN_FEATURE,
+                                        "NotificationManager#" + method.getName(),
+                                        "silenced burst key=" + key);
+                            }
+                        }
+                        if (filterEnabled) {
                             SelfCheckRegistry.incrementHit(OBSERVER_FEATURE, "NotificationManager#" + method.getName(), metadata);
-                            return;
                         }
-                        param.setResult(null);
-                        SelfCheckRegistry.markSuppressed(FEATURE, "NotificationManager#" + method.getName(), metadata);
-                        log("Blocked promo notification: " + metadata);
                     }
                 });
                 hooked++;
@@ -104,16 +149,33 @@ public final class NotificationFeature extends Feature {
                 } else {
                     SelfCheckRegistry.markDisabled(HISTORY_FEATURE, "NotificationManager.notify");
                 }
+                if (allowMarkRead) {
+                    SelfCheckRegistry.markInstalled(MARK_READ_FEATURE, "NotificationManager.notify", hooked);
+                } else if (markReadEnabled) {
+                    SelfCheckRegistry.markStale(MARK_READ_FEATURE, "NotificationManager.notify",
+                            "Hide Seen guard unavailable for mark-as-read");
+                } else {
+                    SelfCheckRegistry.markDisabled(MARK_READ_FEATURE, "NotificationManager.notify");
+                }
+                if (cooldownEnabled && cooldownWindowMs > 0L) {
+                    SelfCheckRegistry.markInstalled(COOLDOWN_FEATURE, "NotificationManager.notify", hooked);
+                } else {
+                    SelfCheckRegistry.markDisabled(COOLDOWN_FEATURE, "NotificationManager.notify");
+                }
             } else {
                 SelfCheckRegistry.markStale(FEATURE, "NotificationManager.notify", "no notify methods");
                 SelfCheckRegistry.markStale(OBSERVER_FEATURE, "NotificationManager.notify", "no notify methods");
                 SelfCheckRegistry.markStale(HISTORY_FEATURE, "NotificationManager.notify", "no notify methods");
+                SelfCheckRegistry.markStale(MARK_READ_FEATURE, "NotificationManager.notify", "no notify methods");
+                SelfCheckRegistry.markStale(COOLDOWN_FEATURE, "NotificationManager.notify", "no notify methods");
             }
-            log("Notification promo filter installed -> " + hooked + " methods");
+            log("Notification hooks installed -> " + hooked + " methods");
         } catch (Throwable throwable) {
             SelfCheckRegistry.markFailed(FEATURE, "NotificationManager.notify", throwable);
             SelfCheckRegistry.markFailed(OBSERVER_FEATURE, "NotificationManager.notify", throwable);
             SelfCheckRegistry.markFailed(HISTORY_FEATURE, "NotificationManager.notify", throwable);
+            SelfCheckRegistry.markFailed(MARK_READ_FEATURE, "NotificationManager.notify", throwable);
+            SelfCheckRegistry.markFailed(COOLDOWN_FEATURE, "NotificationManager.notify", throwable);
             log("Failed to hook notifications: " + throwable);
         }
     }
@@ -290,5 +352,38 @@ public final class NotificationFeature extends Feature {
             return null;
         }
         return (Notification) param.args[index];
+    }
+
+    private static int notificationIdArg(XpHooks.HookParam param, Method method) {
+        if (param.args == null) {
+            return 0;
+        }
+        Class<?>[] types = method.getParameterTypes();
+        for (int i = 0; i < types.length && i < param.args.length; i++) {
+            if (types[i] == int.class && param.args[i] instanceof Number) {
+                return ((Number) param.args[i]).intValue();
+            }
+        }
+        return 0;
+    }
+
+    private static String notificationTagArg(XpHooks.HookParam param, Method method) {
+        if (param.args == null) {
+            return "";
+        }
+        int idIndex = -1;
+        Class<?>[] types = method.getParameterTypes();
+        for (int i = 0; i < types.length; i++) {
+            if (types[i] == int.class) {
+                idIndex = i;
+                break;
+            }
+        }
+        if (idIndex > 0 && idIndex - 1 < param.args.length
+                && types[idIndex - 1] == String.class
+                && param.args[idIndex - 1] instanceof String) {
+            return (String) param.args[idIndex - 1];
+        }
+        return "";
     }
 }

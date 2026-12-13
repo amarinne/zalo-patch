@@ -59,6 +59,22 @@ public final class DexKitCacheTest {
     }
 
     @Test
+    public void oldBuildCannotSupplyPositiveOrNegativeResults() throws Exception {
+        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
+                "", "", true, "no_match", 0, 0, 41L, 9L, 0, null);
+        for (DexKitCache.Entry entry : new DexKitCache.Entry[]{positive(), negative}) {
+            org.json.JSONObject json = new org.json.JSONObject(DexKitCache.serialize(entry));
+            json.put("module_build", otherDigest());
+            org.junit.Assert.assertThrows(org.json.JSONException.class,
+                    () -> DexKitCache.parse(json.toString()));
+            json.remove("module_build");
+            org.junit.Assert.assertThrows(org.json.JSONException.class,
+                    () -> DexKitCache.parse(json.toString()));
+        }
+    }
+
+    @Test
     public void codecRoundTripsByteIdentically() throws Exception {
         DexKitCache.Entry entry = positive();
         String first = DexKitCache.serialize(entry);

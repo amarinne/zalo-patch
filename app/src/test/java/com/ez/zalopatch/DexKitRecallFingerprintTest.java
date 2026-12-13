@@ -165,4 +165,43 @@ public final class DexKitRecallFingerprintTest {
                         .descriptors, "", "");
         assertEquals("safe.Dao", composed.getJSONObject("recall").getString("writer_class"));
     }
+
+    public static final class FakeMessageId { }
+    public static final class FakePendingEntry {
+        public FakeMessageId id;
+        public boolean isUndo;
+        public boolean isDfe;
+        public boolean isTombstone;
+        public FakePendingEntry(FakeMessageId id, String owner, int status,
+                                boolean a, boolean b, boolean c, String extra) { }
+    }
+    public static final class WrongPendingEntry {
+        public FakeMessageId id;
+        public boolean onlyOne;
+        public WrongPendingEntry(FakeMessageId id, String owner, int status,
+                                 boolean a, boolean b, boolean c, String extra) { }
+    }
+    public static final class FakePendingRepo {
+        public void enqueue(String owner, FakePendingEntry entry) { }
+        public void decoy(String owner, WrongPendingEntry entry) { }
+    }
+    public static final class FakeUndoHandlerWithPending {
+        public FakePendingRepo repo;
+    }
+
+    @Test
+    public void pendingUndoShapeResolvesVerifiedSevenArgEntry() {
+        assertTrue(DexKitRecallFingerprint.isPendingUndoEntry(
+                FakePendingEntry.class, FakeMessageId.class));
+        assertFalse(DexKitRecallFingerprint.isPendingUndoEntry(
+                WrongPendingEntry.class, FakeMessageId.class));
+
+        java.util.Map<String, String> found = DexKitRecallFingerprint.pendingUndoShape(
+                FakeUndoHandlerWithPending.class, FakeMessageId.class);
+        assertEquals(FakePendingRepo.class.getName(),
+                found.get(DexKitRecallFingerprint.PENDING_REPO_CLASS));
+        assertEquals("enqueue", found.get(DexKitRecallFingerprint.PENDING_METHOD));
+        assertEquals(FakePendingEntry.class.getName(),
+                found.get(DexKitRecallFingerprint.PENDING_ENTRY_CLASS));
+    }
 }

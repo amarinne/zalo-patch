@@ -29,6 +29,7 @@ final class DiagnosticReportContract {
     static final int LOGCAT_BYTES = 160 * 1024;
     static final int CRASH_BYTES = 64 * 1024;
     static final int LSPOSED_BYTES = 64 * 1024;
+    static final int MAX_RUNTIME_SETTINGS = 128;
     static final long TTL_MS = 30L * 60L * 1000L;
     static final long COMMAND_TIMEOUT_MS = 5_000L;
     static final String PRODUCT = "zalo_patch";
@@ -250,7 +251,7 @@ final class DiagnosticReportContract {
                 return false;
             }
             JSONObject settings = raw.optJSONObject("runtimeSettings");
-            if (settings == null || settings.length() > 64) return false;
+            if (settings == null || settings.length() > MAX_RUNTIME_SETTINGS) return false;
             return !containsForbiddenKey(root);
         } catch (Exception ignored) {
             return false;

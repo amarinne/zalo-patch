@@ -18,6 +18,21 @@ import static org.junit.Assert.assertTrue;
  */
 public final class DexKitStoreLockTest {
     @Test
+    public void warmReadDoesNotWaitForScanClaim() throws Exception {
+        FakeIo io = new FakeIo();
+        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), 7L, 100L,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
+                BuildConfig.VERSION_CODE, "ad", "feed", false, "", 1, 1, 1L, 1L, 0, null);
+        io.data = DexKitCache.serialize(entry).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        java.util.concurrent.FutureTask<DexKitCache.Entry> read =
+                new java.util.concurrent.FutureTask<>(() -> DexKitStore.loadLocked(io));
+        synchronized (DexKitStore.class) {
+            new Thread(read).start();
+            assertEquals("ad", read.get(2, TimeUnit.SECONDS).adBind);
+        }
+    }
+
+    @Test
     public void concurrentFileOperationsNeverInterleave() throws Exception {
         final int threads = 8;
         final int operations = 50;
@@ -42,6 +57,7 @@ public final class DexKitStoreLockTest {
                                                 + "\"code_digest\":\"5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed\","
                                                 + "\"last_update_time\":7,\"apk_size\":68157440,"
                                                 + "\"query_revision\":1,\"resolver_format\":2,"
+                                                + "\"module_build\":\"" + BuildConfig.DEXKIT_BUILD + "\","
                                                 + "\"module_version\":204,\"ad_bind\":\"c\","
                                                 + "\"feed_bind\":\"c\",\"negative\":false,\"reason\":\"\","
                                                 + "\"match_ad\":1,\"match_feed\":1,"

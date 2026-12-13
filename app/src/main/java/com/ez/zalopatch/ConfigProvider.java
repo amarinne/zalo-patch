@@ -535,6 +535,38 @@ public final class ConfigProvider extends ContentProvider {
             result.putBoolean("requested", true);
             return result;
         }
+        if (ModuleIpcContract.METHOD_REQUEST_LSPOSED_SCOPE.equals(method)) {
+            if (Binder.getCallingUid() != Process.myUid() && !uidOwnsPackage("com.android.shell")) {
+                return null;
+            }
+            String requestedHost = requestedHost(extras);
+            if (requestedHost != null && callerContext(requestedHost) == null) {
+                return null;
+            }
+            boolean checkOnly = extras != null && extras.getBoolean("check_only", false);
+            boolean force = extras != null && extras.getBoolean("force", false);
+            return LsposedScopeHelper.handleProviderCall(
+                    getContext(), requestedHost, checkOnly, force);
+        }
+        if (ModuleIpcContract.METHOD_RUNNING_TARGETS.equals(method)) {
+            if (Binder.getCallingUid() != Process.myUid() && !uidOwnsPackage("com.android.shell")) {
+                return null;
+            }
+            android.content.Context context = getContext();
+            if (context == null) return null;
+            String requestedHost = requestedHost(extras);
+            if (requestedHost != null && callerContext(requestedHost) == null) {
+                return null;
+            }
+            android.content.Context module = HostPackages.base(context.getApplicationContext());
+            String targetPackage = (requestedHost == null || requestedHost.isEmpty())
+                    ? HostPackages.ZALO : requestedHost;
+            return RunningTargetStatus.toProviderBundle(
+                    FrameworkConfig.supportsScopeRequests(module),
+                    FrameworkConfig.runningTargets(module),
+                    targetPackage,
+                    BuildConfig.VERSION_CODE);
+        }
         if (ModuleIpcContract.METHOD_CHECK_MODULE_UPDATE.equals(method)) {
             if (!syncCallerAllowed() || getContext() == null) return null;
             android.content.Context host = callerContext(requestedHost(extras));

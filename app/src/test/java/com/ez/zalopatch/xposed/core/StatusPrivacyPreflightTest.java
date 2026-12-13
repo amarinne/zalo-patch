@@ -126,4 +126,54 @@ public final class StatusPrivacyPreflightTest {
         assertFalse(kept.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_CLASS));
         assertFalse(kept.containsKey(DexKitChatFingerprint.ANCHOR_TYPING_METHOD));
     }
+
+    @SuppressWarnings("unused")
+    static final class FakeOnlinePref {
+        static boolean showOnline() { return true; }
+        boolean nonStatic() { return true; }
+    }
+
+    @SuppressWarnings("unused")
+    static final class FakeOnlineFriendManager {
+        long lastActive(String uid) { return 0L; }
+        int onlineFriends(java.util.ArrayList<?> list, boolean flag, java.util.HashSet<?> set) { return 0; }
+    }
+
+    @Test
+    public void onlineRoutePreflightsIndependentlyAndOverlayDropsInvalidOnline() throws Exception {
+        ClassLoader loader = getClass().getClassLoader();
+        JSONObject validOnline = new JSONObject()
+                .put("message_repository_class", FakeRepository.class.getName())
+                .put("send_ack_method", "E")
+                .put("online_pref_class", FakeOnlinePref.class.getName())
+                .put("online_pref_method", "showOnline")
+                .put("online_friend_manager_class", FakeOnlineFriendManager.class.getName())
+                .put("online_last_active_method", "lastActive")
+                .put("online_friends_method", "onlineFriends");
+        SymbolPreflight.Result ok = SymbolPreflight.inspect(profileForChat(validOnline), loader);
+        assertTrue(ok.statusPrivacySeenErrors.toString(), ok.statusPrivacySeen);
+        assertTrue(ok.statusPrivacyOnlineErrors.toString(), ok.statusPrivacyOnline);
+
+        Map<String, String> discovered = new LinkedHashMap<>();
+        discovered.put(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS, FakeRepository.class.getName());
+        discovered.put(DexKitChatFingerprint.ANCHOR_ACK_METHOD, "E");
+        discovered.put(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS, FakeOnlinePref.class.getName());
+        discovered.put(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD, "nonStatic");
+        discovered.put(DexKitChatFingerprint.ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, FakeOnlineFriendManager.class.getName());
+        discovered.put(DexKitChatFingerprint.ANCHOR_ONLINE_LAST_ACTIVE_METHOD, "lastActive");
+        discovered.put(DexKitChatFingerprint.ANCHOR_ONLINE_FRIENDS_METHOD, "onlineFriends");
+
+        DexKitScanTransport.HostIdentity host =
+                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, loader);
+        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), 1L, 1,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 1,
+                "", "", false, "no_match", 0, 0, 0, 1, 0, discovered, Collections.emptyMap());
+        Map<String, String> kept = DexKitOverlayPreflight.preflightFilter(
+                null, host, loader, entry, null, null);
+        assertEquals(FakeRepository.class.getName(),
+                kept.get(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS));
+        for (String onlineAnchor : DexKitChatFingerprint.ONLINE_ANCHORS) {
+            assertFalse(onlineAnchor, kept.containsKey(onlineAnchor));
+        }
+    }
 }

@@ -219,7 +219,7 @@ public final class CallRecordingFeature extends Feature {
         SelfCheckRegistry.markStatus(FEATURE_NATIVE,
                 guard < 0 ? "failed" : "installed_no_hits",
                 "PeerJNI#zrtc_peer_start_record_audio", "constructor_guard=" + guard,
-                guard < 0 ? "Native recorder initialization guard unavailable" : "");
+                guard < 0 ? ZrtcRecorderGuard.errorForState(guard) : "");
         SelfCheckRegistry.markInstalled(FEATURE_TRANSFER,
                 "CallRecordingImportReceiver private WAV copy", 1);
         SelfCheckRegistry.markInstalled(FEATURE_STORAGE,
@@ -833,7 +833,10 @@ public final class CallRecordingFeature extends Feature {
         if (CallRecordingLifecycle.hasCaptureAudio(size)) {
             SelfCheckRegistry.markStatus(FEATURE_NATIVE, "active",
                     "PeerJNI#zrtc_peer_start_record_audio",
-                    "attempt=" + attempt + " bytes=" + size + " peer=" + peer, "");
+                    "attempt=" + attempt + " bytes=" + size
+                            + " guarded=" + ZrtcRecorderGuard.constructions()
+                            + " constructor_guard=" + ZrtcRecorderGuard.status()
+                            + " peer=" + peer, "");
             return;
         }
         if (!CallRecordingLifecycle.shouldReattachEmptyCapture(attempt, size)) {

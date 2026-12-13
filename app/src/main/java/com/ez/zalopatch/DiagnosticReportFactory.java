@@ -133,6 +133,16 @@ final class DiagnosticReportFactory {
         product.put("configOwner", environment.owner.wireValue);
         product.put("runtimeEvidence", bounded(environment.evidence, 128));
         product.put("runtimeEnvironmentReported", environment.reported);
+        FrameworkConfig.ServiceMetadata serviceMeta = FrameworkConfig.serviceMetadata(context);
+        JSONObject frameworkService = new JSONObject();
+        frameworkService.put("serviceBound", serviceMeta.serviceBound);
+        frameworkService.put("apiVersion", serviceMeta.apiVersion);
+        frameworkService.put("frameworkName", bounded(serviceMeta.frameworkName, 128));
+        frameworkService.put("frameworkVersion", bounded(serviceMeta.frameworkVersion, 128));
+        frameworkService.put("frameworkVersionCode", serviceMeta.frameworkVersionCode);
+        frameworkService.put("remoteCapability", serviceMeta.remoteCapability);
+        frameworkService.put("apiProtectionEnabled", serviceMeta.apiProtectionEnabled);
+        product.put("frameworkService", frameworkService);
         product.put("pendingSettingsChanges", SettingsChanges.pendingCount(context));
         product.put("customNotificationRuleCount", NotificationRuleStore.load(context).total());
 
