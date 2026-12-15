@@ -55,7 +55,7 @@
 
 ### No root
 
-- Install [LSPatch](https://github.com/JingMatrix/LSPatch/releases/latest) (or [NPatch](https://github.com/7723mod/NPatch) on Android 17).
+- Install [LSPatch](https://github.com/JingMatrix/LSPatch/releases/latest) (Android 17: [LSPatch canary 497](https://github.com/jano22gran-hub/LSPatch/releases/tag/canary-497) or [NPatch](https://github.com/7723mod/NPatch)).
 - Patch Zalo in Manager mode (on NPatch, set signature bypass level to **Extreme / Lv3**).
 - Install patched Zalo and Zalo Patch in same Android user.
 - Enable Zalo Patch for patched Zalo.
