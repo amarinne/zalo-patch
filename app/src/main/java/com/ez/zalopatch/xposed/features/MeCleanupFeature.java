@@ -185,7 +185,7 @@ public final class MeCleanupFeature extends Feature {
         }
     }
 
-    /** Test-only replay action for headless verification (`zalo-verify behave me`). */
+    /** Test-only replay action for debug-only headless TabMe verification. */
     static final String BEHAVE_ACTION = "com.ez.zalopatch.behave.ME_REPLAY";
     /** Last builder product, so the probe can replay classification without navigation. */
     private volatile java.util.List<?> lastBuiltItems;

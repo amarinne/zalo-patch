@@ -33,7 +33,7 @@ public final class StatusPrivacyFeature extends Feature {
     private static final int SEEN_ACK_TYPE = StatusPrivacyAckFilter.SEEN_ACK_TYPE;
     private static final int DELIVERY_ACK_TYPE = StatusPrivacyAckFilter.DELIVERY_ACK_TYPE;
 
-    /** Test-only probe action for headless verification (`zalo-verify behave seen`). */
+    /** Test-only probe action for debug-only headless seen verification. */
     static final String BEHAVE_ACTION = "com.ez.zalopatch.behave.SEEN_PROBE";
 
     /**
@@ -98,7 +98,7 @@ public final class StatusPrivacyFeature extends Feature {
         installViewOnlinePrivately();
         if (seenReady && HookConfig.isEnabled(Tweaks.KEY_BLOCK_SEEN_STATUS)
                 && HookConfig.isDebugEnabled()) {
-            // Debug-started processes only: headless probe for `zalo-verify behave`.
+            // Debug-started processes only: headless seen verification probe.
             runGuarded("seen behave probe", FEATURE_SEEN, BEHAVE_ACTION,
                     this::hookBehaveProbe);
         }

@@ -224,7 +224,7 @@ public final class InboxFeature extends Feature {
                     this::hookMediaBoxLayout);
         }
         if (anyListFilter && HookConfig.isDebugEnabled()) {
-            // Debug-started processes only: headless stimulus for `zalo-verify behave`.
+            // Debug-started processes only: headless inbox verification stimulus.
             runGuarded("Inbox behave stimulus", FEATURE_FILTER, BEHAVE_ACTION,
                     this::hookBehaveStimulus);
             runGuarded("Inbox E2E observation", "inbox.e2e", InboxE2eProbe.ACTION,
@@ -235,7 +235,7 @@ public final class InboxFeature extends Feature {
         }
     }
 
-    /** Test-only stimulus action for headless verification (`zalo-verify behave inbox`). */
+    /** Test-only stimulus action for debug-only headless inbox verification. */
     static final String BEHAVE_ACTION = "com.ez.zalopatch.behave.INBOX_CATEGORY";
     private static final String BEHAVE_EXTRA_CATEGORY = "category";
 

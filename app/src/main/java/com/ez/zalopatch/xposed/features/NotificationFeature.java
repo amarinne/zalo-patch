@@ -180,7 +180,7 @@ public final class NotificationFeature extends Feature {
         }
     }
 
-    /** Test-only probe action for headless verification (`zalo-verify behave notifications`). */
+    /** Test-only probe action for debug-only headless notification verification. */
     static final String BEHAVE_ACTION = "com.ez.zalopatch.behave.NOTIFICATION_PROBE";
 
     /**

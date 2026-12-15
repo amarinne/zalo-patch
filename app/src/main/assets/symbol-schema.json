@@ -1141,7 +1141,7 @@
         "min_code": 260802903,
         "max_code": 260802903,
         "name": "26.08.02",
-        "notes": "Remapped symbol profile for Zalo 26.08.02; static, runtime, instrumentation, and Fold3 behavior verified."
+        "notes": "Remapped symbol profile for Zalo 26.08.02; static, runtime, instrumentation, and device behavior verified."
       },
       "artifact": {
         "base_apk_sha256": "5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed",
@@ -2472,7 +2472,7 @@
         "min_code": 261002903,
         "max_code": 261002903,
         "name": "26.10.02",
-        "notes": "Bundled static profile for Zalo 26.10.02. Reviewed October anchors keep their per-entry static evidence; the original-photo family is resolved from this exact APK by the DexKit route (native quality flags, picker policy, outgoing runnable). Runtime behavior is device-verified on the Xiaomi 14."
+        "notes": "Bundled static profile for Zalo 26.10.02. Reviewed October anchors keep their per-entry static evidence; the original-photo family is resolved from this exact APK by the DexKit route (native quality flags, picker policy, outgoing runnable). Runtime behavior is device-verified."
       },
       "artifact": {
         "base_apk_sha256": "20f9f4eb76393af3b2a73d6d483ad93b6f69703d645f362c79ddafe592cfacff",

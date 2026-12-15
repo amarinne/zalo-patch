@@ -137,7 +137,7 @@ public final class RuntimeModeTest {
     }
 
     @Test
-    public void fold3Api102WithObfuscatedLsposedClassesResolvesLsposedConsistently() {
+    public void api102WithObfuscatedLsposedClassesResolvesLsposedConsistently() {
         RuntimeMode.Decision decision = RuntimeMode.classify(new RuntimeMode.Signals(
                 null, null, false, false, false, false, true, false, 102));
         assertEquals(RuntimeMode.Loader.LSPOSED, decision.loader);

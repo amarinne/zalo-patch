@@ -31,9 +31,9 @@ public class TranslationApiConfigTest {
                 TranslationApiConfig.normalizeEndpoint("https://generativelanguage.googleapis.com/v1beta/openai/"));
         assertEquals("https://api.example.com/v1/chat/completions",
                 TranslationApiConfig.normalizeEndpoint("https://api.example.com/v1"));
-        assertEquals("http://127.0.0.1:8317/v1/chat/completions",
-                TranslationApiConfig.normalizeEndpoint("http://127.0.0.1:8317/v1"));
-        assertTrue(new TranslationApiConfig("http://localhost:8011/v1", "sk-local-1234", "qwen", "").isConfigured());
+        assertEquals("http://127.0.0.1:11434/v1/chat/completions",
+                TranslationApiConfig.normalizeEndpoint("http://127.0.0.1:11434/v1"));
+        assertTrue(new TranslationApiConfig("http://localhost:8080/v1", "sk-local-1234", "qwen", "").isConfigured());
     }
 
     @Test

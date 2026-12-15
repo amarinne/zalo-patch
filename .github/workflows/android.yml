@@ -23,6 +23,13 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-37.0
+            build-tools;36.0.0
+            ndk;28.0.13004108
+            cmake;3.31.6
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
@@ -33,6 +40,7 @@ jobs:
           :app:testDebugUnitTest
           :app:lintDebug
           :app:assembleDebug
+          :app:verifyFrameworkArtifact
           :app:assembleDebugAndroidTest
           --console=plain
 
@@ -42,3 +50,13 @@ jobs:
           name: zalo-patch-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Test and verify legacy LSPatch build
+        run: >-
+          ./gradlew
+          -Plspatch=true
+          :app:testDebugUnitTest
+          :app:lintDebug
+          :app:assembleDebug
+          :app:verifyFrameworkArtifact
+          --console=plain
