@@ -14,6 +14,10 @@ public final class NotificationFilterActivity {
     public static final class FilterFragment extends ZpPreferenceFragment {
         private ZpRowPreference suppressed;
         private ZpRowPreference historyPage;
+        private ListPreference retentionRow;
+        private ListPreference cooldownRow;
+        private ZpSection controlSection;
+        private ZpSection behaviorSection;
         private final java.util.EnumMap<NotificationRuleStore.Type, ZpRowPreference> listRows =
                 new java.util.EnumMap<>(NotificationRuleStore.Type.class);
         private final java.util.Map<String, ZpSwitchPreference> toggles = new java.util.HashMap<>();
@@ -35,15 +39,15 @@ public final class NotificationFilterActivity {
 
             PreferenceCategory controls = PreferenceUi.category(screen,
                     getString(R.string.zp_filter_controls));
-            ZpSection controlSection = ZpSection.in(controls);
+            controlSection = ZpSection.in(controls);
             controlSection.add(toggle(context, target, Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS,
                     getString(R.string.zp_tweak_hide_promo_notifications),
                     getString(R.string.zp_tweak_hide_promo_notifications_summary)));
             controlSection.add(toggle(context, target, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY,
                     getString(R.string.zp_tweak_record_notification_history),
                     getString(R.string.zp_tweak_record_notification_history_summary)));
-            ListPreference retention = retentionPreference(context, target, history);
-            controlSection.addDependent(retention, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY);
+            retentionRow = retentionPreference(context, target, history);
+            controlSection.addDependent(retentionRow, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY);
             historyPage = PreferenceUi.nav(context,
                     getString(R.string.zp_notification_history_title));
             historyPage.setIcon(R.drawable.ic_zp_archive);
@@ -59,7 +63,7 @@ public final class NotificationFilterActivity {
 
             PreferenceCategory behavior = PreferenceUi.category(screen,
                     getString(R.string.zp_group_notification_alerts));
-            ZpSection behaviorSection = ZpSection.in(behavior);
+            behaviorSection = ZpSection.in(behavior);
             behaviorSection.add(toggle(context, target, Tweaks.KEY_NOTIFICATION_MARK_READ_ACTION,
                     getString(R.string.zp_tweak_notification_mark_read),
                     getString(R.string.zp_tweak_notification_mark_read_summary)));
@@ -69,8 +73,8 @@ public final class NotificationFilterActivity {
             behaviorSection.add(toggle(context, target, Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED,
                     getString(R.string.zp_tweak_notification_cooldown),
                     getString(R.string.zp_tweak_notification_cooldown_summary)));
-            behaviorSection.addDependent(cooldownPreference(context, target),
-                    Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED);
+            cooldownRow = cooldownPreference(context, target);
+            behaviorSection.addDependent(cooldownRow, Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED);
             behaviorSection.add(toggle(context, target,
                     Tweaks.KEY_NOTIFICATION_ENABLE_STRANGER_ALERTS,
                     getString(R.string.zp_tweak_notification_enable_stranger_alerts),
@@ -107,7 +111,26 @@ public final class NotificationFilterActivity {
             });
             reviewSection.add(suppressed);
 
+            refreshDependentVisibility();
             refreshSnapshotAsync();
+        }
+
+        private void refreshDependentVisibility() {
+            Context target = targetContext();
+            if (retentionRow != null && controlSection != null) {
+                boolean show = TweakStore.isEnabled(target, Tweaks.KEY_RECORD_NOTIFICATION_HISTORY);
+                if (retentionRow.isVisible() != show) {
+                    retentionRow.setVisible(show);
+                    controlSection.refreshShapes();
+                }
+            }
+            if (cooldownRow != null && behaviorSection != null) {
+                boolean show = TweakStore.isEnabled(target, Tweaks.KEY_NOTIFICATION_COOLDOWN_ENABLED);
+                if (cooldownRow.isVisible() != show) {
+                    cooldownRow.setVisible(show);
+                    behaviorSection.refreshShapes();
+                }
+            }
         }
 
         @Override
@@ -176,8 +199,10 @@ public final class NotificationFilterActivity {
             preference.chips(notificationTrackingChips(target, key));
             toggles.put(key, preference);
             preference.setOnPreferenceChangeListener((changed, newValue) -> {
-                return SettingsStore.confirmSaved(target,
+                boolean saved = SettingsStore.confirmSaved(target,
                         TweakStore.setEnabled(target, key, (Boolean) newValue));
+                if (saved) refreshDependentVisibility();
+                return saved;
             });
             return preference;
         }

@@ -34,6 +34,10 @@ public final class ZinstantFeature extends Feature {
     private final String messageViewError;
     private final boolean feedViewCompatible;
     private final String feedViewError;
+    private final boolean zinstantNetworkCompatible;
+    private final String zinstantNetworkError;
+    private final boolean zinstantScriptCompatible;
+    private final String zinstantScriptError;
     private final String adBindOverride;
     private final String feedBindOverride;
 
@@ -41,17 +45,27 @@ public final class ZinstantFeature extends Feature {
                            String messageViewError, boolean feedViewCompatible,
                            String feedViewError) {
         this(classLoader, messageViewCompatible, messageViewError, feedViewCompatible,
-                feedViewError, "", "");
+                feedViewError, "", "", true, "", true, "");
+    }
+
+    public ZinstantFeature(ClassLoader classLoader, boolean messageViewCompatible,
+                           String messageViewError, boolean feedViewCompatible,
+                           String feedViewError, String adBindOverride, String feedBindOverride) {
+        this(classLoader, messageViewCompatible, messageViewError, feedViewCompatible,
+                feedViewError, adBindOverride, feedBindOverride, true, "", true, "");
     }
 
     /**
      * Pilot override path: non-empty bind names come from a validated DexKit cache entry that
      * already passed live preflight, instead of the exact catalog/bundled profile. Empty means
-     * "read from schema" exactly as before.
+     * "read from schema" exactly as before. Network and script suppression are gated by
+     * schema-driven preflight results rather than Java fallback method lists.
      */
     public ZinstantFeature(ClassLoader classLoader, boolean messageViewCompatible,
                            String messageViewError, boolean feedViewCompatible,
-                           String feedViewError, String adBindOverride, String feedBindOverride) {
+                           String feedViewError, String adBindOverride, String feedBindOverride,
+                           boolean zinstantNetworkCompatible, String zinstantNetworkError,
+                           boolean zinstantScriptCompatible, String zinstantScriptError) {
         super(classLoader);
         this.messageViewCompatible = messageViewCompatible;
         this.messageViewError = messageViewError;
@@ -59,6 +73,10 @@ public final class ZinstantFeature extends Feature {
         this.feedViewError = feedViewError;
         this.adBindOverride = adBindOverride == null ? "" : adBindOverride;
         this.feedBindOverride = feedBindOverride == null ? "" : feedBindOverride;
+        this.zinstantNetworkCompatible = zinstantNetworkCompatible;
+        this.zinstantNetworkError = zinstantNetworkError == null ? "" : zinstantNetworkError;
+        this.zinstantScriptCompatible = zinstantScriptCompatible;
+        this.zinstantScriptError = zinstantScriptError == null ? "" : zinstantScriptError;
     }
 
     @Override
@@ -190,70 +208,72 @@ public final class ZinstantFeature extends Feature {
     }
 
     private void hookZinstantNetwork() {
-        try {
-            Class<?> communicatorClass = XpReflect.findClass(ZINSTANT_COMMUNICATOR_CLASS, classLoader);
-            int hooked = 0;
-            for (Method method : communicatorClass.getDeclaredMethods()) {
-                if (!networkMethods().contains(method.getName())) {
-                    continue;
-                }
-                method.setAccessible(true);
-                XpHooks.hookMethod(FEATURE_NETWORK, method, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (shouldHidePromoServices()) {
-                            param.setResult(fallbackFor(method.getReturnType()));
-                            SelfCheckRegistry.markSuppressed(FEATURE_NETWORK, ZINSTANT_COMMUNICATOR_CLASS + "#" + method.getName(), firstStringArg(param));
+        String communicatorName = communicatorClass();
+        List<String> network = networkMethods();
+        if (!zinstantNetworkCompatible) {
+            if (shouldHidePromoServices()) SelfCheckRegistry.markStale(FEATURE_NETWORK, "structural preflight", zinstantNetworkError);
+        } else if (communicatorName.isEmpty() || network.isEmpty()) {
+            if (shouldHidePromoServices()) SelfCheckRegistry.markStale(FEATURE_NETWORK,
+                    communicatorName.isEmpty() ? ZINSTANT_COMMUNICATOR_CLASS : communicatorName, "missing symbols.zinstant.network_methods");
+        } else {
+            try {
+                Class<?> communicatorClass = XpReflect.findClass(communicatorName, classLoader);
+                int hooked = 0;
+                for (Method method : communicatorClass.getDeclaredMethods()) {
+                    if (!network.contains(method.getName())) continue;
+                    method.setAccessible(true);
+                    XpHooks.hookMethod(FEATURE_NETWORK, method, new XpHooks.Before() {
+                        @Override public void before(XpHooks.HookParam param) {
+                            if (shouldHidePromoServices()) {
+                                param.setResult(fallbackFor(method.getReturnType()));
+                                SelfCheckRegistry.markSuppressed(FEATURE_NETWORK, communicatorName + "#" + method.getName(), firstStringArg(param));
+                            }
                         }
-                    }
-                });
-                hooked++;
-            }
-            if (shouldHidePromoServices()) {
-                if (hooked > 0) {
-                    SelfCheckRegistry.markInstalled(FEATURE_NETWORK, ZINSTANT_COMMUNICATOR_CLASS, hooked);
-                } else {
-                    SelfCheckRegistry.markStale(FEATURE_NETWORK, ZINSTANT_COMMUNICATOR_CLASS, "no matching methods");
+                    });
+                    hooked++;
                 }
+                if (shouldHidePromoServices()) {
+                    if (hooked > 0) SelfCheckRegistry.markInstalled(FEATURE_NETWORK, communicatorName, hooked);
+                    else SelfCheckRegistry.markStale(FEATURE_NETWORK, communicatorName, "no matching methods");
+                }
+                log("Zinstant network hooks installed -> " + hooked + " methods");
+            } catch (Throwable throwable) {
+                if (shouldHidePromoServices()) SelfCheckRegistry.markStale(FEATURE_NETWORK, communicatorName, throwable.getMessage());
+                log("Failed to hook zinstant communicator: " + throwable);
             }
-            log("Zinstant network hooks installed -> " + hooked + " methods");
-        } catch (Throwable throwable) {
-            if (shouldHidePromoServices()) {
-                SelfCheckRegistry.markStale(FEATURE_NETWORK, ZINSTANT_COMMUNICATOR_CLASS, throwable.getMessage());
-            }
-            log("Failed to hook zinstant communicator: " + throwable);
         }
 
-        try {
-            Class<?> scriptHelperClass = XpReflect.findClass(ZINSTANT_SCRIPT_HELPER_CLASS, classLoader);
-            java.util.List<String> missing = new java.util.ArrayList<>();
-            int hooked = 0;
-            for (String method : scriptVoidMethods()) {
-                int count = hookZinstantVoidMethod(
-                        scriptHelperClass, method, "Zinstant script " + method);
-                hooked += count;
-                if (count == 0) missing.add(method);
-            }
-            for (String method : scriptObjectMethods()) {
-                int count = hookZinstantObjectMethod(
-                        scriptHelperClass, method, null, "Zinstant script " + method);
-                hooked += count;
-                if (count == 0) missing.add(method);
-            }
-            if (shouldHidePromoServices()) {
-                if (missing.isEmpty() && hooked > 0) {
-                    SelfCheckRegistry.markInstalled(FEATURE_SCRIPT,
-                            ZINSTANT_SCRIPT_HELPER_CLASS, hooked);
-                } else {
-                    SelfCheckRegistry.markStale(FEATURE_SCRIPT,
-                            ZINSTANT_SCRIPT_HELPER_CLASS, "missing methods " + missing);
+        String scriptHelperName = scriptHelperClass();
+        List<String> voidMethods = scriptVoidMethods();
+        List<String> objectMethods = scriptObjectMethods();
+        if (!zinstantScriptCompatible) {
+            if (shouldHidePromoServices()) SelfCheckRegistry.markStale(FEATURE_SCRIPT, "structural preflight", zinstantScriptError);
+        } else if (scriptHelperName.isEmpty() || voidMethods.isEmpty() || objectMethods.isEmpty()) {
+            if (shouldHidePromoServices()) SelfCheckRegistry.markStale(FEATURE_SCRIPT,
+                    scriptHelperName.isEmpty() ? ZINSTANT_SCRIPT_HELPER_CLASS : scriptHelperName, "missing symbols.zinstant.script method lists");
+        } else {
+            try {
+                Class<?> scriptHelperClass = XpReflect.findClass(scriptHelperName, classLoader);
+                java.util.List<String> missing = new java.util.ArrayList<>();
+                int hooked = 0;
+                for (String method : voidMethods) {
+                    int count = hookZinstantVoidMethod(scriptHelperClass, method, "Zinstant script " + method);
+                    hooked += count;
+                    if (count == 0) missing.add(method);
                 }
+                for (String method : objectMethods) {
+                    int count = hookZinstantObjectMethod(scriptHelperClass, method, null, "Zinstant script " + method);
+                    hooked += count;
+                    if (count == 0) missing.add(method);
+                }
+                if (shouldHidePromoServices()) {
+                    if (missing.isEmpty() && hooked > 0) SelfCheckRegistry.markInstalled(FEATURE_SCRIPT, scriptHelperName, hooked);
+                    else SelfCheckRegistry.markStale(FEATURE_SCRIPT, scriptHelperName, "missing methods " + missing);
+                }
+            } catch (Throwable throwable) {
+                if (shouldHidePromoServices()) SelfCheckRegistry.markStale(FEATURE_SCRIPT, scriptHelperName, throwable.getMessage());
+                log("Failed to hook ScriptHelperImpl: " + throwable);
             }
-        } catch (Throwable throwable) {
-            if (shouldHidePromoServices()) {
-                SelfCheckRegistry.markStale(FEATURE_SCRIPT, ZINSTANT_SCRIPT_HELPER_CLASS, throwable.getMessage());
-            }
-            log("Failed to hook ScriptHelperImpl: " + throwable);
         }
     }
 
@@ -409,22 +429,27 @@ public final class ZinstantFeature extends Feature {
                 : feedBindOverride;
     }
 
+    private String communicatorClass() {
+        return schemaString("symbols.zinstant.communicator_class", "");
+    }
+
+    private String scriptHelperClass() {
+        return schemaString("symbols.zinstant.script_helper_class", "");
+    }
+
     private static List<String> networkMethods() {
         return SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(),
-                "symbols.zinstant.network_methods",
-                "sendHttpRequest", "get", "post", "requestSocket", "sendAsyncRequest");
+                "symbols.zinstant.network_methods");
     }
 
     private static List<String> scriptVoidMethods() {
         return SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(),
-                "symbols.zinstant.script_void_methods",
-                "downloadScripts", "get", "post");
+                "symbols.zinstant.script_void_methods");
     }
 
     private static List<String> scriptObjectMethods() {
         return SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(),
-                "symbols.zinstant.script_object_methods",
-                "getScriptContent", "getEncryptedScriptContent");
+                "symbols.zinstant.script_object_methods");
     }
 
     private interface BooleanSupplier {

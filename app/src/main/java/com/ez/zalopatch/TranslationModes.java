@@ -96,6 +96,32 @@ public final class TranslationModes {
         return CODE_LABELS.getOrDefault(normalized, CODE_LABELS.getOrDefault(baseLang(normalized), code.toUpperCase(Locale.ROOT)));
     }
 
+    private static final Map<String, String> SEARCH_ALIASES = buildSearchAliases();
+
+    private static Map<String, String> buildSearchAliases() {
+        Map<String, String> m = new HashMap<>();
+        String[] pairs = {
+                "en|english eng", "vi|vietnamese vn vnm", "zh-cn|chinese simplified mandarin cn zh",
+                "zh-tw|chinese traditional tw hk hant zh", "zh|chinese mandarin cn",
+                "ja|japanese jp jpn", "ko|korean kr kor", "th|thai", "id|indonesian indo",
+                "fr|french", "de|german deu ger", "es|spanish esp", "ru|russian rus",
+                "pt|portuguese br", "it|italian", "nl|dutch", "pl|polish", "tr|turkish",
+                "ms|malay", "cs|czech", "sv|swedish", "no|norwegian nb", "da|danish",
+                "fi|finnish", "ro|romanian", "hu|hungarian", "bg|bulgarian", "hr|croatian",
+                "sk|slovak", "sr|serbian", "ca|catalan", "kk|kazakh", "uz|uzbek", "sw|swahili"};
+        for (String p : pairs) {
+            int sep = p.indexOf('|');
+            m.put(p.substring(0, sep), p.substring(sep + 1));
+        }
+        return Collections.unmodifiableMap(m);
+    }
+
+    /** Extra English/ISO aliases so typing language names or codes always finds the entry. */
+    public static String searchAliasesForCode(String code) {
+        String norm = normalizeCode(code);
+        return SEARCH_ALIASES.getOrDefault(norm, SEARCH_ALIASES.getOrDefault(baseLang(norm), ""));
+    }
+
     public static String canonicalCode(String code) { return TranslationLanguageDetector.canonicalCode(code); }
     public static boolean sameLanguage(String a, String b) { return TranslationLanguageDetector.sameLanguage(a, b); }
     public static String normalizeCode(String code) { return TranslationLanguageDetector.normalizeCode(code); }

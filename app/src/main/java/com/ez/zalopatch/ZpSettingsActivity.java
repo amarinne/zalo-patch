@@ -32,6 +32,9 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     private View applyButton;
     private View settingsContent;
     private View restartBlocker;
+    private TextView restartStageTitle;
+    private TextView restartStageSub;
+    private final View[] restartStageSteps = new View[3];
     private boolean restartInFlight;
     private boolean applyBarShown;
     private boolean restartBlocking;
@@ -77,20 +80,8 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         applyButton.setOnClickListener(view -> restartOrOpenZaloAppInfo());
         settingsContent = findViewById(R.id.zp_settings_content);
         FrameLayout settingsStack = findViewById(R.id.zp_settings_stack);
-        restartBlocker = new View(this);
-        restartBlocker.setBackgroundColor(ContextCompat.getColor(this, R.color.zp_restart_scrim));
-        restartBlocker.setAlpha(0f);
-        restartBlocker.setClickable(true);
-        restartBlocker.setFocusable(true);
-        restartBlocker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        restartBlocker.setContentDescription(getString(R.string.zp_restart_in_progress));
-        restartBlocker.setOnTouchListener((view, event) -> {
-            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                view.performClick();
-            }
-            return true;
-        });
-        restartBlocker.setVisibility(View.GONE);
+        restartBlocker = buildRestartBlocker();
+        updateRestartStage(SettingsRestart.Phase.ROOT);
         settingsStack.addView(restartBlocker, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         refreshApplyBar(false);
@@ -236,6 +227,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
                 && state.phase != SettingsRestart.Phase.DONE;
         restartInFlight = busy;
         applyButton.setEnabled(!busy);
+        updateRestartStage(state.phase);
         setRestartBlockerVisible(busy && state.phase != SettingsRestart.Phase.SELECT);
         onRestartStateChanged(busy);
         if (state.phase == SettingsRestart.Phase.SELECT && targetDialog == null) {
@@ -305,6 +297,97 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
                 ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
         refreshApplyBar(true);
         onRestartResult(result);
+    }
+
+    private View buildRestartBlocker() {
+        float d = getResources().getDisplayMetrics().density;
+        int dp16 = Math.round(16 * d), dp12 = Math.round(12 * d), dp4 = Math.round(4 * d);
+        FrameLayout scrim = new FrameLayout(this);
+        scrim.setBackgroundColor(ContextCompat.getColor(this, R.color.zp_restart_scrim));
+        scrim.setAlpha(0f);
+        scrim.setClickable(true);
+        scrim.setFocusable(true);
+        scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        scrim.setContentDescription(getString(R.string.zp_restart_in_progress));
+        scrim.setOnClickListener(view -> { });
+        scrim.setVisibility(View.GONE);
+
+        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+        card.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        card.setPadding(dp16, dp16, dp16, dp16);
+        card.setElevation(Math.round(8 * d));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(ContextCompat.getColor(this, R.color.zp_row_surface));
+        bg.setCornerRadius(dp16);
+        card.setBackground(bg);
+
+        android.widget.ProgressBar spin = new android.widget.ProgressBar(
+                this, null, android.R.attr.progressBarStyleSmall);
+        spin.setIndeterminate(true);
+        spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, R.color.zp_primary)));
+        android.widget.LinearLayout.LayoutParams spinLp =
+                new android.widget.LinearLayout.LayoutParams(Math.round(22 * d), Math.round(22 * d));
+        spinLp.setMarginEnd(dp12);
+        card.addView(spin, spinLp);
+
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        restartStageTitle = new TextView(this);
+        restartStageTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        restartStageTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        restartStageTitle.setTextColor(ContextCompat.getColor(this, R.color.zp_on_surface));
+        restartStageSub = new TextView(this);
+        restartStageSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        restartStageSub.setTextColor(ContextCompat.getColor(this, R.color.zp_text_secondary));
+        col.addView(restartStageTitle);
+        col.addView(restartStageSub);
+
+        android.widget.LinearLayout steps = new android.widget.LinearLayout(this);
+        steps.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.LinearLayout.LayoutParams stepsLp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stepsLp.topMargin = Math.round(8 * d);
+        for (int i = 0; i < restartStageSteps.length; i++) {
+            View seg = new View(this);
+            android.widget.LinearLayout.LayoutParams lp =
+                    new android.widget.LinearLayout.LayoutParams(0, dp4, 1f);
+            if (i > 0) lp.setMarginStart(dp4);
+            steps.addView(seg, lp);
+            restartStageSteps[i] = seg;
+        }
+        col.addView(steps, stepsLp);
+        card.addView(col, new android.widget.LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        int width = Math.min(Math.round(300 * d),
+                getResources().getDisplayMetrics().widthPixels - Math.round(48 * d));
+        scrim.addView(card, new FrameLayout.LayoutParams(
+                width, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER));
+        return scrim;
+    }
+
+    private void updateRestartStage(SettingsRestart.Phase phase) {
+        if (restartStageTitle == null) return;
+        int step = phase == SettingsRestart.Phase.ROOT ? 1
+                : phase == SettingsRestart.Phase.PROBE ? 2 : 3;
+        int titleRes = step == 1 ? R.string.zp_restart_stage_root
+                : step == 2 ? R.string.zp_restart_stage_probe : R.string.zp_restart_stage_restart;
+        int subRes = step == 1 ? R.string.zp_restart_stage_root_sub
+                : step == 2 ? R.string.zp_restart_stage_probe_sub : R.string.zp_restart_stage_restart_sub;
+        restartStageTitle.setText(titleRes);
+        restartStageSub.setText(subRes);
+        if (restartBlocker != null) restartBlocker.setContentDescription(getString(titleRes));
+        int on = ContextCompat.getColor(this, R.color.zp_primary);
+        int off = ContextCompat.getColor(this, R.color.zp_row_divider);
+        float radius = 2 * getResources().getDisplayMetrics().density;
+        for (int i = 0; i < restartStageSteps.length; i++) {
+            android.graphics.drawable.GradientDrawable bar = new android.graphics.drawable.GradientDrawable();
+            bar.setCornerRadius(radius);
+            bar.setColor(i < step ? on : off);
+            restartStageSteps[i].setBackground(bar);
+        }
     }
 
     private void setRestartBlockerVisible(boolean visible) {

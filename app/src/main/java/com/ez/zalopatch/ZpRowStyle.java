@@ -65,6 +65,7 @@ final class ZpRowStyle {
     private boolean destructive;
     private Integer dotColorRes;
     private Integer iconTintRes;
+    private Integer progress;
     private final List<Chip> chips = new ArrayList<>();
 
     void setShape(Shape shape) {
@@ -98,6 +99,11 @@ final class ZpRowStyle {
     /** Status color for the leading icon. Rows with an icon carry status here, never as a dot. */
     void setIconTint(@ColorRes int colorRes) {
         this.iconTintRes = colorRes;
+    }
+
+    /** Inline horizontal progress bar: null hides it, negative = indeterminate, 0..100 = percent. */
+    void setProgress(Integer value) {
+        this.progress = value;
     }
 
     void setChips(List<Chip> newChips) {
@@ -193,6 +199,16 @@ final class ZpRowStyle {
         View chipContainer = holder.findViewById(R.id.zp_row_chips);
         if (chipContainer instanceof ViewGroup) {
             bindChips(context, (ViewGroup) chipContainer);
+        }
+
+        View progressView = holder.findViewById(R.id.zp_row_progress);
+        if (progressView instanceof android.widget.ProgressBar bar) {
+            bar.setVisibility(progress == null ? View.GONE : View.VISIBLE);
+            if (progress != null) {
+                boolean indeterminate = progress < 0;
+                bar.setIndeterminate(indeterminate);
+                if (!indeterminate) bar.setProgress(Math.max(0, Math.min(100, progress)));
+            }
         }
     }
 

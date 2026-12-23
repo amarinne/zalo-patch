@@ -114,6 +114,17 @@ public final class TranslationApiDialog {
         }
         MaterialButton modelsBtn = new MaterialButton(c, null, com.google.android.material.R.attr.borderlessButtonStyle);
         modelsBtn.setText(R.string.zp_translate_api_models);
+        MaterialButton advBtn = new MaterialButton(c, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        advBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        advBtn.setPadding(0, 0, 0, 0);
+        boolean[] advOpen = {inferProvider(current.endpoint) == PROVIDER_CUSTOM || !current.customPrompt.isEmpty()};
+        Runnable syncAdv = () -> {
+            int vis = advOpen[0] ? View.VISIBLE : View.GONE;
+            endpointBox.setVisibility(vis);
+            promptBox.setVisibility(vis);
+            advBtn.setText((advOpen[0] ? "▾ " : "▸ ") + c.getString(R.string.zp_translate_api_advanced));
+        };
+        advBtn.setOnClickListener(v -> { advOpen[0] = !advOpen[0]; syncAdv.run(); });
         LinearLayout modelRow = new LinearLayout(c), statusRow = new LinearLayout(c);
         modelRow.setGravity(Gravity.CENTER_VERTICAL); statusRow.setGravity(Gravity.CENTER_VERTICAL); statusRow.setVisibility(View.GONE);
         modelRow.addView(modelBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); modelRow.addView(modelsBtn);
@@ -122,10 +133,11 @@ public final class TranslationApiDialog {
         statusRow.addView(new ProgressBar(c, null, android.R.attr.progressBarStyleSmall), new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16))); statusRow.addView(status);
         LinearLayout form = new LinearLayout(c);
         form.setOrientation(LinearLayout.VERTICAL); form.setPadding(dp(c, 20), 0, dp(c, 20), 0);
-        for (View v : new View[]{providerBox, endpointBox, keyBox, modelRow, promptBox, statusRow}) {
+        for (View v : new View[]{providerBox, keyBox, modelRow, advBtn, endpointBox, promptBox, statusRow}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(c, 8); form.addView(v, lp);
         }
+        syncAdv.run();
         ScrollView scroll = new ScrollView(c);
         scroll.addView(form);
         AlertDialog dialog = new MaterialAlertDialogBuilder(c).setTitle(R.string.zp_translate_api_title).setView(scroll)
@@ -137,20 +149,23 @@ public final class TranslationApiDialog {
         provider.setOnItemClickListener((parent, view, which, id) -> {
             if (which < PROVIDER_ENDPOINTS.length) endpointBox.getEditText().setText(PROVIDER_ENDPOINTS[which]);
             if (which == 0) modelBox.getEditText().setText(TranslationApiConfig.DEFAULT_MODEL);
+            if (which == PROVIDER_CUSTOM) { advOpen[0] = true; syncAdv.run(); }
         });
         Supplier<TranslationApiConfig> read = () -> current.withEdited(text(endpointBox), text(keyBox), text(modelBox), text(promptBox), clearKey[0] && text(keyBox).isBlank());
         BooleanSupplier endpointOk = () -> {
             String raw = text(endpointBox).trim(), problem = raw.isEmpty() ? "" : TranslationApiConfig.validateEndpoint(raw);
+            if (!problem.isEmpty() && !advOpen[0]) { advOpen[0] = true; syncAdv.run(); }
             endpointBox.setError(problem.isEmpty() ? null : c.getString(R.string.zp_translate_api_invalid_endpoint, c.getString(endpointErrorRes(problem))));
             return problem.isEmpty();
         };
         BiConsumer<View, Function<TranslationApiConfig, TranslationEngine.Outcome>> run = (button, call) -> {
             if (!endpointOk.getAsBoolean()) return;
+            int busyRes = button == modelsBtn ? R.string.zp_translate_api_loading_models : R.string.zp_translate_api_testing;
             TranslationApiConfig candidate = read.get();
-            button.setEnabled(false); showStatus(statusRow, null);
+            button.setEnabled(false); showStatus(statusRow, null, busyRes);
             new Thread(() -> {
                 TranslationEngine.Outcome out = call.apply(candidate);
-                activity.runOnUiThread(() -> { if (dialog.isShowing()) { button.setEnabled(true); showStatus(statusRow, out); } });
+                activity.runOnUiThread(() -> { if (dialog.isShowing()) { button.setEnabled(true); showStatus(statusRow, out, busyRes); } });
             }, "zp-api-check").start();
         };
         modelsBtn.setOnClickListener(v -> run.accept(v, cfg -> {
@@ -172,13 +187,13 @@ public final class TranslationApiDialog {
     }
 
     /** Null outcome shows the spinner; a model-list success arrives with an empty error and hides the row. */
-    private static void showStatus(LinearLayout row, TranslationEngine.Outcome out) {
+    private static void showStatus(LinearLayout row, TranslationEngine.Outcome out, int busyLabelRes) {
         Context c = row.getContext();
         TextView text = (TextView) row.getChildAt(1);
         boolean busy = out == null, ok = !busy && out.ok(), listed = !busy && !ok && out.failureKind == TranslationEngine.FailureKind.NONE;
         row.setVisibility(listed ? View.GONE : View.VISIBLE); row.getChildAt(0).setVisibility(busy ? View.VISIBLE : View.GONE);
         text.setTextColor(ContextCompat.getColor(c, busy || ok ? R.color.zp_on_surface : R.color.zp_status_error));
-        text.setText(busy ? c.getString(R.string.zp_translate_api_testing) : ok ? c.getString(R.string.zp_translate_api_test_ok, out.translatedText)
+        text.setText(busy ? c.getString(busyLabelRes) : ok ? c.getString(R.string.zp_translate_api_test_ok, out.translatedText)
                 : c.getString(failureLabel(out.failureKind)) + (out.error.isEmpty() ? "" : "\n" + out.error));
     }
 

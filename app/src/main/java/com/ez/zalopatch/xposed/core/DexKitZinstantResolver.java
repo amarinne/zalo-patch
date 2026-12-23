@@ -243,9 +243,12 @@ final class DexKitZinstantResolver {
             return;
         }
         String codeDigest;
+        String headerDigest;
         long apkSize;
         try {
             codeDigest = HashUtils.sha256(new File(host.sourceDir));
+            headerDigest = !host.headerDigest.isEmpty()
+                    ? host.headerDigest : HashUtils.apkHeaderDigest(new File(host.sourceDir));
             apkSize = host.apkSize > 0L
                     ? host.apkSize : DexKitScanTransport.fileLength(host.sourceDir);
         } catch (Throwable throwable) {
@@ -286,6 +289,7 @@ final class DexKitZinstantResolver {
         scanInputs.matchFeed = results[1].matchCount;
         scanInputs.versionCode = host.versionCode;
         scanInputs.codeDigest = codeDigest;
+        scanInputs.headerDigest = headerDigest;
         scanInputs.lastUpdateTime = host.lastUpdateTime;
         scanInputs.apkSize = apkSize;
         scanInputs.queryRevision = DexKitZinstantFingerprint.QUERY_REVISION;

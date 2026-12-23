@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/zp_row_surface"
+    app:cardCornerRadius="@dimen/zp_group_radius"
+    app:cardElevation="0dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/zp_row_padding_horizontal"
+        android:paddingTop="12dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="12dp">
+
+        <ProgressBar
+            android:id="@+id/zp_recording_progress"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="12dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/zp_primary"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/zp_list_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="@color/zp_on_surface" />
+
+            <TextView
+                android:id="@+id/zp_list_summary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="3"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/zp_text_secondary" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/zp_recording_action"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/zp_call_recording_play_action"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_zp_play"
+            app:tint="@color/zp_primary" />
+
+        <ImageButton
+            android:id="@+id/zp_recording_delete"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/zp_delete"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_zp_trash"
+            app:tint="@color/zp_status_error" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -31,6 +31,10 @@ public final class ZpListPreference extends ListPreference implements ZpStyledPr
         return style;
     }
 
+    void refreshStyle() {
+        notifyChanged();
+    }
+
     @Override
     public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
         super.onBindViewHolder(holder);

@@ -68,6 +68,7 @@ public final class DiagnosticReportActivity {
         private String category = CATEGORY_VALUES[0];
         private String description = "";
         private String statusMessage = "";
+        private String busyStage = "";
         private String successfulReportId;
         private String successfulJson;
         private String successfulRetentionSummary;
@@ -79,6 +80,7 @@ public final class DiagnosticReportActivity {
         private DiagnosticReportDraft draft;
         private ZpRowPreference reportAction;
         private ZpRowPreference secondaryReportAction;
+        private ZpRowPreference draftPreviewRow;
         private ZpRowPreference draftUploadRow;
 
         @Override
@@ -168,11 +170,12 @@ public final class DiagnosticReportActivity {
             Context target = targetContext();
             reportAction = null;
             secondaryReportAction = null;
+            draftPreviewRow = null;
             draftUploadRow = null;
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
 
             PreferenceCategory problemCategory = PreferenceUi.category(screen,
-                    getString(R.string.zp_diagnostic_problem_group));
+                    getString(R.string.zp_diagnostic_step_problem));
             ZpSection problem = ZpSection.in(problemCategory);
             ZpRowPreference categoryRow = PreferenceUi.action(context,
                     getString(R.string.zp_diagnostic_category), categoryLabel(category));
@@ -208,15 +211,17 @@ public final class DiagnosticReportActivity {
 
             if (busy || session != null || draft != null || successfulReportId == null) {
                 PreferenceCategory actionCategory = PreferenceUi.category(screen,
-                        getString(session != null ? R.string.zp_diagnostic_capture_group
-                                : draft != null ? R.string.zp_diagnostic_review_group
-                                : requiresGuidedCapture()
-                                ? R.string.zp_diagnostic_capture_group
-                                : R.string.zp_diagnostic_report_group));
+                        getString(draft != null ? R.string.zp_diagnostic_step_review
+                                : (session != null || requiresGuidedCapture())
+                                ? R.string.zp_diagnostic_step_capture
+                                : R.string.zp_diagnostic_step_report));
                 ZpSection actions = ZpSection.in(actionCategory);
                 if (busy) {
-                    actions.add(PreferenceUi.info(context,
-                            getString(R.string.zp_diagnostic_working), statusMessage));
+                    ZpRowPreference working = PreferenceUi.info(context,
+                            busyStage.isEmpty() ? getString(R.string.zp_diagnostic_working) : busyStage,
+                            null);
+                    working.progress(-1);
+                    actions.add(working);
                 } else if (session != null) {
                     actions.add(PreferenceUi.info(context,
                             getString(R.string.zp_diagnostic_capture_active),
@@ -292,27 +297,36 @@ public final class DiagnosticReportActivity {
                         actions.add(secondaryReportAction);
                     }
                 } else {
+                    boolean reviewed = DiagnosticReportActivity.canUpload(
+                            draft.reportId, reviewedReportId);
                     actions.add(PreferenceUi.info(context,
                             getString(R.string.zp_diagnostic_setup_title),
                             setupChecklist(draft)));
                     ZpRowPreference preview = PreferenceUi.action(context,
-                            getString(R.string.zp_diagnostic_view_json));
+                            getString(R.string.zp_diagnostic_view_json),
+                            getString(reviewed ? R.string.zp_diagnostic_review_done
+                                    : R.string.zp_diagnostic_review_pending));
+                    preview.value(getString(reviewed ? R.string.zp_diagnostic_review_tag_done
+                            : R.string.zp_diagnostic_review_tag_pending));
                     preview.setOnPreferenceClickListener(preference -> {
                         showJson(draft.json, draft.reportId);
                         return true;
                     });
+                    draftPreviewRow = preview;
                     actions.add(preview);
                     ZpRowPreference upload = PreferenceUi.action(context,
                             getString(R.string.zp_diagnostic_upload),
-                            getString(R.string.zp_diagnostic_upload_disclosure,
-                                    BuildConfig.DIAGNOSTIC_INTAKE_URL));
-                    upload.setEnabled(DiagnosticReportActivity.canUpload(
-                            draft.reportId, reviewedReportId));
+                            reviewed
+                                    ? getString(R.string.zp_diagnostic_upload_disclosure,
+                                            BuildConfig.DIAGNOSTIC_INTAKE_URL)
+                                    : getString(R.string.zp_diagnostic_upload_locked));
+                    upload.setEnabled(reviewed);
                     upload.setOnPreferenceClickListener(preference -> {
                         upload();
                         return true;
                     });
                     draftUploadRow = upload;
+                    actions.add(upload);
                     ZpRowPreference discard = PreferenceUi.action(context,
                             getString(R.string.zp_diagnostic_discard));
                     discard.destructive(true);
@@ -325,7 +339,6 @@ public final class DiagnosticReportActivity {
                         return true;
                     });
                     actions.add(discard);
-                    actions.add(upload);
                 }
             }
 
@@ -396,7 +409,7 @@ public final class DiagnosticReportActivity {
 
         private void prepareMetadataReport() {
             Context context = targetContext().getApplicationContext();
-            runBusy(() -> {
+            runBusy(R.string.zp_diagnostic_stage_prepare, () -> {
                 DiagnosticReportDraft prepared = null;
                 try {
                     prepared = DiagnosticReportFactory.createMetadataOnly(
@@ -419,7 +432,7 @@ public final class DiagnosticReportActivity {
 
         private void startCapture() {
             Context context = targetContext().getApplicationContext();
-            runBusy(() -> {
+            runBusy(R.string.zp_diagnostic_stage_start, () -> {
                 DiagnosticCaptureManager.StartResult result = DiagnosticCaptureManager.start(
                         context, category, description);
                 post(() -> {
@@ -441,7 +454,7 @@ public final class DiagnosticReportActivity {
 
         private void finishCapture() {
             Context context = targetContext().getApplicationContext();
-            runBusy(() -> {
+            runBusy(R.string.zp_diagnostic_stage_finish, () -> {
                 DiagnosticReportDraft prepared = null;
                 DiagnosticCaptureManager.FinishedCapture finished =
                         DiagnosticCaptureManager.finish(context);
@@ -470,7 +483,7 @@ public final class DiagnosticReportActivity {
 
         private void cancelCapture() {
             Context context = targetContext().getApplicationContext();
-            runBusy(() -> {
+            runBusy(R.string.zp_diagnostic_stage_cancel, () -> {
                 boolean cancelled = DiagnosticCaptureManager.cancel(context);
                 post(() -> {
                     session = DiagnosticCaptureManager.current(context);
@@ -487,7 +500,7 @@ public final class DiagnosticReportActivity {
             if (expected == null || !DiagnosticReportActivity.canUpload(
                     expected.reportId, reviewedReportId)) return;
             Context context = targetContext().getApplicationContext();
-            runBusy(() -> {
+            runBusy(R.string.zp_diagnostic_stage_upload, () -> {
                 DiagnosticReportDraft current = DiagnosticDraftStore.load(context);
                 DiagnosticUploader.Result result = current == null
                         || !expected.reportId.equals(current.reportId)
@@ -533,9 +546,20 @@ public final class DiagnosticReportActivity {
                             reviewedReportId = reviewReportId;
                             // Targeted update: reviewing the JSON only unlocks the upload row,
                             // so flip it in place instead of rebuilding and jumping the list.
+                            if (draftPreviewRow != null) {
+                                draftPreviewRow.setSummary(R.string.zp_diagnostic_review_done);
+                                draftPreviewRow.value(getString(R.string.zp_diagnostic_review_tag_done));
+                                draftPreviewRow.refreshStyle();
+                            }
                             if (draftUploadRow != null) {
-                                draftUploadRow.setEnabled(DiagnosticReportActivity.canUpload(
-                                        draft.reportId, reviewedReportId));
+                                boolean ok = DiagnosticReportActivity.canUpload(
+                                        draft.reportId, reviewedReportId);
+                                draftUploadRow.setEnabled(ok);
+                                draftUploadRow.setSummary(ok
+                                        ? getString(R.string.zp_diagnostic_upload_disclosure,
+                                                BuildConfig.DIAGNOSTIC_INTAKE_URL)
+                                        : getString(R.string.zp_diagnostic_upload_locked));
+                                draftUploadRow.refreshStyle();
                             } else {
                                 buildScreen();
                             }
@@ -741,15 +765,17 @@ public final class DiagnosticReportActivity {
             }
         }
 
-        private void runBusy(Runnable task) {
+        private void runBusy(int stageRes, Runnable task) {
             busy = true;
-            statusMessage = getString(R.string.zp_diagnostic_working);
+            busyStage = getString(stageRes);
+            statusMessage = "";
             rebuildPreservingScroll();
             new Thread(task, "diagnostic-report-work").start();
         }
 
         private void finishBusy() {
             busy = false;
+            busyStage = "";
             rebuildPreservingScroll();
         }
 

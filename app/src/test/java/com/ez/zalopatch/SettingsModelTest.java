@@ -216,7 +216,7 @@ public final class SettingsModelTest {
         for (Tweaks.SettingDef def : Tweaks.ALL) {
             if (!(def instanceof Tweaks.Toggle) || !def.visible() || def.dependsOn() != null
                     || def.group() == Tweaks.Group.BOTTOM_TABS
-                    || def.section() == Tweaks.Section.TELEMETRY) {
+                    || Tweaks.TELEMETRY_KEYS.contains(def.key())) {
                 continue;
             }
             String[] features = SectionActivity.RELATED_FEATURES.get(def.key());

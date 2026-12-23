@@ -259,6 +259,7 @@ public final class DexKitPilotPolicy {
         public int matchFeed;
         public long versionCode;
         public String codeDigest = "";
+        public String headerDigest = "";
         public long lastUpdateTime;
         public long apkSize;
         public int queryRevision;
@@ -302,9 +303,9 @@ public final class DexKitPilotPolicy {
                 : (adBind.isEmpty() ? "feed only; ad " + in.adStatus
                         : "ad only; feed " + in.feedStatus));
         outcome.record = true;
-        outcome.entry = new DexKitCache.Entry(in.versionCode, in.codeDigest, in.lastUpdateTime,
-                in.apkSize, in.queryRevision, in.resolverFormat, in.moduleVersion,
-                adBind, feedBind, negative, reason,
+        outcome.entry = new DexKitCache.Entry(in.versionCode, in.codeDigest, in.headerDigest,
+                in.lastUpdateTime, in.apkSize, in.queryRevision, in.resolverFormat,
+                in.moduleVersion, adBind, feedBind, negative, reason,
                 in.matchAd, in.matchFeed, in.durationMs, in.scannedAt,
                 negative ? 0 : (adBind.isEmpty() || feedBind.isEmpty()
                         ? in.previousPartialAttempts + 1 : 0), null);

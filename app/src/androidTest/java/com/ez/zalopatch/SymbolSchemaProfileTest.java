@@ -196,6 +196,57 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertHookIdentities(active);
     }
 
+    public void testSelectsDecemberSecondExactProfile() throws Exception {
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 261202901L);
+
+        assertTrue(active.valid);
+        assertEquals(49, active.schemaRevision);
+        assertEquals(261202901, active.minCode);
+        assertEquals("svf", active.string("symbols.bottom_tabs.state_class", ""));
+        assertEquals("qvf", active.string("symbols.bottom_tabs.enum_class", ""));
+        assertEquals("euq", active.strings("symbols.bottom_tabs.consumer_adapter_classes").get(0));
+        assertEquals("bzg", active.string("symbols.chat.message_repository_class", ""));
+        assertEquals("B", active.string("symbols.chat.send_ack_method", ""));
+        assertEquals("zmw", active.string("symbols.chat.seen_transport_class", ""));
+        assertEquals("e", active.string("symbols.chat.seen_transport_seen_method", ""));
+        assertEquals("r1o", active.string("symbols.chat.send_typing_class", ""));
+        assertEquals("a", active.string("symbols.chat.send_typing_method", ""));
+        assertEquals("R6", active.string("symbols.me.current_builder_method", ""));
+        assertEquals("l7", active.string("symbols.me.full_zinstant_predicate_method", ""));
+        assertEquals("jkh", active.string("symbols.inbox.message_adapter_class", ""));
+        assertEquals("gf4", active.string("symbols.inbox.normal_item_class", ""));
+        assertEquals("hh4", active.string("symbols.notifications.input_data_holder_class", ""));
+        assertEquals("e3m", active.string("symbols.remote_config.int_reader_class", ""));
+        assertEquals("c", active.string("symbols.zinstant.ad_bind_method", ""));
+        assertEquals("c", active.string("symbols.zinstant.feed_bind_method", ""));
+        assertEquals("ec910259f89f1aa1c57da2f5d14742c29a8a3b8efd3d230a88ec52389f992f96",
+                active.string("artifact.base_apk_sha256", ""));
+        assertEquals("static-verified", active.string("artifact.verification", ""));
+        assertTrue(((Tweaks.Toggle) Tweaks.find(Tweaks.KEY_BLOCK_TYPING_STATUS)).hookPath(active)
+                .path().contains("r1o#a()"));
+        assertHookIdentities(active);
+    }
+
+    public void testSelectsDecemberHotfix261202903ExactProfile() throws Exception {
+        SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 261202903L);
+
+        assertTrue(active.valid);
+        assertEquals(50, active.schemaRevision);
+        assertEquals(261202903, active.minCode);
+        assertEquals("svf", active.string("symbols.bottom_tabs.state_class", ""));
+        assertEquals("qvf", active.string("symbols.bottom_tabs.enum_class", ""));
+        assertEquals("euq", active.strings("symbols.bottom_tabs.consumer_adapter_classes").get(0));
+        assertEquals("bzg", active.string("symbols.chat.message_repository_class", ""));
+        assertEquals("B", active.string("symbols.chat.send_ack_method", ""));
+        assertEquals("jkh", active.string("symbols.inbox.message_adapter_class", ""));
+        assertEquals("gf4", active.string("symbols.inbox.normal_item_class", ""));
+        assertEquals("hh4", active.string("symbols.notifications.input_data_holder_class", ""));
+        assertEquals("69733b63fda2509c06a5302978cde88c015a45fce824f250053727708cd7be51",
+                active.string("artifact.base_apk_sha256", ""));
+        assertEquals("static-verified", active.string("artifact.verification", ""));
+        assertHookIdentities(active);
+    }
+
     public void testUnknownVersionDoesNotUseNearestProfile() throws Exception {
         SymbolProfile active = SymbolSchema.select(bundleJson, "Test", 260800000L);
 
@@ -203,7 +254,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
         assertTrue(active.bundleValid);
         assertTrue(active.validation.contains("No exact bundled symbol profile"));
         assertEquals("260602901, 260701901, 260801903, 260802903, 261001903, 261001905, "
-                        + "261002901, 261002903, 261101901, 261102901, 261201901",
+                        + "261002901, 261002903, 261101901, 261102901, 261201901, 261202901, 261202903",
                 active.supportedVersionCodes);
     }
 
@@ -757,7 +808,7 @@ public final class SymbolSchemaProfileTest extends AndroidTestCase {
             // Group @All mute is exact on 26.11.01+ and discovered per host on older profiles.
             if (Tweaks.KEY_NOTIFICATION_MUTE_GROUP_ALL.equals(item.key())
                     && active.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, "").isEmpty()) {
-                assertEquals("<notification input holder>#<init>(ZZZZZZZ)", info.path());
+                assertEquals("<notification input holder>#<init>(boolean...)", info.path());
                 assertEquals(java.util.Collections.singletonList("<notification input holder>"),
                         info.driftSymbols());
                 continue;

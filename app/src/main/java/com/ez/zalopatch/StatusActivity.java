@@ -751,7 +751,9 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
 
         private ZpRowPreference navigationRow(Tweaks.Section tweakSection) {
             String title = getString(tweakSection.titleRes);
-            ZpRowPreference preference = PreferenceUi.nav(requireContext(), title, null);
+            String summary = tweakSection == Tweaks.Section.SYSTEM
+                    ? getString(R.string.zp_system_summary) : null;
+            ZpRowPreference preference = PreferenceUi.nav(requireContext(), title, summary);
             preference.setIcon(tweakSection.iconRes);
             preference.setOnPreferenceClickListener(clicked -> {
                 host().openPage(SectionActivity.SettingsFragment.forSection(tweakSection.id), title);
@@ -884,7 +886,8 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
          */
         private void refreshRuntimeStatus(Context context) {
             if (runtimeStatus == null) return;
-            SelfCheckData.Counts counts = SelfCheckData.counts(SelfCheckData.load(context));
+            List<SelfCheckData.Row> rows = SelfCheckData.load(context);
+            SelfCheckData.Counts counts = SelfCheckData.counts(rows);
             List<ZpRowStyle.Chip> chips = new ArrayList<>();
             if (counts.failed > 0) {
                 chips.add(new ZpRowStyle.Chip(
@@ -922,8 +925,13 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                         R.color.zp_status_neutral));
             }
             runtimeStatus.chips(chips.toArray(new ZpRowStyle.Chip[0]));
+            long latest = SelfCheckData.latestUpdatedAt(rows);
             runtimeStatus.setSummary(counts.total() == 0
-                    ? getString(R.string.zp_runtime_status_empty) : null);
+                    ? getString(R.string.zp_runtime_status_empty)
+                    : latest > 0L
+                    ? getString(R.string.zp_updated_relative,
+                            SelfCheckData.formatRelativeTime(requireContext(), latest))
+                    : null);
             runtimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
             runtimeStatus.refreshStyle();
         }

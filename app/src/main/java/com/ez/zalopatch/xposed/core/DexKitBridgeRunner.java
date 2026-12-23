@@ -242,7 +242,18 @@ final class DexKitBridgeRunner {
 
     static final class ClassSpec {
         final String id;
-        ClassSpec(String id) { this.id = nn(id); }
+        final List<String> requiredFieldTypes;
+
+        ClassSpec(String id, List<String> requiredFieldTypes) {
+            this.id = nn(id);
+            List<String> copy = new ArrayList<>();
+            if (requiredFieldTypes != null) {
+                for (String type : requiredFieldTypes) {
+                    if (!isEmpty(type)) copy.add(type);
+                }
+            }
+            this.requiredFieldTypes = Collections.unmodifiableList(copy);
+        }
     }
 
     static final class ClassQueryResult {
@@ -639,7 +650,7 @@ final class DexKitBridgeRunner {
                 (bridge, session, results) -> {
                     for (ClassSpec spec : specs) {
                         if (spec == null || spec.id.isEmpty() || results.containsKey(spec.id)) continue;
-                        results.put(spec.id, queryClasses(bridge));
+                        results.put(spec.id, queryClasses(bridge, spec));
                     }
                 });
     }
@@ -896,10 +907,15 @@ final class DexKitBridgeRunner {
         }
     }
 
-    private static ClassQueryResult queryClasses(DexKitBridge bridge) {
+    private static ClassQueryResult queryClasses(DexKitBridge bridge, ClassSpec spec) {
+        if (spec == null || spec.requiredFieldTypes.isEmpty()) {
+            return new ClassQueryResult(0, "empty_field_types");
+        }
         try {
-            FieldsMatcher fields = FieldsMatcher.create()
-                    .addForType("java.util.ArrayList").addForType("int[]").addForType("boolean[]");
+            FieldsMatcher fields = FieldsMatcher.create();
+            for (String fieldType : spec.requiredFieldTypes) {
+                fields.addForType(fieldType);
+            }
             return toClassQueryResult(bridge.findClass(
                     FindClass.create().matcher(ClassMatcher.create().fields(fields))));
         } catch (Throwable throwable) {

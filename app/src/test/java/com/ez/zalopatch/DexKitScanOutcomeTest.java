@@ -51,6 +51,7 @@ public final class DexKitScanOutcomeTest {
         assertEquals("ad:no_candidates feed:ambiguous_margin", outcome.entry.reason);
         assertTrue(DexKitCache.bindsTo(outcome.entry, 260802903L,
                 "5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed",
+                "2222222222222222222222222222222222222222222222222222222222222222",
                 1726051200000L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 204));
     }
@@ -107,6 +108,7 @@ public final class DexKitScanOutcomeTest {
         inputs.matchFeed = feed.isEmpty() ? 0 : 1;
         inputs.versionCode = 260802903L;
         inputs.codeDigest = "5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed";
+        inputs.headerDigest = "2222222222222222222222222222222222222222222222222222222222222222";
         inputs.lastUpdateTime = 1726051200000L;
         inputs.apkSize = 68157440L;
         inputs.queryRevision = DexKitZinstantFingerprint.QUERY_REVISION;

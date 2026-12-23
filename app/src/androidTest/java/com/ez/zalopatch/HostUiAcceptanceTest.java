@@ -203,9 +203,11 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
             DexKitCache.Entry entry = DexKitCache.parse(original);
             PackageInfo host = context.getPackageManager().getPackageInfo("com.zing.zalo", 0);
             String digest = TweakStore.preferences(context).getString(ZaloArtifactState.KEY_BASE_SHA256, "");
+            String headerDigest = HashUtils.apkHeaderDigest(new File(host.applicationInfo.sourceDir));
             if (entry.moduleVersion >= BuildConfig.VERSION_CODE || entry.moduleVersion <= 0
-                    || !DexKitCache.bindsTo(entry, host.getLongVersionCode(), digest, host.lastUpdateTime,
-                    new File(host.applicationInfo.sourceDir).length(), DexKitZinstantFingerprint.QUERY_REVISION,
+                    || !DexKitCache.bindsTo(entry, host.getLongVersionCode(), digest, headerDigest,
+                    host.lastUpdateTime, new File(host.applicationInfo.sourceDir).length(),
+                    DexKitZinstantFingerprint.QUERY_REVISION,
                     DexKitCache.RESOLVER_FORMAT, entry.moduleVersion)) {
                 throw new Blocked("prior_build_cache_does_not_bind_current_host");
             }
@@ -260,10 +262,9 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
                     new Intent(context, StatusActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             try {
                 for (String section : new String[]{Tweaks.Section.NAVIGATION.id, Tweaks.Section.ME.id,
-                        Tweaks.Section.TELEMETRY.id, Tweaks.Section.INBOX.id, Tweaks.Section.CHAT.id,
+                        Tweaks.Section.INBOX.id, Tweaks.Section.CHAT.id,
                         Tweaks.Section.CALLS.id, Tweaks.Section.ADS.id, Tweaks.Section.NOTIFICATIONS.id,
-                        Tweaks.Section.BACKUP.id, Tweaks.Section.SECURITY.id,
-                        Tweaks.Section.NETWORK.id, Tweaks.Section.DEVELOPER.id}) {
+                        Tweaks.Section.SYSTEM.id, Tweaks.Section.DEVELOPER.id}) {
                     SectionActivity.SettingsFragment fragment = SectionActivity.SettingsFragment.forSection(section);
                     onMain(() -> activity.getSupportFragmentManager()
                             .beginTransaction().replace(R.id.zp_settings_content, fragment).commitNowAllowingStateLoss());

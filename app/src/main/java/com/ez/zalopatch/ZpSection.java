@@ -62,6 +62,16 @@ final class ZpSection {
         }
     }
 
+    /** Recomputes shapes after toggling row visibility and refreshes bound styled rows. */
+    void refreshShapes() {
+        applyShapes();
+        for (ZpStyledPreference row : rows) {
+            if (row instanceof ZpRowPreference r) r.refreshStyle();
+            else if (row instanceof ZpSwitchPreference s) s.refreshStyle();
+            else if (row instanceof ZpListPreference l) l.refreshStyle();
+        }
+    }
+
     /** Dependency registration requires the preference to already belong to this hierarchy. */
     ZpSection addDependent(Preference preference, String dependencyKey) {
         add(preference);

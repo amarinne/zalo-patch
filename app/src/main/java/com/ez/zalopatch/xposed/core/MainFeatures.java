@@ -270,12 +270,11 @@ public final class MainFeatures {
             }
             addInbox(features, classLoader, preflight);
             addMeCleanup(features, classLoader, preflight);
-            // Helper classes and method-name lists are validated up front and reported
-            // honestly; the feature keeps its own per-list arming decisions with
-            // hardcoded fallbacks, so this row never gates working suppression.
-            if (preflight.zinstantSymbols) {
+            // Helper classes and method-name lists are strictly schema-driven and gate
+            // Zinstant network/script suppression directly.
+            if (preflight.zinstantSymbols()) {
                 SelfCheckRegistry.markStatus("zinstant.symbols", "ok", "helper symbols",
-                        "communicator, script helper, method lists", "");
+                        "communicator, script helper, schema method lists", "");
             } else {
                 SelfCheckRegistry.markStale("zinstant.symbols", "structural preflight",
                         preflight.reason(preflight.zinstantSymbolsErrors));
@@ -286,7 +285,9 @@ public final class MainFeatures {
             features.add(new ZinstantFeature(classLoader,
                     pilot.messageCompatible, pilot.messageError,
                     pilot.feedCompatible, pilot.feedError,
-                    pilot.adBindOverride, pilot.feedBindOverride));
+                    pilot.adBindOverride, pilot.feedBindOverride,
+                    preflight.zinstantNetwork, preflight.reason(preflight.zinstantNetworkErrors),
+                    preflight.zinstantScript, preflight.reason(preflight.zinstantScriptErrors)));
             features.add(new ChatFeature(classLoader, preflight.chatReaction,
                     preflight.reason(preflight.chatReactionErrors)));
             boolean recallReady = preflight.recall

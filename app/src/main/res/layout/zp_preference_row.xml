@@ -92,6 +92,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/zp_row_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:layout_marginTop="8dp"
+                android:max="100"
+                android:progressTint="@color/zp_primary"
+                android:indeterminateTint="@color/zp_primary"
+                android:visibility="gone" />
         </LinearLayout>
 
         <FrameLayout

@@ -91,7 +91,7 @@ public final class StatusPrivacyPreflightTest {
 
         Map<String, String> diagnostics = new LinkedHashMap<>();
         DexKitScanTransport.HostIdentity host =
-                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, loader);
+                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, "b".repeat(64), loader);
         Map<String, String> found = DexKitMessagingResolvers.resolveChat(
                 host, methods, diagnostics);
         assertEquals(FakeRepository.class.getName(),
@@ -114,8 +114,8 @@ public final class StatusPrivacyPreflightTest {
         discovered.put(DexKitChatFingerprint.ANCHOR_TYPING_METHOD, "a");
 
         DexKitScanTransport.HostIdentity host =
-                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, loader);
-        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), 1L, 1,
+                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, "b".repeat(64), loader);
+        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), "b".repeat(64), 1L, 1,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 1,
                 "", "", false, "no_match", 0, 0, 0, 1, 0, discovered, Collections.emptyMap());
         Map<String, String> kept = DexKitOverlayPreflight.preflightFilter(
@@ -164,8 +164,8 @@ public final class StatusPrivacyPreflightTest {
         discovered.put(DexKitChatFingerprint.ANCHOR_ONLINE_FRIENDS_METHOD, "onlineFriends");
 
         DexKitScanTransport.HostIdentity host =
-                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, loader);
-        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), 1L, 1,
+                new DexKitScanTransport.HostIdentity(99L, 1L, "", 0L, "b".repeat(64), loader);
+        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), "b".repeat(64), 1L, 1,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 1,
                 "", "", false, "no_match", 0, 0, 0, 1, 0, discovered, Collections.emptyMap());
         Map<String, String> kept = DexKitOverlayPreflight.preflightFilter(

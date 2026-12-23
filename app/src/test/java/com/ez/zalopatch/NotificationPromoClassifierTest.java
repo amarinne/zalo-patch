@@ -176,4 +176,28 @@ public final class NotificationPromoClassifierTest {
         assertTrue(NotificationPromoClassifier.isPromo(SOCIAL_CHANNEL, "Zalo",
                 "Your friends just liked this video. Watch now!", exception));
     }
+
+    @Test
+    public void callsMissedCallsAndOngoingNotificationsAreProtectedFromPromoFilter() {
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                SILENT_CHANNEL, "msg", 0, false, null, "miss_call_zalo"));
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                SILENT_CHANNEL, "missed_call", 0, false, null, null));
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                CHAT_CHANNEL, android.app.Notification.CATEGORY_CALL, 0, false, null, null));
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                CHAT_CHANNEL, "msg", 0, true, null, null));
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                CHAT_CHANNEL, "msg", android.app.Notification.FLAG_ONGOING_EVENT, false, null, null));
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                CHAT_CHANNEL, "msg", 0, false, "android.app.Notification$CallStyle", null));
+        assertTrue(NotificationPromoClassifier.isProtectedNotification(
+                "zalo_custom_call_channel_v2", "msg", 0, false, null, null));
+
+        // Regular chat and social story notifications remain eligible for promo classification.
+        assertFalse(NotificationPromoClassifier.isProtectedNotification(
+                CHAT_CHANNEL, "msg", 0, false, "android.app.Notification$MessagingStyle", "chat_1_1"));
+        assertFalse(NotificationPromoClassifier.isProtectedNotification(
+                SOCIAL_CHANNEL, "msg", 0, false, null, "new_story"));
+    }
 }

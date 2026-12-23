@@ -116,13 +116,21 @@ public final class CallRecordingsActivity {
                 CallRecordingStore.recover(context);
                 List<CallRecordingStore.Entry> entries = CallRecordingStore.list(context);
                 long totalSize = 0L;
-                for (CallRecordingStore.Entry entry : entries) totalSize += entry.size;
+                java.util.Set<String> converting = new java.util.HashSet<>();
+                for (CallRecordingStore.Entry entry : entries) {
+                    totalSize += entry.size;
+                    if (entry.raw && entry.rawFile != null && RetryWatch.processing(entry.rawFile)) {
+                        converting.add(entry.rawFile.getAbsolutePath());
+                    }
+                }
                 long finalTotalSize = totalSize;
                 boolean processing = RetryWatch.processing(watched);
                 handler.post(() -> {
                     loading = false;
                     if (!isAdded()) return;
                     if (watched != null && watched == retryFile) continueRetryWatch(processing);
+                    if (retryFile != null && processing) converting.add(retryFile.getAbsolutePath());
+                    adapter.setConvertingPaths(converting);
                     adapter.submitList(entries);
                     empty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
                     storage.setText(getString(R.string.zp_call_recordings_storage,
@@ -160,6 +168,7 @@ public final class CallRecordingsActivity {
                         retryFile = entry.rawFile;
                         retryStartedAt = SystemClock.uptimeMillis();
                         retryDelayMs = 0L;
+                        if (entry.rawFile != null) adapter.markConverting(entry.rawFile.getAbsolutePath());
                         continueRetryWatch(true);
                     }
                 });
@@ -257,25 +266,54 @@ public final class CallRecordingsActivity {
                     }
                 };
         private final Listener listener;
+        private java.util.Set<String> convertingPaths = java.util.Collections.emptySet();
 
         RecordingsAdapter(Listener listener) {
             super(DIFF);
             this.listener = listener;
         }
 
+        void setConvertingPaths(java.util.Set<String> paths) {
+            if (!convertingPaths.equals(paths)) {
+                convertingPaths = new java.util.HashSet<>(paths);
+                notifyDataSetChanged();
+            }
+        }
+
+        void markConverting(String path) {
+            if (convertingPaths.contains(path)) return;
+            java.util.Set<String> next = new java.util.HashSet<>(convertingPaths);
+            next.add(path);
+            convertingPaths = next;
+            notifyDataSetChanged();
+        }
+
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             return new Holder(LayoutInflater.from(parent.getContext())
-                    .inflate(R.layout.item_settings_list, parent, false));
+                    .inflate(R.layout.item_call_recording, parent, false));
         }
 
         @Override
         public void onBindViewHolder(@NonNull Holder holder, int position) {
             CallRecordingStore.Entry entry = getItem(position);
+            boolean converting = entry.raw && entry.rawFile != null
+                    && convertingPaths.contains(entry.rawFile.getAbsolutePath());
             holder.title.setText(entry.name);
-            holder.summary.setText(entrySummary(holder.itemView, entry));
-            holder.itemView.setOnClickListener(clicked -> listener.onClick(entry));
+            holder.summary.setText(entrySummary(holder.itemView, entry, converting));
+            holder.progress.setVisibility(converting ? View.VISIBLE : View.GONE);
+            holder.action.setVisibility(converting ? View.GONE : View.VISIBLE);
+            if (!converting) {
+                holder.action.setImageResource(entry.raw ? R.drawable.ic_zp_refresh_cw : R.drawable.ic_zp_play);
+                holder.action.setContentDescription(holder.itemView.getContext().getString(
+                        entry.raw ? R.string.zp_call_recording_retry_action : R.string.zp_call_recording_play_action));
+                holder.action.setOnClickListener(clicked -> listener.onClick(entry));
+            } else {
+                holder.action.setOnClickListener(null);
+            }
+            holder.delete.setOnClickListener(clicked -> listener.onLongClick(entry));
+            holder.itemView.setOnClickListener(converting ? null : clicked -> listener.onClick(entry));
             holder.itemView.setOnLongClickListener(clicked -> {
                 listener.onLongClick(entry);
                 return true;
@@ -285,18 +323,28 @@ public final class CallRecordingsActivity {
         static final class Holder extends RecyclerView.ViewHolder {
             final TextView title;
             final TextView summary;
+            final View progress;
+            final android.widget.ImageButton action;
+            final android.widget.ImageButton delete;
 
             Holder(View itemView) {
                 super(itemView);
                 title = itemView.findViewById(R.id.zp_list_title);
                 summary = itemView.findViewById(R.id.zp_list_summary);
+                progress = itemView.findViewById(R.id.zp_recording_progress);
+                action = itemView.findViewById(R.id.zp_recording_action);
+                delete = itemView.findViewById(R.id.zp_recording_delete);
             }
         }
     }
 
-    private static String entrySummary(View view, CallRecordingStore.Entry entry) {
+    private static String entrySummary(View view, CallRecordingStore.Entry entry, boolean converting) {
         String date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                 .format(new Date(entry.startedAt));
+        if (converting) {
+            return view.getContext().getString(
+                    R.string.zp_call_recording_converting_summary, formatBytes(entry.size));
+        }
         if (entry.raw) {
             return view.getContext().getString(R.string.zp_call_recording_raw_summary,
                     date, formatBytes(entry.size));

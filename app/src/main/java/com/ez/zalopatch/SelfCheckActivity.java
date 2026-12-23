@@ -30,6 +30,7 @@ public final class SelfCheckActivity {
         private ZpRowPreference runtimeEnvironment;
         private PreferenceCategory failedCategory;
         private PreferenceCategory staleCategory;
+        private PreferenceCategory activeCategory;
 
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
@@ -61,6 +62,7 @@ public final class SelfCheckActivity {
 
             failedCategory = PreferenceUi.category(screen, "");
             staleCategory = PreferenceUi.category(screen, "");
+            activeCategory = PreferenceUi.category(screen, "");
 
             setPreferenceScreen(screen);
             refresh();
@@ -75,14 +77,19 @@ public final class SelfCheckActivity {
             runtimeEnvironment.refreshStyle();
             List<SelfCheckData.Row> rows = SelfCheckData.load(target);
             SelfCheckData.Counts counts = SelfCheckData.counts(rows);
+            long latest = SelfCheckData.latestUpdatedAt(rows);
             String runtime = rows.isEmpty()
                     ? getString(R.string.zp_self_check_empty_summary)
+                    : latest > 0L
+                    ? headline(counts) + " · " + getString(
+                            R.string.zp_updated_relative, SelfCheckData.formatRelativeTime(requireContext(), latest))
                     : headline(counts);
             metrics.setSummary(runtime);
             metrics.chips(rows.isEmpty() ? new ZpRowStyle.Chip[0] : countChips(counts));
             metrics.refreshStyle();
             refreshAttentionCategory(failedCategory, rows, "failed");
             refreshAttentionCategory(staleCategory, rows, "stale");
+            refreshActiveCategory(activeCategory, rows);
         }
 
         private String headline(SelfCheckData.Counts counts) {
@@ -129,6 +136,32 @@ public final class SelfCheckActivity {
                 ZpRowPreference preference = PreferenceUi.action(requireContext(), row.feature,
                         row.listSummary(requireContext()));
                 preference.dot(color);
+                preference.setOnPreferenceClickListener(clicked -> {
+                    showDetails(row);
+                    return true;
+                });
+                section.add(preference);
+            }
+        }
+
+        private void refreshActiveCategory(
+                PreferenceCategory category, List<SelfCheckData.Row> rows) {
+            List<SelfCheckData.Row> activeRows = SelfCheckData.rowsForStatus(rows, "active");
+            activeRows.sort((a, b) -> {
+                int byHits = Integer.compare(b.hitCount, a.hitCount);
+                return byHits != 0 ? byHits : Long.compare(b.updatedAt, a.updatedAt);
+            });
+            category.removeAll();
+            category.setVisible(!activeRows.isEmpty());
+            category.setTitle(getString(R.string.zp_self_check_status_count,
+                    SelfCheckData.statusTitle(requireContext(), "active"), activeRows.size()));
+            ZpSection section = ZpSection.in(category);
+            for (SelfCheckData.Row row : activeRows) {
+                String rel = row.updatedAt > 0L
+                        ? SelfCheckData.formatRelativeTime(requireContext(), row.updatedAt) : null;
+                ZpRowPreference preference = PreferenceUi.action(requireContext(), row.feature, rel);
+                if (row.hitCount > 0) preference.value(getString(R.string.zp_hits_short, row.hitCount));
+                preference.dot(R.color.zp_status_active);
                 preference.setOnPreferenceClickListener(clicked -> {
                     showDetails(row);
                     return true;

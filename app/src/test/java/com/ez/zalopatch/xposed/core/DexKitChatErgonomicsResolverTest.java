@@ -49,7 +49,7 @@ public final class DexKitChatErgonomicsResolverTest {
     @Test
     public void resolvesCallConfirmProtectionAndLimitsFromUnifiedStringHits() throws Exception {
         DexKitScanTransport.HostIdentity host = new DexKitScanTransport.HostIdentity(
-                261201901L, 0L, "", 0L, getClass().getClassLoader());
+                261201901L, 0L, "", 0L, "b".repeat(64), getClass().getClassLoader());
 
         Map<String, DexKitBridgeRunner.QueryResult> strings = new LinkedHashMap<>();
         strings.put(DexKitCallConfirmFingerprint.QUERY_MAKE_CALL, result(

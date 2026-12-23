@@ -30,6 +30,8 @@ public final class ModuleUpdateActivity {
 
         private boolean checking;
         private boolean downloading;
+        private boolean verifying;
+        private int downloadPercent = -1;
         private String downloadProgress = "";
         private String downloadError = "";
         private ZpRowPreference actionRow;
@@ -118,13 +120,15 @@ public final class ModuleUpdateActivity {
                     ZpRowPreference installRow = PreferenceUi.action(context,
                             getString(downloaded ? R.string.zp_update_install
                                     : R.string.zp_update_download_install),
-                            downloading ? downloadProgress
+                            downloading
+                                    ? (verifying ? getString(R.string.zp_update_verifying) : downloadProgress)
                                     : (downloadError.isEmpty()
                                             ? ModuleUpdateUiCopy.versionLabel(release)
                                             : downloadError));
                     installRow.setKey(KEY_ACTION);
                     installRow.setIcon(R.drawable.ic_zp_download);
                     installRow.setEnabled(!downloading);
+                    if (downloading) installRow.progress(verifying ? -1 : downloadPercent);
                     installRow.setOnPreferenceClickListener(preference -> {
                         startDownloadAndInstall(release);
                         return true;
@@ -145,9 +149,12 @@ public final class ModuleUpdateActivity {
                 }
             }
 
-            if (updateAvailable && release != null && !release.notes.isEmpty()) {
-                PreferenceCategory notesCategory = PreferenceUi.category(screen,
-                        getString(R.string.zp_update_release_notes_title));
+            if (release != null && !release.notes.isEmpty()) {
+                String notesHeading = updateAvailable
+                        ? getString(R.string.zp_update_release_notes_title)
+                        : getString(R.string.zp_update_what_changed,
+                                ModuleUpdateUiCopy.versionLabel(release));
+                PreferenceCategory notesCategory = PreferenceUi.category(screen, notesHeading);
                 ZpSection notesSection = ZpSection.in(notesCategory);
                 ZpRowPreference notesRow = PreferenceUi.info(context,
                         ModuleUpdateUiCopy.versionLabel(release), release.notes);
@@ -248,6 +255,8 @@ public final class ModuleUpdateActivity {
                 return;
             }
             downloading = true;
+            verifying = false;
+            downloadPercent = -1;
             downloadError = "";
             downloadProgress = getString(R.string.zp_update_downloading);
             buildScreen();
@@ -259,11 +268,29 @@ public final class ModuleUpdateActivity {
                 ModuleUpdateClient.DownloadResult result = ModuleUpdateClient.downloadApk(
                         release.downloadUrl, target, release.assetSha256,
                         (done, total) -> main.post(() -> {
-                            if (!isAdded() || !downloading) return;
-                            downloadProgress = ModuleUpdateUiCopy.formatProgress(
-                                    getResources(), done, total);
-                            if (actionRow != null) actionRow.setSummary(downloadProgress);
+                            if (!isAdded() || !downloading || verifying) return;
+                            int pct = total > 0L ? (int) Math.min(100L, (done * 100L) / total) : -1;
+                            downloadPercent = pct;
+                            String base = ModuleUpdateUiCopy.formatProgress(getResources(), done, total);
+                            downloadProgress = pct >= 0 ? base + " (" + pct + "%)" : base;
+                            if (actionRow != null) {
+                                actionRow.setSummary(downloadProgress);
+                                actionRow.progress(pct);
+                                actionRow.refreshStyle();
+                            }
                         }));
+                if (result.ok) {
+                    main.post(() -> {
+                        if (!isAdded() || !downloading) return;
+                        verifying = true;
+                        downloadPercent = -1;
+                        if (actionRow != null) {
+                            actionRow.setSummary(R.string.zp_update_verifying);
+                            actionRow.progress(-1);
+                            actionRow.refreshStyle();
+                        }
+                    });
+                }
                 String verifyError = result.ok
                         ? ModuleUpdateStore.verifyDownloadedApk(app, result.file) : result.error;
                 if (!verifyError.isEmpty() && result.file != null) {
@@ -271,6 +298,8 @@ public final class ModuleUpdateActivity {
                 }
                 main.post(() -> {
                     downloading = false;
+                    verifying = false;
+                    downloadPercent = -1;
                     downloadProgress = "";
                     if (!isAdded()) return;
                     if (!verifyError.isEmpty()) {

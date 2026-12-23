@@ -44,6 +44,20 @@ public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
         }
         CharSequence title = list.getDialogTitle() == null
                 ? list.getTitle() : list.getDialogTitle();
+        if (Tweaks.KEY_TRANSLATE_TARGET_LANG.equals(list.getKey())
+                || Tweaks.KEY_TRANSLATE_OUTGOING_LANG.equals(list.getKey())) {
+            TranslationLanguagePicker.showSingle(requireContext(), String.valueOf(title),
+                    TranslationLanguagePicker.optionsForChoicePref(
+                            String.valueOf(entries[0]), java.util.Locale.getDefault()),
+                    list.getValue(), newValue -> {
+                        Preference.OnPreferenceChangeListener listener =
+                                list.getOnPreferenceChangeListener();
+                        if (listener == null || listener.onPreferenceChange(list, newValue)) {
+                            list.setValue(newValue);
+                        }
+                    });
+            return;
+        }
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(title)
                 .setSingleChoiceItems(entries, list.findIndexOfValue(list.getValue()),
@@ -93,7 +107,14 @@ public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
             // snapping the list back to the row the user originally arrived from.
             arguments.remove(ARG_FOCUS_KEY);
             list.post(() -> {
-                if (isAdded()) scrollToPreference(focusKey);
+                if (!isAdded()) return;
+                Preference target = findPreference(focusKey);
+                if (target != null && target.isVisible()) {
+                    scrollToPreference(focusKey);
+                } else {
+                    Tweaks.SettingDef def = Tweaks.find(focusKey);
+                    if (def != null && def.dependsOn() != null) scrollToPreference(def.dependsOn());
+                }
             });
         }
     }

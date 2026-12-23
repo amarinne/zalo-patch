@@ -6,6 +6,7 @@ import com.ez.zalopatch.xposed.core.XpHooks;
 import com.ez.zalopatch.xposed.core.XpLog;
 import com.ez.zalopatch.xposed.features.BottomTabsFeature;
 import com.ez.zalopatch.xposed.features.CallRecordingFeature;
+import com.ez.zalopatch.xposed.features.NotificationFeature;
 import com.ez.zalopatch.xposed.features.ReactionEmojiResources;
 
 import io.github.libxposed.api.XposedModule;
@@ -73,6 +74,7 @@ public final class ZaloPatchModule extends XposedModule {
             return false;
         }
         CallRecordingFeature.prepareHotReload();
+        NotificationFeature.prepareHotReload();
         BottomTabsFeature.retireForHotReload();
         XpLog.i(TAG + ": hot reload accepted");
         return true;

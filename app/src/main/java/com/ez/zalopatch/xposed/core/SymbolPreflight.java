@@ -97,8 +97,12 @@ final class SymbolPreflight {
                 () -> checkBottomTabsSymbols(schema, classLoader, result.bottomTabsSymbolsErrors));
         result.chatReaction = guarded("chat_reaction", result.chatReactionErrors,
                 () -> checkChatReaction(schema, classLoader, result.chatReactionErrors));
-        result.zinstantSymbols = guarded("zinstant_symbols", result.zinstantSymbolsErrors,
-                () -> checkZinstantSymbols(schema, classLoader, result.zinstantSymbolsErrors));
+        result.zinstantNetwork = guarded("zinstant_network", result.zinstantNetworkErrors,
+                () -> checkZinstantNetwork(schema, classLoader, result.zinstantNetworkErrors));
+        result.zinstantScript = guarded("zinstant_script", result.zinstantScriptErrors,
+                () -> checkZinstantScript(schema, classLoader, result.zinstantScriptErrors));
+        result.zinstantSymbolsErrors.addAll(result.zinstantNetworkErrors);
+        result.zinstantSymbolsErrors.addAll(result.zinstantScriptErrors);
         result.originalPhoto = guarded("original_photo", result.originalPhotoErrors, () -> {
             java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
             for (String anchor : DexKitOriginalPhotoFingerprint.ANCHORS) {
@@ -979,52 +983,40 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
-    /**
-     * Zinstant helper classes and method-name lists. The class names are stable
-     * boundaries; the method lists carry hardcoded fallbacks in the feature, so a
-     * drifted letter degrades to the fallback instead of arming the wrong suppression.
-     * Validated here so drift surfaces with its reason; the feature keeps its own
-     * per-list installed/stale reporting for the actual arming decision.
-     */
-    private static boolean checkZinstantSymbols(SymbolProfile schema, ClassLoader loader,
-                                                List<String> errors) {
-        Class<?> communicator = load(
-                schema.string("symbols.zinstant.communicator_class",
-                        "com.zing.zalo.zinstant.utils.ZinstantCommunicatorHelper"),
-                loader, errors);
-        Class<?> scriptHelper = load(
-                schema.string("symbols.zinstant.script_helper_class",
-                        "com.zing.zalo.zinstant.utils.ScriptHelperImpl"),
-                loader, errors);
-        checkNamedMethods(communicator,
-                schema.strings("symbols.zinstant.network_methods"), errors);
-        checkNamedMethods(scriptHelper,
-                schema.strings("symbols.zinstant.script_void_methods"), errors);
-        checkNamedMethods(scriptHelper,
-                schema.strings("symbols.zinstant.script_object_methods"), errors);
+    private static boolean checkZinstantNetwork(SymbolProfile schema, ClassLoader loader, List<String> errors) {
+        Class<?> communicator = load(schema.string("symbols.zinstant.communicator_class", ""), loader, errors);
+        List<String> names = schema.strings("symbols.zinstant.network_methods");
+        if (names.isEmpty()) { errors.add("symbols.zinstant.network_methods missing"); return false; }
+        if (communicator != null && !hasAnyDeclaredMethod(communicator, names)) errors.add(communicator.getName() + " has none of " + names);
         return errors.isEmpty();
     }
 
-    /**
-     * A suppression list is a set of names to hook, matched by name only. Requiring every
-     * listed name to exist would fail a family whose host moved one method to another
-     * helper (260901903 moved get/post/requestSocket off the communicator); the family is
-     * still armed when at least one listed name survives.
-     */
-    private static void checkNamedMethods(Class<?> owner, List<String> names,
-                                          List<String> errors) {
-        if (owner == null || names.isEmpty()) {
-            return;
+    private static boolean checkZinstantScript(SymbolProfile schema, ClassLoader loader, List<String> errors) {
+        Class<?> scriptHelper = load(schema.string("symbols.zinstant.script_helper_class", ""), loader, errors);
+        List<String> voidNames = schema.strings("symbols.zinstant.script_void_methods");
+        List<String> objNames = schema.strings("symbols.zinstant.script_object_methods");
+        if (voidNames.isEmpty()) errors.add("symbols.zinstant.script_void_methods missing");
+        if (objNames.isEmpty()) errors.add("symbols.zinstant.script_object_methods missing");
+        if (scriptHelper != null) {
+            checkDeclaredReturnKind(scriptHelper, voidNames, true, errors);
+            checkDeclaredReturnKind(scriptHelper, objNames, false, errors);
         }
-        boolean any = false;
+        return errors.isEmpty();
+    }
+
+    private static boolean hasAnyDeclaredMethod(Class<?> owner, List<String> names) {
+        for (Method m : owner.getDeclaredMethods()) if (names.contains(m.getName())) return true;
+        return false;
+    }
+
+    private static void checkDeclaredReturnKind(Class<?> owner, List<String> names, boolean expectVoid, List<String> errors) {
         for (String name : names) {
-            if (name == null || name.isEmpty()) {
-                continue;
+            if (name == null || name.isEmpty()) continue;
+            boolean matched = false;
+            for (Method m : owner.getDeclaredMethods()) {
+                if (name.equals(m.getName()) && (m.getReturnType() == Void.TYPE) == expectVoid) { matched = true; break; }
             }
-            any |= declaredMethodInHierarchy(owner, name) != null;
-        }
-        if (!any) {
-            errors.add(owner.getName() + " has none of " + names);
+            if (!matched) errors.add(owner.getName() + " missing " + (expectVoid ? "void " : "non-void ") + name);
         }
     }
 
@@ -1594,7 +1586,8 @@ final class SymbolPreflight {
         boolean inboxRows;
         boolean bottomTabsSymbols;
         boolean chatReaction;
-        boolean zinstantSymbols;
+        boolean zinstantNetwork;
+        boolean zinstantScript;
         boolean originalPhoto;
         boolean adtima;
         boolean storyAds;
@@ -1627,6 +1620,8 @@ final class SymbolPreflight {
         final List<String> inboxRowsErrors = new ArrayList<>();
         final List<String> bottomTabsSymbolsErrors = new ArrayList<>();
         final List<String> chatReactionErrors = new ArrayList<>();
+        final List<String> zinstantNetworkErrors = new ArrayList<>();
+        final List<String> zinstantScriptErrors = new ArrayList<>();
         final List<String> zinstantSymbolsErrors = new ArrayList<>();
         final List<String> callRecordingErrors = new ArrayList<>();
         final List<String> originalPhotoErrors = new ArrayList<>();
@@ -1642,6 +1637,10 @@ final class SymbolPreflight {
         final List<String> conversationProtectionErrors = new ArrayList<>();
         final List<String> chatLimitsErrors = new ArrayList<>();
         final List<String> saveMediaErrors = new ArrayList<>();
+
+        boolean zinstantSymbols() {
+            return zinstantNetwork && zinstantScript;
+        }
 
         String reason(List<String> errors) {
             return errors.isEmpty() ? "structural preflight failed" : String.join("; ", errors);
@@ -1670,7 +1669,8 @@ final class SymbolPreflight {
             if (inboxRows) count++;
             if (bottomTabsSymbols) count++;
             if (chatReaction) count++;
-            if (zinstantSymbols) count++;
+            if (zinstantNetwork) count++;
+            if (zinstantScript) count++;
             if (originalPhoto) count++;
             if (adtima) count++;
             if (storyAds) count++;
@@ -1689,7 +1689,7 @@ final class SymbolPreflight {
         }
 
         int total() {
-            return 34 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
+            return 35 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
         }
 
         /** Per-family outcome, for a probe row that has to be read without the source at hand. */
@@ -1715,7 +1715,8 @@ final class SymbolPreflight {
             append(value, "inbox_rows", inboxRows);
             append(value, "bottom_tabs_symbols", bottomTabsSymbols);
             append(value, "chat_reaction", chatReaction);
-            append(value, "zinstant_symbols", zinstantSymbols);
+            append(value, "zinstant_network", zinstantNetwork);
+            append(value, "zinstant_script", zinstantScript);
             append(value, "original_photo", originalPhoto);
             append(value, "adtima", adtima);
             append(value, "story_ads", storyAds);

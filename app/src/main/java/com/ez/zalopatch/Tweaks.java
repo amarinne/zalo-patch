@@ -124,11 +124,8 @@ public final class Tweaks {
         ME(R.string.zp_me_title, R.drawable.ic_zp_circle_user_round),
         ADS(R.string.zp_ads_title, R.drawable.ic_zp_ad),
         NOTIFICATIONS(R.string.zp_notification_filter_title, R.drawable.ic_zp_funnel),
-        TELEMETRY(R.string.zp_telemetry_title, R.drawable.ic_zp_eye_off),
         CALLS(R.string.zp_calls_title, R.drawable.ic_zp_phone),
-        BACKUP(R.string.zp_backup_push_title, R.drawable.ic_zp_database_backup),
-        SECURITY(R.string.zp_security_title, R.drawable.ic_zp_key_round),
-        NETWORK(R.string.zp_network_title, R.drawable.ic_zp_globe),
+        SYSTEM(R.string.zp_system_title, R.drawable.ic_zp_shield),
         DEVELOPER(R.string.zp_developer_tools_title, R.drawable.ic_zp_square_terminal);
 
         public final String id = name().toLowerCase(Locale.ROOT);
@@ -141,6 +138,10 @@ public final class Tweaks {
         }
 
         public static @Nullable Section of(@Nullable String id) {
+            if ("telemetry".equals(id) || "backup".equals(id)
+                    || "security".equals(id) || "network".equals(id)) {
+                return SYSTEM;
+            }
             for (Section section : values()) {
                 if (section.id.equals(id)) return section;
             }
@@ -166,14 +167,14 @@ public final class Tweaks {
         IN_APP_ADS(Section.ADS, R.string.zp_group_in_app_ads),
         NOTIFICATION_CONTROLS(Section.NOTIFICATIONS, R.string.zp_filter_controls),
         NOTIFICATION_BEHAVIOR(Section.NOTIFICATIONS, R.string.zp_group_notification_alerts),
-        ALL_SINKS(Section.TELEMETRY, R.string.zp_group_all_sinks, "telemetry.analytics_db",
-                "telemetry.firebase", "telemetry.ad_id", "telemetry.measurement_bind"),
-        ANALYTICS_DATABASE(Section.TELEMETRY, R.string.zp_group_analytics_database),
-        IDENTIFIERS_REPORTS(Section.TELEMETRY, R.string.zp_group_identifiers_reports),
         CALL_RECORDING(Section.CALLS, R.string.zp_group_call_recording),
-        BACKUP_SCHEDULE(Section.BACKUP, R.string.zp_group_backup_schedule),
-        PASSCODE(Section.SECURITY, R.string.zp_group_security),
-        NETWORK(Section.NETWORK, R.string.zp_group_network),
+        ALL_SINKS(Section.SYSTEM, R.string.zp_group_all_sinks, "telemetry.analytics_db",
+                "telemetry.firebase", "telemetry.ad_id", "telemetry.measurement_bind"),
+        ANALYTICS_DATABASE(Section.SYSTEM, R.string.zp_group_analytics_database),
+        IDENTIFIERS_REPORTS(Section.SYSTEM, R.string.zp_group_identifiers_reports),
+        BACKUP_SCHEDULE(Section.SYSTEM, R.string.zp_group_backup_schedule),
+        PASSCODE(Section.SYSTEM, R.string.zp_group_security),
+        NETWORK(Section.SYSTEM, R.string.zp_group_network),
         CALL_DIAGNOSTICS(Section.DEVELOPER, R.string.zp_group_call_diagnostics),
         DEVELOPER_TOOLS(Section.DEVELOPER, R.string.zp_group_developer_tools);
 
@@ -188,9 +189,12 @@ public final class Tweaks {
         }
 
         public static List<Group> in(@Nullable String sectionId) {
+            Section resolved = Section.of(sectionId);
             List<Group> groups = new ArrayList<>();
             for (Group group : values()) {
-                if (group.section.id.equals(sectionId)) groups.add(group);
+                if (resolved != null ? group.section == resolved : group.section.id.equals(sectionId)) {
+                    groups.add(group);
+                }
             }
             return groups;
         }
@@ -580,7 +584,7 @@ public final class Tweaks {
                     R.string.zp_tweak_notification_mute_group_all,
                     R.string.zp_tweak_notification_mute_group_all_summary,
                     p -> p.c(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS,
-                            "<notification input holder>").t("#<init>(ZZZZZZZ)")),
+                            "<notification input holder>").t("#<init>(boolean...)")),
             toggle(KEY_NOTIFICATION_COOLDOWN_ENABLED, Group.NOTIFICATION_BEHAVIOR,
                     R.string.zp_tweak_notification_cooldown,
                     R.string.zp_tweak_notification_cooldown_summary,
@@ -595,6 +599,16 @@ public final class Tweaks {
                     R.string.zp_tweak_notification_enable_stranger_alerts,
                     R.string.zp_tweak_notification_enable_stranger_alerts_summary,
                     Tweaks::sponsored),
+
+            new Toggle(KEY_AUTO_RECORD_CALLS, Group.CALL_RECORDING, R.string.zp_tweak_auto_record_calls,
+                    R.string.zp_tweak_auto_record_calls_summary, Requirement.SHARED_RECORDINGS,
+                    null, null,
+                    p -> p.t("PeerJNI#zrtc_peer_start_record_audio() + CallCallback callbacks")),
+            new Toggle(KEY_CALL_RECORDING_NOTIFICATIONS, Group.CALL_RECORDING,
+                    R.string.zp_tweak_recording_notifications,
+                    R.string.zp_tweak_recording_notifications_summary, Requirement.COMPANION,
+                    KEY_AUTO_RECORD_CALLS, null,
+                    p -> p.t("CallRecordingNotificationReceiver#onReceive()")),
 
             toggle(KEY_DISABLE_EVENT_ANALYTICS, Group.ANALYTICS_DATABASE,
                     R.string.zp_tweak_disable_event_analytics,
@@ -622,16 +636,6 @@ public final class Tweaks {
                     R.string.zp_tweak_disable_measurement_bind,
                     R.string.zp_tweak_disable_measurement_bind_summary,
                     p -> p.t("ContextImpl/ContextWrapper#*Service(Intent)")),
-
-            new Toggle(KEY_AUTO_RECORD_CALLS, Group.CALL_RECORDING, R.string.zp_tweak_auto_record_calls,
-                    R.string.zp_tweak_auto_record_calls_summary, Requirement.SHARED_RECORDINGS,
-                    null, null,
-                    p -> p.t("PeerJNI#zrtc_peer_start_record_audio() + CallCallback callbacks")),
-            new Toggle(KEY_CALL_RECORDING_NOTIFICATIONS, Group.CALL_RECORDING,
-                    R.string.zp_tweak_recording_notifications,
-                    R.string.zp_tweak_recording_notifications_summary, Requirement.COMPANION,
-                    KEY_AUTO_RECORD_CALLS, null,
-                    p -> p.t("CallRecordingNotificationReceiver#onReceive()")),
 
             toggle(KEY_BACKUP_FREQUENT_PUSH, Group.BACKUP_SCHEDULE, R.string.zp_tweak_backup_frequent,
                     R.string.zp_tweak_backup_frequent_summary,
@@ -671,7 +675,7 @@ public final class Tweaks {
                     PREFS_SCHEMA_VERSION, Collections.emptyList())
     ));
 
-    public static final List<String> TELEMETRY_KEYS = keysIn(Section.TELEMETRY);
+    public static final List<String> TELEMETRY_KEYS = telemetryKeys();
 
     private Tweaks() {
     }
@@ -728,10 +732,10 @@ public final class Tweaks {
                 && (!KEY_TRANSLATE_OUTGOING_LANG.equals(key) || outgoingMode != TranslationModes.OUTGOING_OFF);
     }
 
-    private static List<String> keysIn(Section section) {
+    private static List<String> telemetryKeys() {
         List<String> keys = new ArrayList<>();
         for (SettingDef def : ALL) {
-            if (def.section() == section) keys.add(def.key());
+            if (def.key().startsWith("telemetry.")) keys.add(def.key());
         }
         return Collections.unmodifiableList(keys);
     }

@@ -122,10 +122,10 @@ public final class DexKitFamilyRetry {
 
     public static DexKitCache.Entry withStates(DexKitCache.Entry entry,
                                                Map<String, DexKitFamilyState.State> states) {
-        return new DexKitCache.Entry(entry.versionCode, entry.codeDigest, entry.lastUpdateTime,
-                entry.apkSize, entry.queryRevision, entry.resolverFormat, entry.moduleVersion,
-                entry.adBind, entry.feedBind, entry.negative, entry.reason, entry.matchAd,
-                entry.matchFeed, entry.scanDurationMs, entry.scannedAt, entry.partialAttempts,
-                entry.extended, states);
+        return new DexKitCache.Entry(entry.versionCode, entry.codeDigest, entry.headerDigest,
+                entry.lastUpdateTime, entry.apkSize, entry.queryRevision, entry.resolverFormat,
+                entry.moduleVersion, entry.adBind, entry.feedBind, entry.negative, entry.reason,
+                entry.matchAd, entry.matchFeed, entry.scanDurationMs, entry.scannedAt,
+                entry.partialAttempts, entry.extended, states);
     }
 }

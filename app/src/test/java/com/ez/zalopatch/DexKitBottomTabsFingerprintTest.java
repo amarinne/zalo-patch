@@ -449,6 +449,29 @@ public final class DexKitBottomTabsFingerprintTest {
                 new ArrayList<String>());
     }
 
+    @Test
+    public void everyBundledProfileDeclaresCurrentTabSymbolMetadata() throws Exception {
+        org.json.JSONObject bundle = new org.json.JSONObject(BundledSymbolSchemaJson.json());
+        org.json.JSONArray profiles = bundle.getJSONArray("profiles");
+        assertTrue(profiles.length() > 0);
+        for (int i = 0; i < profiles.length(); i++) {
+            org.json.JSONObject profile = profiles.getJSONObject(i);
+            long minCode = profile.getJSONObject("zalo_version").getLong("min_code");
+            org.json.JSONArray defs = profile.getJSONObject("symbols")
+                    .getJSONObject("bottom_tabs").getJSONArray("current_tab_symbols");
+            assertTrue("profile " + minCode + " missing current_tab_symbols", defs.length() > 0);
+            org.json.JSONObject def = defs.getJSONObject(0);
+            assertEquals("profile " + minCode + " missing group_tab_field",
+                    "GROUP", def.optString("group_tab_field", ""));
+            if (minCode >= 261102901L) {
+                assertFalse("profile " + minCode + " missing tabs_field",
+                        def.optString("tabs_field", "").isEmpty());
+                assertTrue("profile " + minCode + " missing preserve_icon_arrays",
+                        def.optBoolean("preserve_icon_arrays", false));
+            }
+        }
+    }
+
     private DexKitBottomTabsFingerprint.FieldLayout stateLayout() {
         return new DexKitBottomTabsFingerprint.FieldLayout(
                 Arrays.asList("b", "c", "d", "e", "f", "g", "h", "i"),

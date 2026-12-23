@@ -96,21 +96,14 @@ final class DexKitStore {
     }
 
     /**
-     * True when the entry describes the currently installed host. The digest is excluded:
-     * recomputing it on every save would defeat the lightweight check, and version plus
-     * update time plus file size already identify the installed file. A pathological
-     * same-everything replacement stays an accepted residual risk (see DexKitCache.bindsTo).
+     * True when the entry matches the currently installed host including its bounded APK header
+     * digest.
      */
-    static boolean hostMatches(DexKitCache.Entry entry, long versionCode, long lastUpdateTime,
-                               long apkSize, int queryRevision, int resolverFormat,
-                               int moduleVersion) {
-        return entry != null
-                && entry.versionCode == versionCode
-                && entry.lastUpdateTime == lastUpdateTime
-                && entry.apkSize == apkSize
-                && entry.queryRevision == queryRevision
-                && entry.resolverFormat == resolverFormat
-                && entry.moduleVersion == moduleVersion;
+    static boolean hostMatches(DexKitCache.Entry entry, long versionCode, String headerDigest,
+                               long lastUpdateTime, long apkSize, int queryRevision,
+                               int resolverFormat, int moduleVersion) {
+        return DexKitCache.bindsHeader(entry, versionCode, headerDigest, lastUpdateTime, apkSize,
+                queryRevision, resolverFormat, moduleVersion);
     }
 
     private static boolean saveUnsynchronized(StoreIo io, Context context, String json) {
@@ -279,10 +272,11 @@ final class DexKitStore {
     private static boolean hostMatchesCurrent(Context context, DexKitCache.Entry entry) {
         try {
             ZaloArtifactIdentity current = ZaloArtifactIdentity.capture(context, false);
-            long apkSize = current.sourceDir == null ? -1L
-                    : new File(current.sourceDir).length();
-            return hostMatches(entry, current.versionCode, current.lastUpdateTime, apkSize,
-                    DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
+            File apk = current.sourceDir == null ? null : new File(current.sourceDir);
+            long apkSize = apk == null ? -1L : apk.length();
+            String headerDigest = apk == null ? "" : HashUtils.apkHeaderDigest(apk);
+            return hostMatches(entry, current.versionCode, headerDigest, current.lastUpdateTime,
+                    apkSize, DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                     BuildConfig.VERSION_CODE);
         } catch (Throwable ignored) {
             return false;

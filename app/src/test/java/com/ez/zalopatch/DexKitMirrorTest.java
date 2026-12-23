@@ -15,6 +15,8 @@ import static org.junit.Assert.assertTrue;
 public final class DexKitMirrorTest {
     private static final String DIGEST =
             "eb41b236b129f8bac71b1df4ebe91c0b3e795376426468fb39b8bcfd3f0264c8";
+    private static final String HEADER =
+            "2222222222222222222222222222222222222222222222222222222222222222";
 
     @Test
     public void budgetCodecRoundTrips() {
@@ -41,23 +43,25 @@ public final class DexKitMirrorTest {
     }
 
     @Test
-    public void mirrorBindsMatchesCheapIdentity() {
+    public void mirrorBindsMatchesHeaderDigestAndIdentity() {
         DexKitCache.Entry entry = entry();
-        assertTrue(DexKitMirror.mirrorBinds(entry, 260901903L, 7L, 68157440L, 1, 3, 210));
-        assertFalse(DexKitMirror.mirrorBinds(entry, 260901904L, 7L, 68157440L, 1, 3, 210));
-        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, 8L, 68157440L, 1, 3, 210));
-        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, 7L, 68157441L, 1, 3, 210));
-        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, 7L, 68157440L, 2, 3, 210));
-        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, 7L, 68157440L, 1, 4, 210));
-        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, 7L, 68157440L, 1, 3, 211));
-        assertFalse(DexKitMirror.mirrorBinds(null, 260901903L, 7L, 68157440L, 1, 3, 210));
+        assertTrue(DexKitMirror.mirrorBinds(entry, 260901903L, HEADER, 7L, 68157440L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, DIGEST, 7L, 68157440L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901904L, HEADER, 7L, 68157440L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, HEADER, 8L, 68157440L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, HEADER, 7L, 68157441L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, HEADER, 7L, 68157440L, 2, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, HEADER, 7L, 68157440L, 1, 4, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry, 260901903L, HEADER, 7L, 68157440L, 1, 3, 211));
+        assertFalse(DexKitMirror.mirrorBinds(null, 260901903L, HEADER, 7L, 68157440L, 1, 3, 210));
     }
 
     @Test
     public void mirrorBindsRequiresValidDigest() {
-        DexKitCache.Entry broken = new DexKitCache.Entry(260901903L, "not-a-digest", 7L,
+        DexKitCache.Entry broken = new DexKitCache.Entry(260901903L, "not-a-digest", HEADER, 7L,
                 68157440L, 1, 3, 210, "c", "c", false, "", 1, 1, 10L, 20L, 0, null);
-        assertFalse(DexKitMirror.mirrorBinds(broken, 260901903L, 7L, 68157440L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(broken, 260901903L, HEADER, 7L, 68157440L, 1, 3, 210));
+        assertFalse(DexKitMirror.mirrorBinds(entry(), 260901903L, "", 7L, 68157440L, 1, 3, 210));
     }
 
     @Test
@@ -120,7 +124,7 @@ public final class DexKitMirrorTest {
     }
 
     private DexKitCache.Entry entry() {
-        return new DexKitCache.Entry(260901903L, DIGEST, 7L, 68157440L, 1, 3, 210,
+        return new DexKitCache.Entry(260901903L, DIGEST, HEADER, 7L, 68157440L, 1, 3, 210,
                 "c", "c", false, "", 1, 1, 10L, 20L, 0, null);
     }
 

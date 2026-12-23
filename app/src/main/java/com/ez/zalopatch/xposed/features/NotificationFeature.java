@@ -15,6 +15,9 @@ import com.ez.zalopatch.xposed.core.Feature;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
 
 import java.lang.reflect.Method;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.ez.zalopatch.xposed.core.XpHooks;
 
@@ -25,7 +28,22 @@ public final class NotificationFeature extends Feature {
     static final String MARK_READ_FEATURE = "notifications.mark_read_action";
     static final String COOLDOWN_FEATURE = "notifications.cooldown";
 
+    private static final NotificationCooldownPolicy.NotifyReentrancyGuard NOTIFY_GUARD =
+            new NotificationCooldownPolicy.NotifyReentrancyGuard();
+    private static final AtomicBoolean HISTORY_FALLBACK_ONLY = new AtomicBoolean(false);
+    private static final ExecutorService HISTORY_EXECUTOR =
+            Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "ZaloPatch-notif-history");
+                thread.setDaemon(true);
+                return thread;
+            });
+
     private final NotificationCooldownPolicy cooldownPolicy = new NotificationCooldownPolicy();
+
+    /** Stops the history worker before a debug hot-reload generation retires. */
+    public static void prepareHotReload() {
+        HISTORY_EXECUTOR.shutdownNow();
+    }
 
     public NotificationFeature(ClassLoader classLoader) {
         super(classLoader);
@@ -87,53 +105,63 @@ public final class NotificationFeature extends Feature {
                     continue;
                 }
                 method.setAccessible(true);
-                XpHooks.hookMethod(FEATURE, method, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        Notification notification = notificationArg(param, method);
-                        if (notification == null) {
-                            return;
-                        }
-                        if (callMetadataEnabled) {
+                XpHooks.hookMethod(FEATURE, method, param -> {
+                    if (!NOTIFY_GUARD.enter()) {
+                        return;
+                    }
+                    Notification notification = notificationArg(param, method);
+                    if (notification == null) {
+                        return;
+                    }
+                    if (callMetadataEnabled) {
+                        try {
                             CallRecordingMetadata.observe(notification);
+                        } catch (Throwable ignored) {
                         }
-                        String metadata = NotificationPromoClassifier.notificationMetadata(notification);
-                        boolean promo = (filterEnabled || historyEnabled)
-                                && NotificationPromoClassifier.isPromoNotification(notification);
-                        if (historyEnabled) {
-                            recordHistory(param, method, notification, promo, filterEnabled && promo, metadata);
-                        }
-                        if (filterEnabled && promo) {
-                            param.setResult(null);
-                            SelfCheckRegistry.markSuppressed(FEATURE, "NotificationManager#" + method.getName(), metadata);
-                            log("Blocked promo notification: " + metadata);
-                            return;
-                        }
-                        if (allowMarkRead) {
+                    }
+                    String metadata = NotificationPromoClassifier.notificationMetadata(notification);
+                    boolean promo = (filterEnabled || historyEnabled)
+                            && NotificationPromoClassifier.isPromoNotification(notification);
+                    if (historyEnabled) {
+                        recordHistory(param, method, notification, promo, filterEnabled && promo, metadata);
+                    }
+                    if (filterEnabled && promo) {
+                        param.setResult(null);
+                        SelfCheckRegistry.markSuppressed(FEATURE, "NotificationManager#" + method.getName(), metadata);
+                        log("Blocked promo notification: " + metadata);
+                        return;
+                    }
+                    if (allowMarkRead) {
+                        try {
                             Context hostContext = HookConfig.resolveFallbackContextForHooks();
                             if (NotificationMarkReadHelper.tryAttachMarkReadAction(notification, hostContext)) {
                                 SelfCheckRegistry.incrementHit(MARK_READ_FEATURE,
                                         "NotificationManager#" + method.getName(), metadata);
                             }
-                        }
-                        if (cooldownEnabled && cooldownWindowMs > 0L
-                                && !NotificationCooldownPolicy.isExempt(notification)) {
-                            String key = NotificationCooldownPolicy.conversationKey(
-                                    notification, notificationTagArg(param, method),
-                                    notificationIdArg(param, method));
-                            if (cooldownPolicy.shouldSilence(
-                                    key, SystemClock.elapsedRealtime(), cooldownWindowMs)) {
-                                NotificationCooldownPolicy.applySilence(notification);
-                                SelfCheckRegistry.markSuppressed(COOLDOWN_FEATURE,
-                                        "NotificationManager#" + method.getName(),
-                                        "silenced burst key=" + key);
-                            }
-                        }
-                        if (filterEnabled) {
-                            SelfCheckRegistry.incrementHit(OBSERVER_FEATURE, "NotificationManager#" + method.getName(), metadata);
+                        } catch (Throwable ignored) {
                         }
                     }
-                });
+                    if (cooldownEnabled && cooldownWindowMs > 0L) {
+                        try {
+                            if (!NotificationCooldownPolicy.isExempt(notification)) {
+                                String key = NotificationCooldownPolicy.conversationKey(
+                                        notification, notificationTagArg(param, method),
+                                        notificationIdArg(param, method));
+                                if (cooldownPolicy.shouldSilence(
+                                        key, SystemClock.elapsedRealtime(), cooldownWindowMs)) {
+                                    NotificationCooldownPolicy.applySilence(notification);
+                                    SelfCheckRegistry.markSuppressed(COOLDOWN_FEATURE,
+                                            "NotificationManager#" + method.getName(),
+                                            "silenced burst key=" + key);
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    if (filterEnabled) {
+                        SelfCheckRegistry.incrementHit(OBSERVER_FEATURE, "NotificationManager#" + method.getName(), metadata);
+                    }
+                }, param -> NOTIFY_GUARD.exit());
                 hooked++;
             }
             if (hooked > 0) {
@@ -267,16 +295,37 @@ public final class NotificationFeature extends Feature {
         }
     }
 
-    private void recordHistory(XpHooks.HookParam param, Method method, Notification notification, boolean promo, boolean cancelled, String metadata) {
+    private void recordHistory(XpHooks.HookParam param, Method method, Notification notification,
+                               boolean promo, boolean cancelled, String metadata) {
+        String target = "NotificationManager#" + method.getName();
+        android.content.ContentValues values;
         try {
-            Context context = HookConfig.resolveModuleContextForHooks();
-            if (context == null) {
-                SelfCheckRegistry.markFailed(HISTORY_FEATURE, "NotificationManager#" + method.getName(),
-                        new IllegalStateException("module context unavailable"));
-                return;
-            }
-            android.content.ContentValues values = NotificationHistoryPayload.fromNotification(
+            values = NotificationHistoryPayload.fromNotification(
                     notificationKey(param), notification, promo, cancelled);
+        } catch (Throwable throwable) {
+            SelfCheckRegistry.markFailed(HISTORY_FEATURE, target, throwable);
+            return;
+        }
+        HISTORY_EXECUTOR.execute(() -> dispatchHistoryRecord(target, values, metadata));
+    }
+
+    private static void dispatchHistoryRecord(
+            String target, android.content.ContentValues values, String metadata) {
+        Context context = HookConfig.resolveModuleContextForHooks();
+        if (context == null) {
+            SelfCheckRegistry.markFailed(HISTORY_FEATURE, target,
+                    new IllegalStateException("module context unavailable"));
+            return;
+        }
+        if (HISTORY_FALLBACK_ONLY.get()) {
+            try {
+                sendHistoryFallback(context, target, values, metadata);
+            } catch (Throwable fallbackFailure) {
+                SelfCheckRegistry.markFailed(HISTORY_FEATURE, target, fallbackFailure);
+            }
+            return;
+        }
+        try {
             android.os.Bundle request = new android.os.Bundle();
             request.putParcelable("values", values);
             android.os.Bundle response = context.getContentResolver().call(
@@ -284,33 +333,31 @@ public final class NotificationFeature extends Feature {
                     ModuleIpcContract.METHOD_RECORD_NOTIFICATION_HISTORY, null, request);
             long id = response == null ? -1L : response.getLong("id", -1L);
             if (id < -2L || id == -1L) {
-                sendHistoryFallback(context, method, values, metadata);
+                sendHistoryFallback(context, target, values, metadata);
                 return;
             }
-            SelfCheckRegistry.markSuppressed(HISTORY_FEATURE, "NotificationManager#" + method.getName(), metadata);
+            SelfCheckRegistry.markSuppressed(HISTORY_FEATURE, target, metadata);
         } catch (Throwable throwable) {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                HISTORY_FALLBACK_ONLY.set(true);
+            }
             try {
-                Context context = HookConfig.resolveModuleContextForHooks();
-                if (context == null) throw throwable;
-                android.content.ContentValues values = NotificationHistoryPayload.fromNotification(
-                        notificationKey(param), notification, promo, cancelled);
-                sendHistoryFallback(context, method, values, metadata);
+                sendHistoryFallback(context, target, values, metadata);
             } catch (Throwable fallbackFailure) {
-                SelfCheckRegistry.markFailed(HISTORY_FEATURE,
-                        "NotificationManager#" + method.getName(), fallbackFailure);
+                SelfCheckRegistry.markFailed(HISTORY_FEATURE, target, fallbackFailure);
             }
         }
     }
 
     private static void sendHistoryFallback(
-            Context context, Method method, android.content.ContentValues values, String metadata) {
+            Context context, String target, android.content.ContentValues values, String metadata) {
         if (android.os.Build.VERSION.SDK_INT < 34) {
             throw new IllegalStateException("notification history provider unavailable");
         }
         android.content.Intent intent = ModuleIpcContract.moduleBroadcastIntent(
                 ModuleIpcContract.ACTION_RECORD_NOTIFICATION_HISTORY);
         intent.putExtra(ModuleIpcContract.EXTRA_VALUES, values);
-        intent.putExtra("target", "NotificationManager#" + method.getName());
+        intent.putExtra("target", target);
         intent.putExtra("detail", metadata);
         ModuleIpcContract.sendModuleBroadcast(context, intent);
     }

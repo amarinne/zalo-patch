@@ -103,7 +103,8 @@ final class DexKitProfileComparison {
             }
         }
         DexKitScanTransport.HostIdentity host = new DexKitScanTransport.HostIdentity(
-                versionCode, 0L, apkPath, apk.length(), targetLoader);
+                versionCode, 0L, apkPath, apk.length(),
+                DexKitScanTransport.computeHeaderDigest(apkPath), targetLoader);
         DexKitFamilyResolver.ColdScanOutput scan = DexKitFamilyResolver.executeColdScan(
                 context, "", host, null, null, null,
                 new LinkedHashSet<>(DexKitFamilyState.FAMILIES), System.nanoTime(), false);

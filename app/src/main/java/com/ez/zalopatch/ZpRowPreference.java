@@ -73,6 +73,11 @@ public class ZpRowPreference extends Preference implements ZpStyledPreference {
         return this;
     }
 
+    ZpRowPreference progress(Integer value) {
+        style.setProgress(value);
+        return this;
+    }
+
     void refreshStyle() {
         notifyChanged();
     }

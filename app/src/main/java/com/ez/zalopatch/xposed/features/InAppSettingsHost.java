@@ -376,11 +376,18 @@ final class InAppSettingsHost {
         refreshApplyBar();
         if (pageView instanceof ScrollView newScroll) {
             View focusRow = current.focusKey == null ? null : newScroll.findViewWithTag(current.focusKey);
+            if (focusRow == null && current.focusKey != null) {
+                Tweaks.SettingDef def = Tweaks.find(current.focusKey);
+                if (def != null && def.dependsOn() != null) {
+                    focusRow = newScroll.findViewWithTag(def.dependsOn());
+                }
+            }
             if (focusRow != null) {
+                View targetRow = focusRow;
                 backStack.pop();
                 backStack.push(new Page(current.kind, current.arg, current.title, null));
                 runBeforeDraw(newScroll, () -> newScroll.scrollTo(
-                        0, Math.max(0, relativeTop(focusRow, newScroll) - dp(16))));
+                        0, Math.max(0, relativeTop(targetRow, newScroll) - dp(16))));
             } else if (priorScrollY > 0) {
                 int targetY = priorScrollY;
                 runBeforeDraw(newScroll, () -> newScroll.scrollTo(0, targetY));
@@ -552,7 +559,8 @@ final class InAppSettingsHost {
 
     private View sectionNavRow(Tweaks.Section section) {
         String title = str(section.titleRes);
-        return buildRow(section.iconRes, title, null, null, null, true,
+        String summary = section == Tweaks.Section.SYSTEM ? str(R.string.zp_system_summary) : null;
+        return buildRow(section.iconRes, title, summary, null, null, true,
                 () -> navigateTo(new Page(PageKind.SECTION, section.id, title)));
     }
 
@@ -578,22 +586,23 @@ final class InAppSettingsHost {
                         group.statusFeatures.toArray(new String[0])));
             }
             if (group == Tweaks.Group.DEVELOPER_TOOLS) addDeveloperToolRows(rows);
+            boolean translateOn = EmbeddedConfig.getBoolean(hostActivity, Tweaks.KEY_AUTO_TRANSLATE);
+            int engineMode = EmbeddedConfig.getInt(hostActivity, Tweaks.KEY_TRANSLATE_ENGINE_MODE);
+            int outgoingMode = EmbeddedConfig.getInt(hostActivity, Tweaks.KEY_TRANSLATE_OUTGOING_MODE);
             for (Tweaks.SettingDef def : group.defs()) {
+                if (!isEmbeddedRowVisible(def, translateOn, engineMode, outgoingMode)) continue;
                 View settingRow = buildSettingRow(def);
                 settingRow.setTag(def.key());
                 rows.add(settingRow);
-                if (Tweaks.KEY_TRANSLATE_ENGINE_MODE.equals(def.key())) {
-                    boolean translateOn = EmbeddedConfig.getBoolean(hostActivity, Tweaks.KEY_AUTO_TRANSLATE);
-                    int engineMode = EmbeddedConfig.getInt(hostActivity, Tweaks.KEY_TRANSLATE_ENGINE_MODE);
-                    boolean apiEnabled = Tweaks.isTranslationRowEnabled(
-                            Tweaks.ROW_TRANSLATE_API, translateOn, engineMode,
-                            com.ez.zalopatch.TranslationModes.OUTGOING_OFF);
+                if (Tweaks.KEY_TRANSLATE_ENGINE_MODE.equals(def.key())
+                        && Tweaks.isTranslationRowEnabled(
+                                Tweaks.ROW_TRANSLATE_API, translateOn, engineMode, outgoingMode)) {
                     rows.add(buildRow(0, str(R.string.zp_translate_api_title),
                             com.ez.zalopatch.TranslationApiDialog.summary(hostActivity, themedContext),
                             null, null, true,
-                            apiEnabled ? () -> com.ez.zalopatch.TranslationApiDialog.show(
-                                    hostActivity, hostActivity, themedContext, this::renderCurrentPage) : null,
-                            apiEnabled));
+                            () -> com.ez.zalopatch.TranslationApiDialog.show(
+                                    hostActivity, hostActivity, themedContext, this::renderCurrentPage),
+                            true));
                 }
             }
             if (!rows.isEmpty()) addCardGroup(list, rows);
@@ -661,6 +670,15 @@ final class InAppSettingsHost {
                 }));
         rows.add(buildRow(0, str(R.string.zp_embedded_reset_title), null, null, null, false,
                 this::confirmResetEmbedded));
+    }
+
+    private boolean isEmbeddedRowVisible(
+            Tweaks.SettingDef def, boolean translateOn, int engineMode, int outgoingMode) {
+        String parent = def.dependsOn();
+        if (parent == null) return true;
+        if (!EmbeddedConfig.getBoolean(hostActivity, parent)) return false;
+        return !Tweaks.KEY_AUTO_TRANSLATE.equals(parent)
+                || Tweaks.isTranslationRowEnabled(def.key(), translateOn, engineMode, outgoingMode);
     }
 
     static boolean hasCoupledRows(String key) {
@@ -751,11 +769,16 @@ final class InAppSettingsHost {
                         EmbeddedConfig.getInt(hostActivity, Tweaks.KEY_TRANSLATE_OUTGOING_MODE)));
         final int[] selected = {Math.max(0, matched)};
         final View[] rowRef = new View[1];
-        View row = buildRow(0, str(titleRes), currentLabel, null, null, true,
-                enabled ? () -> new MaterialAlertDialogBuilder(themedContext)
-                        .setTitle(titleRes)
-                        .setSingleChoiceItems(entries, selected[0], (d, which) -> {
-                            d.dismiss();
+        boolean isLangChoice = Tweaks.KEY_TRANSLATE_TARGET_LANG.equals(key)
+                || Tweaks.KEY_TRANSLATE_OUTGOING_LANG.equals(key);
+        Runnable openPicker = () -> {
+            if (isLangChoice) {
+                com.ez.zalopatch.TranslationLanguagePicker.showSingle(
+                        themedContext, str(titleRes),
+                        com.ez.zalopatch.TranslationLanguagePicker.optionsForChoicePref(
+                                entries[0], Locale.getDefault()),
+                        values[selected[0]], newValue -> {
+                            int which = Arrays.asList(values).indexOf(newValue);
                             if (which < 0 || which >= values.length) return;
                             if (!EmbeddedConfig.putInt(hostActivity, key, Integer.parseInt(values[which]))) {
                                 toast(R.string.zp_settings_save_failed);
@@ -769,10 +792,32 @@ final class InAppSettingsHost {
                                 if (sumView != null) sumView.setText(entries[which]);
                                 refreshApplyBar();
                             }
-                        })
-                        .setNegativeButton(R.string.zp_cancel, null)
-                        .show() : null,
-                enabled);
+                        });
+                return;
+            }
+            new MaterialAlertDialogBuilder(themedContext)
+                    .setTitle(titleRes)
+                    .setSingleChoiceItems(entries, selected[0], (d, which) -> {
+                        d.dismiss();
+                        if (which < 0 || which >= values.length) return;
+                        if (!EmbeddedConfig.putInt(hostActivity, key, Integer.parseInt(values[which]))) {
+                            toast(R.string.zp_settings_save_failed);
+                            return;
+                        }
+                        if (hasCoupledRows(key)) {
+                            renderCurrentPage();
+                        } else {
+                            selected[0] = which;
+                            TextView sumView = rowRef[0].findViewWithTag(TAG_ROW_SUMMARY);
+                            if (sumView != null) sumView.setText(entries[which]);
+                            refreshApplyBar();
+                        }
+                    })
+                    .setNegativeButton(R.string.zp_cancel, null)
+                    .show();
+        };
+        View row = buildRow(0, str(titleRes), currentLabel, null, null, true,
+                enabled ? openPicker : null, enabled);
         rowRef[0] = row;
         return row;
     }
@@ -824,6 +869,7 @@ final class InAppSettingsHost {
         addCategoryHeader(list, str(R.string.zp_group_notification_alerts));
         List<View> alertRows = new ArrayList<>();
         for (Tweaks.SettingDef def : Tweaks.Group.NOTIFICATION_BEHAVIOR.defs()) {
+            if (def.dependsOn() != null && !EmbeddedConfig.getBoolean(hostActivity, def.dependsOn())) continue;
             View row = buildSettingRow(def);
             row.setTag(def.key());
             alertRows.add(row);

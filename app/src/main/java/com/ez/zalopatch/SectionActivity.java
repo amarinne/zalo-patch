@@ -103,6 +103,8 @@ public final class SectionActivity {
         private Map<String, SelfCheckData.Row> selfCheckRows = new HashMap<>();
         private final Map<String, ZpSwitchPreference> switches = new HashMap<>();
         private final Map<ZpRowPreference, String[]> pageStatuses = new HashMap<>();
+        private final Map<Preference, String> dependentRows = new java.util.LinkedHashMap<>();
+        private final java.util.List<ZpSection> trackedSections = new ArrayList<>();
         private ZpRowPreference developerRuntimeStatus;
         private ZpRowPreference developerRootAccess;
         private ZpRowPreference developerRuntimeEnvironment;
@@ -178,6 +180,7 @@ public final class SectionActivity {
             }
             refreshReactionControls();
             refreshTranslationControls();
+            refreshDependentVisibility();
             for (Map.Entry<ZpRowPreference, String[]> entry : pageStatuses.entrySet()) {
                 ZpRowStyle.Chip[] chips = trackingChipsForFeatures(entry.getValue());
                 if (!entry.getKey().rowStyle().hasChips(chips)) {
@@ -204,6 +207,8 @@ public final class SectionActivity {
             Context target = targetContext();
             switches.clear();
             pageStatuses.clear();
+            dependentRows.clear();
+            trackedSections.clear();
             developerRuntimeStatus = null;
             developerRootAccess = null;
             developerRuntimeEnvironment = null;
@@ -220,6 +225,7 @@ public final class SectionActivity {
             for (Tweaks.Group group : Tweaks.Group.in(section)) {
                 PreferenceCategory category = PreferenceUi.category(screen, getString(group.titleRes));
                 ZpSection zpSection = ZpSection.in(category);
+                trackedSections.add(zpSection);
                 if (group == Tweaks.Group.ALL_SINKS) zpSection.add(telemetryMasterPreference(context, target));
                 if (!group.statusFeatures.isEmpty()) {
                     zpSection.add(pageStatusPreference(context, getString(R.string.zp_runtime_status_title),
@@ -235,6 +241,30 @@ public final class SectionActivity {
             }
             refreshReactionControls();
             refreshTranslationControls();
+            refreshDependentVisibility();
+        }
+
+        private void refreshDependentVisibility() {
+            Context target = targetContext();
+            boolean translateOn = TweakStore.isEnabled(target, Tweaks.KEY_AUTO_TRANSLATE);
+            int engine = SettingsStore.getInt(target, Tweaks.KEY_TRANSLATE_ENGINE_MODE);
+            int outgoing = SettingsStore.getInt(target, Tweaks.KEY_TRANSLATE_OUTGOING_MODE);
+            boolean changed = false;
+            for (Map.Entry<Preference, String> entry : dependentRows.entrySet()) {
+                Preference row = entry.getKey();
+                String parent = entry.getValue();
+                boolean visible = TweakStore.isEnabled(target, parent);
+                if (visible && Tweaks.KEY_AUTO_TRANSLATE.equals(parent)) {
+                    visible = Tweaks.isTranslationRowEnabled(row.getKey(), translateOn, engine, outgoing);
+                }
+                if (row.isVisible() != visible) {
+                    row.setVisible(visible);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                for (ZpSection section : trackedSections) section.refreshShapes();
+            }
         }
 
         private void refreshReactionControls() {
@@ -420,6 +450,7 @@ public final class SectionActivity {
             String dependency = def.dependsOn();
             if (dependency == null || Tweaks.KEY_PASSCODE_GRACE_MS.equals(def.key())) section.add(row);
             else section.addDependent(row, dependency);
+            if (dependency != null) dependentRows.put(row, dependency);
             if (Tweaks.KEY_TRANSLATE_OUTGOING_LANG.equals(def.key())
                     && row instanceof ZpListPreference listPref) {
                 translateOutgoingLang = listPref;
@@ -435,6 +466,7 @@ public final class SectionActivity {
                     return true;
                 });
                 section.addDependent(translateApiRow, Tweaks.KEY_AUTO_TRANSLATE);
+                dependentRows.put(translateApiRow, Tweaks.KEY_AUTO_TRANSLATE);
             }
         }
 
@@ -485,7 +517,10 @@ public final class SectionActivity {
                 try {
                     boolean saved = SettingsStore.confirmSaved(target, SettingsStore.putInt(target, key,
                             Integer.parseInt(String.valueOf(newValue))));
-                    if (saved && Tweaks.isLiveTranslationKey(key)) refreshTranslationControls();
+                    if (saved && Tweaks.isLiveTranslationKey(key)) {
+                        refreshTranslationControls();
+                        refreshDependentVisibility();
+                    }
                     return saved;
                 } catch (NumberFormatException ignored) {
                     return false;
@@ -602,6 +637,7 @@ public final class SectionActivity {
                 if (telemetryMaster != null && item.key().startsWith("telemetry.")) {
                     telemetryMaster.setChecked(allTelemetryDisabled(target));
                 }
+                refreshDependentVisibility();
                 return true;
             });
             return preference;

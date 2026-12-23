@@ -20,8 +20,8 @@ public final class DexKitStoreLockTest {
     @Test
     public void warmReadDoesNotWaitForScanClaim() throws Exception {
         FakeIo io = new FakeIo();
-        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), 7L, 100L,
-                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
+        DexKitCache.Entry entry = new DexKitCache.Entry(99L, "a".repeat(64), "b".repeat(64), 7L,
+                100L, DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                 BuildConfig.VERSION_CODE, "ad", "feed", false, "", 1, 1, 1L, 1L, 0, null);
         io.data = DexKitCache.serialize(entry).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         java.util.concurrent.FutureTask<DexKitCache.Entry> read =
@@ -55,6 +55,7 @@ public final class DexKitStoreLockTest {
                                 DexKitStore.saveLocked(io, null,
                                         "{\"version_code\":260802903,"
                                                 + "\"code_digest\":\"5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed\","
+                                                + "\"header_digest\":\"1111111111111111111111111111111111111111111111111111111111111111\","
                                                 + "\"last_update_time\":7,\"apk_size\":68157440,"
                                                 + "\"query_revision\":1,\"resolver_format\":2,"
                                                 + "\"module_build\":\"" + BuildConfig.DEXKIT_BUILD + "\","

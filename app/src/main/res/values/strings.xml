@@ -93,10 +93,7 @@
     <string name="zp_me_title">Me screen</string>
     <string name="zp_ads_title">Ads and promotions</string>
     <string name="zp_calls_title">Calls</string>
-    <string name="zp_backup_push_title">Message backup</string>
-    <string name="zp_security_title">App lock</string>
     <string name="zp_developer_tools_title">Developer tools</string>
-    <string name="zp_telemetry_title">Telemetry</string>
     <string name="zp_telemetry_master_title">Enable all listed telemetry blocks</string>
     <string name="zp_hook_path">Hook: %1$s</string>
     <string name="zp_hook_path_unavailable">Hook: no active exact symbol for this Zalo version</string>
@@ -320,10 +317,6 @@
     <string name="zp_about_meta">Build %1$d · symbol schema v%2$d.%3$d · %4$s</string>
 
     <!-- Diagnostic reporting -->
-    <string name="zp_diagnostic_problem_group">Problem</string>
-    <string name="zp_diagnostic_report_group">Report</string>
-    <string name="zp_diagnostic_capture_group">Guided capture</string>
-    <string name="zp_diagnostic_review_group">Review</string>
     <string name="zp_diagnostic_status_group">Status</string>
     <string name="zp_diagnostic_category">Category</string>
     <string name="zp_diagnostic_category_compatibility">Compatibility</string>
@@ -340,7 +333,7 @@
     <string name="zp_diagnostic_start_capture">Start guided capture</string>
     <string name="zp_diagnostic_start_capture_summary">Root is required for filtered logs. Without root, the report contains metadata and structured runtime evidence only.</string>
     <string name="zp_diagnostic_capture_explanation_title">Additional diagnostics recommended</string>
-    <string name="zp_diagnostic_capture_explanation">This category usually needs runtime evidence. Guided capture temporarily enables filtered diagnostics. You can still prepare a metadata-only report.</string>
+    <string name="zp_diagnostic_capture_explanation">This category usually needs runtime evidence. Guided capture temporarily enables filtered diagnostics. A metadata-only report stays available.</string>
     <string name="zp_diagnostic_capture_active">Capture active</string>
     <string name="zp_diagnostic_capture_active_summary">Debug logging is temporarily enabled. Restart Zalo, reproduce the problem, return here, then finish. It restores automatically after 30 minutes.</string>
     <string name="zp_diagnostic_metadata_only_capture_active_summary">Root is unavailable, so no logs are being collected. Reproduce the problem, return here, then finish the metadata-only report.</string>
@@ -443,6 +436,7 @@
     <string name="zp_state_stale">Stale</string>
     <string name="zp_state_unknown">Unknown</string>
     <string name="zp_never">never</string>
+    <string name="zp_freshness_just_now">just now</string>
     <string name="zp_hits_value">hits=%1$d</string>
     <string name="zp_feature_value">Feature: %1$s</string>
     <string name="zp_status_value">Status: %1$s</string>
@@ -635,7 +629,6 @@
     <string name="zp_call_confirm_video_named">Video call %1$s?</string>
     <string name="zp_call_confirm_group">Start group call?</string>
     <string name="zp_call_confirm_join_group">Join group call?</string>
-    <string name="zp_network_title">Network</string>
     <string name="zp_group_network">DNS</string>
     <string name="zp_tweak_enable_save_media">Save restricted media</string>
     <string name="zp_tweak_enable_save_media_summary">Restore Save photo/video in profile, feed, and story viewers, and allow screenshots on avatars and covers.</string>
@@ -645,4 +638,40 @@
     <string name="zp_tweak_backup_unlimited_media_age_summary">Back up local media of any age and keep existing Google Drive media without age pruning.</string>
     <string name="zp_tweak_disable_doh">Disable built-in DoH</string>
     <string name="zp_tweak_disable_doh_summary">Stop Zalo from forcing its own DNS-over-HTTPS server so Android Private DNS or AdGuard handles lookups.</string>
+
+    <!-- UX refinements -->
+    <string name="zp_restart_stage_root">Checking root access</string>
+    <string name="zp_restart_stage_root_sub">Step 1 of 3 · Verifying shell permission</string>
+    <string name="zp_restart_stage_probe">Detecting Zalo instances</string>
+    <string name="zp_restart_stage_probe_sub">Step 2 of 3 · Scanning running profiles</string>
+    <string name="zp_restart_stage_restart">Restarting Zalo</string>
+    <string name="zp_restart_stage_restart_sub">Step 3 of 3 · Applying settings</string>
+    <string name="zp_system_title">Privacy and system</string>
+    <string name="zp_system_summary">Telemetry, backup, app lock, DNS</string>
+    <string name="zp_updated_relative">Updated %1$s</string>
+    <string name="zp_hits_short">%1$d hits</string>
+    <string name="zp_catalog_checked_at">Checked %1$s</string>
+    <string name="zp_diagnostic_step_problem">Step 1 · Problem</string>
+    <string name="zp_diagnostic_step_capture">Step 2 · Guided capture</string>
+    <string name="zp_diagnostic_step_report">Step 2 · Report</string>
+    <string name="zp_diagnostic_step_review">Step 3 · Review and upload</string>
+    <string name="zp_diagnostic_stage_prepare">Preparing metadata report</string>
+    <string name="zp_diagnostic_stage_start">Starting guided capture</string>
+    <string name="zp_diagnostic_stage_finish">Collecting logs and restoring debug flag</string>
+    <string name="zp_diagnostic_stage_cancel">Cancelling capture and restoring debug flag</string>
+    <string name="zp_diagnostic_stage_upload">Uploading diagnostic report</string>
+    <string name="zp_diagnostic_review_pending">Required before uploading</string>
+    <string name="zp_diagnostic_review_done">Ready to upload</string>
+    <string name="zp_diagnostic_review_tag_pending">Pending</string>
+    <string name="zp_diagnostic_review_tag_done">Reviewed</string>
+    <string name="zp_diagnostic_upload_locked">View included JSON to enable upload</string>
+    <string name="zp_update_verifying">Verifying SHA-256 and package signature</string>
+    <string name="zp_update_what_changed">What changed in %1$s</string>
+    <string name="zp_translate_api_advanced">Advanced (endpoint, prompt)</string>
+    <string name="zp_translate_api_loading_models">Loading models</string>
+    <string name="zp_call_recording_play_action">Play recording</string>
+    <string name="zp_call_recording_retry_action">Retry M4A conversion</string>
+    <string name="zp_call_recording_converting_summary">Converting WAV to M4A · %1$s</string>
+    <string name="zp_lang_search_hint">Search language or code</string>
+    <string name="zp_lang_no_results">No matching language</string>
 </resources>

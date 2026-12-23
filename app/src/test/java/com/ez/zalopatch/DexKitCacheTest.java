@@ -11,6 +11,8 @@ import static org.junit.Assert.assertTrue;
 public final class DexKitCacheTest {
     private static final String DIGEST =
             "5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed";
+    private static final String HEADER =
+            "1111111111111111111111111111111111111111111111111111111111111111";
     private static final long VERSION = 260802903L;
     private static final int MODULE = 203;
 
@@ -23,7 +25,7 @@ public final class DexKitCacheTest {
 
     @Test
     public void negativeEntryBindsButNeverResolves() {
-        DexKitCache.Entry entry = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        DexKitCache.Entry entry = new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "", "", true, "no_match", 0, 0, 41L, 9L, 0, null);
         assertTrue(binds(entry));
@@ -33,34 +35,40 @@ public final class DexKitCacheTest {
     @Test
     public void anyBindingChangeInvalidatesPositiveAndNegative() {
         DexKitCache.Entry positive = positive();
-        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "", "", true, "ambiguous_match", 2, 2, 41L, 9L, 0, null);
-        assertFalse(DexKitCache.bindsTo(negative, VERSION + 1, DIGEST, 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(negative, VERSION + 1, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION + 1, DIGEST, 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION + 1, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, otherDigest(), 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, otherDigest(), HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, 8L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, otherDigest(), 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, 7L, 68157441L,
+        assertFalse(DexKitCache.bindsHeader(positive, VERSION, otherDigest(), 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, HEADER, 8L, 68157440L,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, HEADER, 7L, 68157441L,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION + 1, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT + 1, MODULE));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE + 1));
-        assertFalse(DexKitCache.bindsTo(positive, VERSION, "", 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, "", HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitCache.bindsTo(null, VERSION, DIGEST, 7L, 68157440L,
+        assertFalse(DexKitCache.bindsTo(positive, VERSION, DIGEST, "", 7L, 68157440L,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
+        assertFalse(DexKitCache.bindsTo(null, VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
     }
 
     @Test
     public void oldBuildCannotSupplyPositiveOrNegativeResults() throws Exception {
-        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "", "", true, "no_match", 0, 0, 41L, 9L, 0, null);
         for (DexKitCache.Entry entry : new DexKitCache.Entry[]{positive(), negative}) {
@@ -84,6 +92,7 @@ public final class DexKitCacheTest {
         assertEquals(entry.adBind, parsed.adBind);
         assertEquals(entry.feedBind, parsed.feedBind);
         assertEquals(entry.codeDigest, parsed.codeDigest);
+        assertEquals(entry.headerDigest, parsed.headerDigest);
         assertEquals(entry.lastUpdateTime, parsed.lastUpdateTime);
         assertEquals(entry.apkSize, parsed.apkSize);
         assertEquals(entry.scanDurationMs, parsed.scanDurationMs);
@@ -140,7 +149,7 @@ public final class DexKitCacheTest {
 
     @Test
     public void negativeEntryMustNotCarryPilotDescriptors() {
-        DexKitCache.Entry broken = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        DexKitCache.Entry broken = new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "c", "", true, "no_match", 1, 0, 41L, 9L, 0, null);
         try {
@@ -156,7 +165,7 @@ public final class DexKitCacheTest {
         extended.put("symbols.webview.redirect_transform_method", "A8");
         extended.put("symbols.webview.companion_class",
                 "com.zing.zalo.ui.zviews.vt");
-        return new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        return new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "c", "c", false, "", 1, 1, 812L, 1726051200000L, 0, extended);
     }
@@ -209,7 +218,7 @@ public final class DexKitCacheTest {
         java.util.LinkedHashMap<String, String> extended = new java.util.LinkedHashMap<>();
         extended.put("symbols.passcode.prefs_int_reader_class", "l60.p0");
         extended.put("symbols.passcode.prefs_int_reader_method", "H");
-        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        DexKitCache.Entry negative = new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "", "", true, "ad:no_match feed:no_match", 0, 0, 812L, 1726051200000L, 0,
                 extended);
@@ -222,13 +231,13 @@ public final class DexKitCacheTest {
     }
 
     private boolean binds(DexKitCache.Entry entry) {
-        return DexKitCache.bindsTo(entry, VERSION, DIGEST, 7L, 68157440L,
+        return DexKitCache.bindsTo(entry, VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE);
     }
 
     @Test
     public void codecCarriesPartialAttempts() throws Exception {
-        DexKitCache.Entry entry = new DexKitCache.Entry(VERSION, DIGEST, 7L, 68157440L,
+        DexKitCache.Entry entry = new DexKitCache.Entry(VERSION, DIGEST, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "c", "", false, "ad only; feed ambiguous_margin", 1, 2, 41L, 9L, 2, null);
         DexKitCache.Entry parsed = DexKitCache.parse(DexKitCache.serialize(entry));
@@ -244,17 +253,19 @@ public final class DexKitCacheTest {
 
     @Test
     public void hostGateAcceptsCurrentArtifactOnly() {
-        assertTrue(DexKitStore.hostMatches(positive(), VERSION, 7L, 68157440L,
+        assertTrue(DexKitStore.hostMatches(positive(), VERSION, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitStore.hostMatches(positive(), VERSION + 1, 7L, 68157440L,
+        assertFalse(DexKitStore.hostMatches(positive(), VERSION, otherDigest(), 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitStore.hostMatches(positive(), VERSION, 8L, 68157440L,
+        assertFalse(DexKitStore.hostMatches(positive(), VERSION + 1, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitStore.hostMatches(positive(), VERSION, 7L, 68157441L,
+        assertFalse(DexKitStore.hostMatches(positive(), VERSION, HEADER, 8L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitStore.hostMatches(positive(), VERSION, 7L, 68157440L,
+        assertFalse(DexKitStore.hostMatches(positive(), VERSION, HEADER, 7L, 68157441L,
+                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
+        assertFalse(DexKitStore.hostMatches(positive(), VERSION, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION + 1, DexKitCache.RESOLVER_FORMAT, MODULE));
-        assertFalse(DexKitStore.hostMatches(null, VERSION, 7L, 68157440L,
+        assertFalse(DexKitStore.hostMatches(null, VERSION, HEADER, 7L, 68157440L,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE));
     }
 

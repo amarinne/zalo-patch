@@ -60,7 +60,7 @@ public final class GroupAllMuteFeature extends Feature {
                 HookConfig.resolveModuleContextForHooks());
         String ownerName = schema.string(
                 DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, "");
-        String target = ownerName + "#<init>(ZZZZZZZ)";
+        String target = ownerName + "#<init>(boolean...)";
         if (ownerName.isEmpty()) {
             SelfCheckRegistry.markStale(FEATURE,
                     DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS,
@@ -75,45 +75,49 @@ public final class GroupAllMuteFeature extends Feature {
                     "notification input holder class is missing");
             return;
         }
-        Constructor<?> ctor = DexKitNotificationFingerprint.inputHolderConstructor(owner);
-        if (ctor == null) {
+        DexKitNotificationFingerprint.InputHolderLayout layout =
+                DexKitNotificationFingerprint.resolveInputHolderLayout(owner);
+        if (layout == null) {
             SelfCheckRegistry.markStale(FEATURE, target,
                     "notification input holder constructor signature changed");
             return;
         }
+        Constructor<?> ctor = layout.constructor;
+        final String resolvedTarget = ownerName + layout.signature();
         ctor.setAccessible(true);
         XpHooks.hookConstructor(FEATURE, ctor, new XpHooks.Before() {
             @Override
             public void before(XpHooks.HookParam param) {
                 try {
-                    if (param.args == null || param.args.length != 7) {
+                    if (param.args == null || param.args.length != layout.paramCount) {
                         return;
                     }
-                    if (!(param.args[1] instanceof Boolean)
-                            || !(param.args[2] instanceof Boolean)
-                            || !(param.args[3] instanceof Boolean)
-                            || !(param.args[4] instanceof Boolean)) {
+                    if (!(param.args[layout.mentionMeIndex] instanceof Boolean)
+                            || !(param.args[layout.mentionAllIndex] instanceof Boolean)
+                            || !(param.args[layout.mutedChatIndex] instanceof Boolean)
+                            || !(param.args[layout.allowedByMuteMentionExceptionIndex] instanceof Boolean)) {
                         return;
                     }
-                    boolean isMentionMe = (Boolean) param.args[1];
-                    boolean isMentionAll = (Boolean) param.args[2];
-                    boolean isMutedChat = (Boolean) param.args[3];
-                    boolean isAllowedByMuteMentionException = (Boolean) param.args[4];
+                    boolean isMentionMe = (Boolean) param.args[layout.mentionMeIndex];
+                    boolean isMentionAll = (Boolean) param.args[layout.mentionAllIndex];
+                    boolean isMutedChat = (Boolean) param.args[layout.mutedChatIndex];
+                    boolean isAllowedByMuteMentionException =
+                            (Boolean) param.args[layout.allowedByMuteMentionExceptionIndex];
                     if (!DexKitNotificationFingerprint.shouldSuppressGroupAll(
                             isMentionMe, isMentionAll, isMutedChat,
                             isAllowedByMuteMentionException)) {
                         return;
                     }
-                    param.args[3] = Boolean.TRUE;
-                    param.args[4] = Boolean.FALSE;
-                    SelfCheckRegistry.markSuppressed(FEATURE, target,
+                    param.args[layout.mutedChatIndex] = Boolean.TRUE;
+                    param.args[layout.allowedByMuteMentionExceptionIndex] = Boolean.FALSE;
+                    SelfCheckRegistry.markSuppressed(FEATURE, resolvedTarget,
                             "muted @All in muted group");
                 } catch (Throwable throwable) {
-                    SelfCheckRegistry.markFailed(FEATURE, target, throwable);
+                    SelfCheckRegistry.markFailed(FEATURE, resolvedTarget, throwable);
                     XpLog.e("ZaloPatch: group @All mute hook failed", throwable);
                 }
             }
         });
-        SelfCheckRegistry.markInstalled(FEATURE, target, 1);
+        SelfCheckRegistry.markInstalled(FEATURE, resolvedTarget, 1);
     }
 }

@@ -82,8 +82,6 @@
     <string name="zp_me_title">Cá nhân</string>
     <string name="zp_ads_title">Quảng cáo và khuyến mãi</string>
     <string name="zp_calls_title">Cuộc gọi</string>
-    <string name="zp_backup_push_title">Sao lưu tin nhắn</string>
-    <string name="zp_security_title">Khóa ứng dụng</string>
     <string name="zp_requirement_recording_storage">Cần Android 10 trở lên để lưu bản ghi âm cuộc gọi.</string>
 
     <string name="zp_tweak_hide_discovery">Ẩn tab Khám phá</string>
@@ -436,7 +434,6 @@
     <string name="zp_call_confirm_video_named">Gọi video cho %1$s?</string>
     <string name="zp_call_confirm_group">Bắt đầu cuộc gọi nhóm?</string>
     <string name="zp_call_confirm_join_group">Tham gia cuộc gọi nhóm?</string>
-    <string name="zp_network_title">Mạng</string>
     <string name="zp_group_network">DNS</string>
     <string name="zp_tweak_enable_save_media">Lưu phương tiện bị hạn chế</string>
     <string name="zp_tweak_enable_save_media_summary">Khôi phục nút Lưu ảnh/video ở ảnh đại diện, ảnh bìa, bảng tin và tin, đồng thời cho phép chụp màn hình.</string>
@@ -446,4 +443,41 @@
     <string name="zp_tweak_backup_unlimited_media_age_summary">Sao lưu ảnh/video cũ ở mọi thời điểm và không tự xóa tệp cũ trên Google Drive.</string>
     <string name="zp_tweak_disable_doh">Tắt DoH tích hợp</string>
     <string name="zp_tweak_disable_doh_summary">Ngăn Zalo dùng máy chủ DNS-over-HTTPS riêng để DNS riêng tư của Android hoặc AdGuard xử lý truy vấn.</string>
+
+    <!-- UX refinements -->
+    <string name="zp_restart_stage_root">Đang kiểm tra quyền root</string>
+    <string name="zp_restart_stage_root_sub">Bước 1/3 · Xác minh quyền shell</string>
+    <string name="zp_restart_stage_probe">Đang tìm phiên bản Zalo</string>
+    <string name="zp_restart_stage_probe_sub">Bước 2/3 · Quét hồ sơ đang chạy</string>
+    <string name="zp_restart_stage_restart">Đang khởi động lại Zalo</string>
+    <string name="zp_restart_stage_restart_sub">Bước 3/3 · Áp dụng cài đặt</string>
+    <string name="zp_system_title">Quyền riêng tư và hệ thống</string>
+    <string name="zp_system_summary">Theo dõi, sao lưu, khóa ứng dụng, DNS</string>
+    <string name="zp_updated_relative">Cập nhật %1$s</string>
+    <string name="zp_hits_short">%1$d lượt</string>
+    <string name="zp_catalog_checked_at">Kiểm tra %1$s</string>
+    <string name="zp_diagnostic_step_problem">Bước 1 · Sự cố</string>
+    <string name="zp_diagnostic_step_capture">Bước 2 · Ghi chẩn đoán</string>
+    <string name="zp_diagnostic_step_report">Bước 2 · Báo cáo</string>
+    <string name="zp_diagnostic_step_review">Bước 3 · Xem lại và tải lên</string>
+    <string name="zp_diagnostic_stage_prepare">Đang chuẩn bị báo cáo siêu dữ liệu</string>
+    <string name="zp_diagnostic_stage_start">Đang bật phiên ghi chẩn đoán</string>
+    <string name="zp_diagnostic_stage_finish">Đang thu thập nhật ký và khôi phục cờ gỡ lỗi</string>
+    <string name="zp_diagnostic_stage_cancel">Đang hủy phiên ghi và khôi phục cờ gỡ lỗi</string>
+    <string name="zp_diagnostic_stage_upload">Đang tải lên báo cáo chẩn đoán</string>
+    <string name="zp_diagnostic_review_pending">Cần xem trước khi tải lên</string>
+    <string name="zp_diagnostic_review_done">Sẵn sàng tải lên</string>
+    <string name="zp_diagnostic_review_tag_pending">Chờ xem</string>
+    <string name="zp_diagnostic_review_tag_done">Đã xem</string>
+    <string name="zp_diagnostic_upload_locked">Xem JSON đính kèm để bật nút tải lên</string>
+    <string name="zp_update_verifying">Đang xác minh SHA-256 và chữ ký gói</string>
+    <string name="zp_update_what_changed">Thay đổi trong %1$s</string>
+    <string name="zp_translate_api_advanced">Nâng cao (URL, chỉ dẫn)</string>
+    <string name="zp_translate_api_loading_models">Đang tải danh sách mô hình</string>
+    <string name="zp_call_recording_play_action">Phát bản ghi âm</string>
+    <string name="zp_call_recording_retry_action">Thử chuyển sang M4A</string>
+    <string name="zp_call_recording_converting_summary">Đang chuyển WAV sang M4A · %1$s</string>
+    <string name="zp_lang_search_hint">Tìm ngôn ngữ hoặc mã</string>
+    <string name="zp_lang_no_results">Không tìm thấy ngôn ngữ phù hợp</string>
+    <string name="zp_freshness_just_now">vừa xong</string>
 </resources>

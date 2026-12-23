@@ -133,8 +133,8 @@ final class DexKitFamilyResolver {
             states.put("zinstant", new DexKitFamilyState.State("preflight_rejected",
                     old == null ? 0 : old.attempts));
             checked = new DexKitCache.Entry(checked.versionCode, checked.codeDigest,
-                    checked.lastUpdateTime, checked.apkSize, checked.queryRevision,
-                    checked.resolverFormat, checked.moduleVersion,
+                    checked.headerDigest, checked.lastUpdateTime, checked.apkSize,
+                    checked.queryRevision, checked.resolverFormat, checked.moduleVersion,
                     adOk ? checked.adBind : "", feedOk ? checked.feedBind : "", false,
                     "preflight_rejected", checked.matchAd, checked.matchFeed,
                     checked.scanDurationMs, checked.scannedAt, checked.partialAttempts,
@@ -163,7 +163,7 @@ final class DexKitFamilyResolver {
                 && checked.webviewExternalize && checked.telemetryDao && checked.remoteConfig
                 && checked.callRecording
                 && checked.inboxRows && checked.bottomTabsSymbols && checked.chatReaction
-                && checked.zinstantSymbols && checked.originalPhoto && checked.adtima && checked.storyAds
+                && checked.zinstantSymbols() && checked.originalPhoto && checked.adtima && checked.storyAds
                 && checked.reactionSend && checked.recall && checked.miniChat
                 && checked.translation && checked.notifications && checked.updatePopups
                 && checked.callConfirm && checked.conversationProtection && checked.chatLimits
@@ -1001,6 +1001,8 @@ final class DexKitFamilyResolver {
         inputs.adQueryError = ad.error; inputs.feedQueryError = feed.error;
         inputs.matchAd = ad.matchCount; inputs.matchFeed = feed.matchCount;
         inputs.versionCode = host.versionCode; inputs.codeDigest = codeDigest;
+        inputs.headerDigest = !host.headerDigest.isEmpty()
+                ? host.headerDigest : DexKitScanTransport.computeHeaderDigest(host.sourceDir);
         inputs.lastUpdateTime = host.lastUpdateTime;
         inputs.apkSize = host.apkSize > 0L
                 ? host.apkSize : DexKitScanTransport.fileLength(host.sourceDir);

@@ -12,6 +12,7 @@ import com.ez.zalopatch.DexKitMirror;
 import com.ez.zalopatch.DexKitPilotPolicy;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
 import com.ez.zalopatch.EmbeddedConfig;
+import com.ez.zalopatch.HashUtils;
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.HostPackages;
 import com.ez.zalopatch.ModuleIpcContract;
@@ -24,6 +25,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class DexKitScanTransport {
     private static final AtomicBoolean FAMILY_SCAN_KICKED = new AtomicBoolean(false);
+    private static volatile CachedHeaderDigest cachedHeaderDigest;
+
+    private static final class CachedHeaderDigest {
+        final String key;
+        final String digest;
+
+        CachedHeaderDigest(String key, String digest) {
+            this.key = key;
+            this.digest = digest;
+        }
+    }
 
     private DexKitScanTransport() {
     }
@@ -210,7 +222,8 @@ final class DexKitScanTransport {
     }
 
     static boolean cacheBinds(DexKitCache.Entry entry, HostIdentity host) {
-        return DexKitCache.bindsTo(entry, host.versionCode, entry.codeDigest,
+        if (host == null) return false;
+        return DexKitCache.bindsHeader(entry, host.versionCode, host.headerDigest,
                 host.lastUpdateTime, host.apkSize,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                 BuildConfig.VERSION_CODE);
@@ -228,8 +241,10 @@ final class DexKitScanTransport {
                     ? info.getLongVersionCode() : info.versionCode;
             String dexApkPath = RuntimeMode.resolveHostDexApkPath(context, application.sourceDir);
             long apkSize = resolveHostApkSize(application.sourceDir, dexApkPath);
+            String headerDigest = resolveHostHeaderDigest(
+                    application.sourceDir, dexApkPath, info.lastUpdateTime, apkSize);
             return new HostIdentity(versionCode, info.lastUpdateTime, dexApkPath,
-                    apkSize, context.getClassLoader());
+                    apkSize, headerDigest, context.getClassLoader());
         } catch (Throwable ignored) {
             return null;
         }
@@ -238,6 +253,23 @@ final class DexKitScanTransport {
     static long resolveHostApkSize(String pmSourceDir, String dexApkPath) {
         long installedSize = fileLength(pmSourceDir);
         return installedSize > 0L ? installedSize : fileLength(dexApkPath);
+    }
+
+    static String resolveHostHeaderDigest(String pmSourceDir, String dexApkPath,
+                                          long lastUpdateTime, long apkSize) {
+        String path = fileLength(pmSourceDir) > 0L ? pmSourceDir : dexApkPath;
+        if (path == null || path.isEmpty()) return "";
+        String key = path + "\0" + lastUpdateTime + "\0" + apkSize;
+        CachedHeaderDigest cached = cachedHeaderDigest;
+        if (cached != null && key.equals(cached.key)) return cached.digest;
+        String digest = computeHeaderDigest(path);
+        if (!digest.isEmpty()) cachedHeaderDigest = new CachedHeaderDigest(key, digest);
+        return digest;
+    }
+
+    static String computeHeaderDigest(String path) {
+        try { return path == null || path.isEmpty() ? "" : HashUtils.apkHeaderDigest(new File(path)); }
+        catch (Throwable ignored) { return ""; }
     }
 
     static long fileLength(String path) {
@@ -321,7 +353,7 @@ final class DexKitScanTransport {
                     budget, scope, System.currentTimeMillis());
             CacheRead read = new CacheRead();
             if (entry != null && DexKitMirror.mirrorBinds(entry, host.versionCode,
-                    host.lastUpdateTime, host.apkSize,
+                    host.headerDigest, host.lastUpdateTime, host.apkSize,
                     DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                     BuildConfig.VERSION_CODE)) {
                 read.entry = entry;
@@ -346,14 +378,16 @@ final class DexKitScanTransport {
         final long lastUpdateTime;
         final String sourceDir;
         final long apkSize;
+        final String headerDigest;
         final ClassLoader loader;
 
         HostIdentity(long versionCode, long lastUpdateTime, String sourceDir, long apkSize,
-                     ClassLoader loader) {
+                     String headerDigest, ClassLoader loader) {
             this.versionCode = versionCode;
             this.lastUpdateTime = lastUpdateTime;
             this.sourceDir = sourceDir == null ? "" : sourceDir;
             this.apkSize = apkSize;
+            this.headerDigest = headerDigest == null ? "" : headerDigest;
             this.loader = loader;
         }
     }

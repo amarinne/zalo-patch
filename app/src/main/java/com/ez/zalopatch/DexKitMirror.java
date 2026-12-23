@@ -67,22 +67,14 @@ public final class DexKitMirror {
     }
 
     /**
-     * True when the mirrored entry describes the given host without recomputing the base
-     * APK digest (kept off the Zalo startup path). The digest itself is trusted as
-     * module-validated at scan time; a same-timestamp same-size replacement stays the
-     * accepted residual risk, and live preflight remains load-bearing.
+     * True when the mirrored entry matches the host's bounded APK header digest, package
+     * metadata, query revision, format, and module version.
      */
-    public static boolean mirrorBinds(DexKitCache.Entry entry, long versionCode, long lastUpdateTime,
-                               long apkSize, int queryRevision, int resolverFormat,
-                               int moduleVersion) {
-        return entry != null
-                && DexKitCache.isSha256(entry.codeDigest)
-                && entry.versionCode == versionCode
-                && entry.lastUpdateTime == lastUpdateTime
-                && entry.apkSize == apkSize
-                && entry.queryRevision == queryRevision
-                && entry.resolverFormat == resolverFormat
-                && entry.moduleVersion == moduleVersion;
+    public static boolean mirrorBinds(DexKitCache.Entry entry, long versionCode,
+                               String headerDigest, long lastUpdateTime, long apkSize,
+                               int queryRevision, int resolverFormat, int moduleVersion) {
+        return DexKitCache.bindsHeader(entry, versionCode, headerDigest, lastUpdateTime, apkSize,
+                queryRevision, resolverFormat, moduleVersion);
     }
 
     /** Reads the mirrored cache entry, or null when absent or unparsable. */

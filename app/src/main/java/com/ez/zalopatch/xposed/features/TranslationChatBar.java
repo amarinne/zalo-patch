@@ -214,14 +214,14 @@ final class TranslationChatBar {
         pick(ctx, R.string.zp_translate_target_lang_title, codes, codes.stream().map(TranslationModes::labelForCode).collect(Collectors.toList()), current, onPick);
     }
 
-    /** Single-choice picker themed after Zalo's surface, titled and buttoned from module resources. */
+    /** Searchable Material 3 picker using the module theme over the host Activity window. */
     static void pick(Context ctx, int titleRes, List<String> codes, List<String> labels, String current, Consumer<String> onPick) {
         Context res = ReactionEmojiDialog.themedContext(ctx);
         if (res == null) return;
-        int checked = IntStream.range(0, codes.size()).filter(i -> codes.get(i).equalsIgnoreCase(Objects.requireNonNullElse(current, ""))).findFirst().orElse(-1);
-        new AlertDialog.Builder(ctx, fallbackDialogTheme(isDarkSurface(Optional.ofNullable(ReactionEmojiDialog.activityOf(ctx)).map(a -> a.getWindow().getDecorView()).orElse(null))))
-                .setTitle(res.getString(titleRes)).setNegativeButton(res.getString(R.string.zp_cancel), null)
-                .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, which) -> { d.dismiss(); onPick.accept(codes.get(which)); }).show();
+        com.ez.zalopatch.TranslationLanguagePicker.showSingle(
+                res, res.getString(titleRes),
+                com.ez.zalopatch.TranslationLanguagePicker.optionsForCodes(codes, labels),
+                Objects.requireNonNullElse(current, ""), onPick);
     }
 
     private void anchor() {

@@ -177,8 +177,19 @@ public final class SelfCheckRegistry {
         return rows;
     }
 
+    private static void invalidatePendingHits(String feature) {
+        HitMirror mirror = HIT_MIRRORS.get(feature);
+        if (mirror == null) {
+            return;
+        }
+        synchronized (mirror) {
+            mirror.hasPending = false;
+        }
+    }
+
     private static void mirror(String feature, Entry entry) {
         entry.updatedAt = System.currentTimeMillis();
+        invalidatePendingHits(feature);
         if (HookConfig.isStandaloneEmbedded()) {
             if (HookConfig.isDebugEnabled()) {
                 logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + entry.status
@@ -186,16 +197,24 @@ public final class SelfCheckRegistry {
             }
             return;
         }
-        Context context = HookConfig.resolveModuleContextForHooks();
-        if (context == null) {
-            return;
-        }
-        submit(context, feature, entry.status, entry.target, entry.installCount, entry.hitCount,
-                entry.detail, entry.error, RUN_ID);
-        if (HookConfig.isDebugEnabled()) {
-            logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + entry.status
-                    + " hits=" + entry.hitCount + " target=" + entry.target);
-        }
+        final String status = entry.status;
+        final String target = entry.target;
+        final int installCount = entry.installCount;
+        final int hitCount = entry.hitCount;
+        final String detail = entry.detail;
+        final String error = entry.error;
+        HIT_MIRROR.execute(() -> {
+            Context context = HookConfig.resolveModuleContextForHooks();
+            if (context == null) {
+                return;
+            }
+            submit(context, feature, status, target, installCount, hitCount,
+                    detail, error, RUN_ID);
+            if (HookConfig.isDebugEnabled()) {
+                logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + status
+                        + " hits=" + hitCount + " target=" + target);
+            }
+        });
     }
 
     /**

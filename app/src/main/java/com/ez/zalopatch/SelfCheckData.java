@@ -109,6 +109,26 @@ final class SelfCheckData {
                 + DateFormat.getTimeFormat(context).format(updatedAt);
     }
 
+    static long latestUpdatedAt(List<Row> rows) {
+        long latest = 0L;
+        if (rows == null) return 0L;
+        for (Row row : rows) {
+            if (row.updatedAt > latest) latest = row.updatedAt;
+        }
+        return latest;
+    }
+
+    static String formatRelativeTime(Context context, long timeMs) {
+        if (timeMs <= 0L) return context.getString(R.string.zp_never);
+        long now = System.currentTimeMillis();
+        if (Math.abs(now - timeMs) < android.text.format.DateUtils.MINUTE_IN_MILLIS) {
+            return context.getString(R.string.zp_freshness_just_now);
+        }
+        CharSequence rel = android.text.format.DateUtils.getRelativeTimeSpanString(
+                timeMs, now, android.text.format.DateUtils.MINUTE_IN_MILLIS);
+        return rel.toString();
+    }
+
     static String statusTitle(Context context, String status) {
         if ("installed_no_hits".equals(status)) {
             return context.getString(R.string.zp_state_installed_no_hits);

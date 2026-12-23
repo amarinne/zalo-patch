@@ -14,7 +14,7 @@ public final class DexKitFamilyRetryTest {
 
     private DexKitCache.Entry entry(Map<String, String> descriptors,
                                     Map<String, DexKitFamilyState.State> states) {
-        return new DexKitCache.Entry(260901903L, "a".repeat(64), 1, 100,
+        return new DexKitCache.Entry(260901903L, "a".repeat(64), "b".repeat(64), 1, 100,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 254,
                 "", "", true, "no_match", 0, 0, 10, 2, 0, descriptors, states);
     }
@@ -166,8 +166,8 @@ public final class DexKitFamilyRetryTest {
     }
 
     @Test public void pilotQueryFailureKeepsHealthyAnchorButSemanticMissDoesNot() {
-        DexKitCache.Entry old = new DexKitCache.Entry(260901903L, "a".repeat(64), 1, 100,
-                DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 254,
+        DexKitCache.Entry old = new DexKitCache.Entry(260901903L, "a".repeat(64), "b".repeat(64),
+                1, 100, DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, 254,
                 "ad", "feed", false, "", 1, 1, 10, 2, 0, null, settled());
         DexKitPilotPolicy.ScanInputs inputs = new DexKitPilotPolicy.ScanInputs();
         inputs.adQueryError = "bridge_failed";

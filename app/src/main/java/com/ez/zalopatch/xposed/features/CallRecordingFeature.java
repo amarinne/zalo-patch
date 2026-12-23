@@ -200,6 +200,9 @@ public final class CallRecordingFeature extends Feature {
             return;
         }
 
+        Context recoveryContext = HookConfig.resolveFallbackContextForHooks();
+        File[] pendingOrphans = snapshotPendingRecordings(recoveryContext);
+
         int hooks = hookPeerMetadata(peerClass);
         hooks += hookAudioStreamRegistration(peerClass);
         hooks += hookPeerTermination(peerClass);
@@ -235,7 +238,9 @@ public final class CallRecordingFeature extends Feature {
         }
         SelfCheckRegistry.markInstalled(FEATURE_METADATA,
                 "ZRTC partner ID and local contact databases", 1);
-        recoverPendingRecordings();
+        if (recoveryContext != null && pendingOrphans.length > 0) {
+            FINALIZER.execute(() -> recoverPendingRecordings(recoveryContext, pendingOrphans));
+        }
     }
 
     private int hookCallbackRegistration(Class<?> peerClass) {
@@ -381,6 +386,7 @@ public final class CallRecordingFeature extends Feature {
             for (Method method : current.getDeclaredMethods()) {
                 String name = method.getName();
                 if (Modifier.isAbstract(method.getModifiers())
+                        || Modifier.isStatic(method.getModifiers())
                         || !CallRecordingLifecycle.observes(name)) {
                     continue;
                 }
@@ -1195,17 +1201,46 @@ public final class CallRecordingFeature extends Feature {
         }
     }
 
-    private static void recoverPendingRecordings() {
-        Context application = HookConfig.resolveFallbackContextForHooks();
-        if (application == null) {
-            return;
+    static File[] listPendingRecordings(File directory) {
+        if (directory == null || !directory.isDirectory()) {
+            return new File[0];
         }
-        File directory = new File(application.getCacheDir(), TEMP_DIRECTORY);
         File[] pending = directory.listFiles((ignored, name) -> name.endsWith(".part"));
-        if (pending == null) {
+        return pending == null ? new File[0] : pending;
+    }
+
+    private static File[] snapshotPendingRecordings(Context application) {
+        if (application == null) {
+            return new File[0];
+        }
+        return listPendingRecordings(new File(application.getCacheDir(), TEMP_DIRECTORY));
+    }
+
+    private static boolean isActiveRecordingFile(File candidate) {
+        if (candidate == null) {
+            return false;
+        }
+        synchronized (NATIVE_RECORDER_LOCK) {
+            if (activeNativeSession != null && candidate.equals(activeNativeSession.tempFile)) {
+                return true;
+            }
+        }
+        for (Session session : SESSIONS_BY_PEER.values()) {
+            if (session != null && candidate.equals(session.tempFile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void recoverPendingRecordings(Context application, File[] pending) {
+        if (application == null || pending == null || pending.length == 0) {
             return;
         }
         for (File file : pending) {
+            if (file == null || !file.isFile() || isActiveRecordingFile(file)) {
+                continue;
+            }
             if (CallRecordingStore.isNativeImportReady(file)
                     || CallRecordingStore.repairNativeImport(file)) {
                 enqueueImport(application, file, file.getName(),

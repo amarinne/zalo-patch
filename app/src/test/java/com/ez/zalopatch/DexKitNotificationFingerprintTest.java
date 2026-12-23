@@ -14,9 +14,91 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public final class DexKitNotificationFingerprintTest {
-    static final class ValidInputHolder {
-        ValidInputHolder(boolean a, boolean b, boolean c, boolean d,
-                         boolean e, boolean f, boolean g) {
+    static final class ValidSevenBoolHolder {
+        final boolean a, b, c, d, e, f, g;
+
+        ValidSevenBoolHolder(boolean a, boolean b, boolean c, boolean d,
+                             boolean e, boolean f, boolean g) {
+            this.a = a; this.b = b; this.c = c; this.d = d;
+            this.e = e; this.f = f; this.g = g;
+        }
+
+        @Override
+        public String toString() {
+            return "InputDataHolder(isOffNotiSetting=" + a
+                    + ", isMentionMe=" + b
+                    + ", isMentionAll=" + c
+                    + ", isMutedChat=" + d
+                    + ", isAllowedByMuteMentionException=" + e
+                    + ", isStranger=" + f
+                    + ", isHiddenChat=" + g + ")";
+        }
+    }
+
+    static final class ValidEightBoolHolder {
+        final boolean a, b, c, d, e, f, g, h;
+
+        ValidEightBoolHolder(boolean a, boolean b, boolean c, boolean d,
+                             boolean e, boolean f, boolean g, boolean h) {
+            this.a = a; this.b = b; this.c = c; this.d = d;
+            this.e = e; this.f = f; this.g = g; this.h = h;
+        }
+
+        @Override
+        public String toString() {
+            return "InputDataHolder(isOffNotiSetting=" + a
+                    + ", isOffNotiUserSetting=" + b
+                    + ", isMentionMe=" + c
+                    + ", isMentionAll=" + d
+                    + ", isMutedChat=" + e
+                    + ", isAllowedByMuteMentionException=" + f
+                    + ", isStranger=" + g
+                    + ", isHiddenChat=" + h + ")";
+        }
+    }
+
+    static final class MissingToStringHolder {
+        final boolean a, b, c, d, e, f, g;
+
+        MissingToStringHolder(boolean a, boolean b, boolean c, boolean d,
+                              boolean e, boolean f, boolean g) {
+            this.a = a; this.b = b; this.c = c; this.d = d;
+            this.e = e; this.f = f; this.g = g;
+        }
+    }
+
+    static final class MissingKeyHolder {
+        final boolean a, b, c, d, e, f, g, h;
+
+        MissingKeyHolder(boolean a, boolean b, boolean c, boolean d,
+                         boolean e, boolean f, boolean g, boolean h) {
+            this.a = a; this.b = b; this.c = c; this.d = d;
+            this.e = e; this.f = f; this.g = g; this.h = h;
+        }
+
+        @Override
+        public String toString() {
+            return "InputDataHolder(isOffNotiSetting=" + a
+                    + ", isOffNotiUserSetting=" + b
+                    + ", isMentionMe=" + c
+                    + ", isMentionAll=" + d
+                    + ", isMutedChat=" + e
+                    + ", isStranger=" + g
+                    + ", isHiddenChat=" + h + ")";
+        }
+    }
+
+    static final class NonBooleanFieldHolder {
+        final String tag = "x";
+
+        NonBooleanFieldHolder(boolean a, boolean b, boolean c, boolean d,
+                              boolean e, boolean f, boolean g) {
+        }
+
+        @Override
+        public String toString() {
+            return "InputDataHolder(isOffNotiSetting=false, isMentionMe=false, isMentionAll=false, "
+                    + "isMutedChat=false, isAllowedByMuteMentionException=false)";
         }
     }
 
@@ -60,8 +142,34 @@ public final class DexKitNotificationFingerprintTest {
     }
 
     @Test
-    public void validatesSevenBooleanConstructorShape() {
-        assertNotNull(DexKitNotificationFingerprint.inputHolderConstructor(ValidInputHolder.class));
+    public void validatesSevenAndEightBooleanInputHolderLayouts() {
+        DexKitNotificationFingerprint.InputHolderLayout seven =
+                DexKitNotificationFingerprint.resolveInputHolderLayout(ValidSevenBoolHolder.class);
+        assertNotNull(seven);
+        assertEquals(7, seven.paramCount);
+        assertEquals(1, seven.mentionMeIndex);
+        assertEquals(2, seven.mentionAllIndex);
+        assertEquals(3, seven.mutedChatIndex);
+        assertEquals(4, seven.allowedByMuteMentionExceptionIndex);
+        assertEquals("#<init>(ZZZZZZZ)", seven.signature());
+        assertEquals(seven.constructor,
+                DexKitNotificationFingerprint.inputHolderConstructor(ValidSevenBoolHolder.class));
+
+        DexKitNotificationFingerprint.InputHolderLayout eight =
+                DexKitNotificationFingerprint.resolveInputHolderLayout(ValidEightBoolHolder.class);
+        assertNotNull(eight);
+        assertEquals(8, eight.paramCount);
+        assertEquals(2, eight.mentionMeIndex);
+        assertEquals(3, eight.mentionAllIndex);
+        assertEquals(4, eight.mutedChatIndex);
+        assertEquals(5, eight.allowedByMuteMentionExceptionIndex);
+        assertEquals("#<init>(ZZZZZZZZ)", eight.signature());
+        assertEquals(eight.constructor,
+                DexKitNotificationFingerprint.inputHolderConstructor(ValidEightBoolHolder.class));
+
+        assertNull(DexKitNotificationFingerprint.resolveInputHolderLayout(MissingToStringHolder.class));
+        assertNull(DexKitNotificationFingerprint.resolveInputHolderLayout(MissingKeyHolder.class));
+        assertNull(DexKitNotificationFingerprint.resolveInputHolderLayout(NonBooleanFieldHolder.class));
         assertNull(DexKitNotificationFingerprint.inputHolderConstructor(WrongArityHolder.class));
         assertNull(DexKitNotificationFingerprint.inputHolderConstructor(AbstractInputHolder.class));
         assertNull(DexKitNotificationFingerprint.inputHolderConstructor(null));
@@ -95,14 +203,17 @@ public final class DexKitNotificationFingerprintTest {
         SymbolProfile p261101 = SymbolSchema.select(bundle, "Test", 261101901L);
         SymbolProfile p261102 = SymbolSchema.select(bundle, "Test", 261102901L);
         SymbolProfile p261201 = SymbolSchema.select(bundle, "Test", 261201901L);
+        SymbolProfile p261202 = SymbolSchema.select(bundle, "Test", 261202901L);
 
         assertEquals("p44", p261101.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""));
         assertEquals("q74", p261102.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""));
         assertEquals("d94", p261201.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""));
+        assertEquals("hh4", p261202.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""));
 
         assertEquals("p9l", p261101.string(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, ""));
         assertEquals("xfl", p261102.string(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, ""));
         assertEquals("vpl", p261201.string(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, ""));
+        assertEquals("e3m", p261202.string(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS, ""));
     }
 
     @Test

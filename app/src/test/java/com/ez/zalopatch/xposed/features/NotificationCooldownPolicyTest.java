@@ -62,11 +62,64 @@ public final class NotificationCooldownPolicyTest {
                 "zalo_010_chat_channel_abc", "msg", Notification.FLAG_GROUP_SUMMARY, false, null));
         assertTrue(NotificationCooldownPolicy.isCallOrProtected(
                 "zalo_10_db_action_channel_abc", "msg", 0, false, null));
+        assertTrue(NotificationCooldownPolicy.isCallOrProtected(
+                "zalo_010_chat_channel_abc", "missed_call", 0, false, null, null));
+        assertTrue(NotificationCooldownPolicy.isCallOrProtected(
+                "zalo_062_silent_inapp_channel_abc", "msg", 0, false, null, "miss_call_zalo"));
+        assertTrue(NotificationCooldownPolicy.isCallOrProtected(
+                "zalo_010_chat_channel_abc", "msg", 0, false, null, "miss_call_stranger_zalo"));
+        assertTrue(NotificationCooldownPolicy.isCallOrProtected(
+                "zalo_010_chat_channel_abc", "msg", 0, false, null, "incoming_call"));
+        assertTrue(NotificationCooldownPolicy.isCallOrProtected(
+                "zalo_010_chat_channel_abc", "msg", 0, false, null, "incall"));
 
         // Regular chat notification is NOT exempt.
         assertFalse(NotificationCooldownPolicy.isCallOrProtected(
                 "zalo_010_chat_channel_abc", "msg", 0, false,
-                "android.app.Notification$MessagingStyle"));
+                "android.app.Notification$MessagingStyle", "chat_1_1"));
+    }
+
+    @Test
+    public void nestedNotifyCallsDoNotSelfSilenceFirstNotification() {
+        NotificationCooldownPolicy policy = new NotificationCooldownPolicy();
+        NotificationCooldownPolicy.NotifyReentrancyGuard guard =
+                new NotificationCooldownPolicy.NotifyReentrancyGuard();
+        int[] evaluated = {0};
+        boolean[] silenced = {false};
+
+        // Simulate NotificationManager.notify(id, n) -> notify(tag, id, n) -> notifyAsUser(...)
+        if (guard.enter()) {
+            evaluated[0]++;
+            silenced[0] |= policy.shouldSilence("id:#42", 1_000L, 15_000L);
+        }
+        assertEquals(1, guard.currentDepth());
+        if (guard.enter()) {
+            evaluated[0]++;
+            silenced[0] |= policy.shouldSilence("id:#42", 1_000L, 15_000L);
+        }
+        assertEquals(2, guard.currentDepth());
+        if (guard.enter()) {
+            evaluated[0]++;
+            silenced[0] |= policy.shouldSilence("id:#42", 1_000L, 15_000L);
+        }
+        assertEquals(3, guard.currentDepth());
+        guard.exit();
+        guard.exit();
+        guard.exit();
+
+        assertEquals(0, guard.currentDepth());
+        assertEquals(1, evaluated[0]);
+        assertFalse(silenced[0]);
+
+        // A genuinely separate notification within the window is still silenced once.
+        if (guard.enter()) {
+            evaluated[0]++;
+            silenced[0] = policy.shouldSilence("id:#42", 2_000L, 15_000L);
+        }
+        guard.exit();
+        assertEquals(0, guard.currentDepth());
+        assertEquals(2, evaluated[0]);
+        assertTrue(silenced[0]);
     }
 
     @Test

@@ -66,7 +66,7 @@ public final class DexKitZinstantFingerprint {
      * 23 = native emoji reaction send chain anchored on ReactionPickerView#getListener.
      * 33 = chat safety & ergonomics (call confirm, conversation protection guard, quick-message limits).
      */
-    public static final int QUERY_REVISION = 33;
+    public static final int QUERY_REVISION = 34;
     public static final String ANCHOR_AD_BIND = "zinstant.ad_bind_method";
     public static final String ANCHOR_FEED_BIND = "zinstant.feed_bind_method";
 

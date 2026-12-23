@@ -58,17 +58,13 @@ public final class SettingsUiSmokeTest
         open(activity, SectionActivity.SettingsFragment.forSection(Tweaks.Section.CALLS.id));
         assertTrue(current(activity) instanceof SectionActivity.SettingsFragment);
 
-        SectionActivity.SettingsFragment backup =
-                SectionActivity.SettingsFragment.forSection(Tweaks.Section.BACKUP.id);
-        open(activity, backup);
-        assertNotNull(backup.findPreference(Tweaks.KEY_BACKUP_FREQUENT_PUSH));
-        assertNotNull(backup.findPreference(Tweaks.KEY_BACKUP_PUSH_INTERVAL));
-
-        SectionActivity.SettingsFragment security =
-                SectionActivity.SettingsFragment.forSection(Tweaks.Section.SECURITY.id);
-        open(activity, security);
-        assertNotNull(security.findPreference(Tweaks.KEY_PASSCODE_GRACE));
-        Preference graceDuration = security.findPreference(Tweaks.KEY_PASSCODE_GRACE_MS);
+        SectionActivity.SettingsFragment system =
+                SectionActivity.SettingsFragment.forSection(Tweaks.Section.SYSTEM.id);
+        open(activity, system);
+        assertNotNull(system.findPreference(Tweaks.KEY_BACKUP_FREQUENT_PUSH));
+        assertNotNull(system.findPreference(Tweaks.KEY_BACKUP_PUSH_INTERVAL));
+        assertNotNull(system.findPreference(Tweaks.KEY_PASSCODE_GRACE));
+        Preference graceDuration = system.findPreference(Tweaks.KEY_PASSCODE_GRACE_MS);
         assertNotNull(graceDuration);
         assertNull(graceDuration.getDependency());
 
@@ -591,7 +587,7 @@ public final class SettingsUiSmokeTest
             assertTrue(seed.commit());
 
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.TELEMETRY.id);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.SYSTEM.id);
             open(activity, fragment);
             Preference master = fragment.findPreference("internal.telemetry_master");
             Preference child = fragment.findPreference(Tweaks.KEY_DISABLE_EVENT_ANALYTICS);
@@ -681,7 +677,7 @@ public final class SettingsUiSmokeTest
             assertTrue(seed.commit());
             assertTrue(ui.edit().clear().commit());
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.TELEMETRY.id);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.SYSTEM.id);
             open(activity, fragment);
             Preference master = fragment.findPreference("internal.telemetry_master");
             getInstrumentation().runOnMainSync(() -> {
@@ -714,7 +710,7 @@ public final class SettingsUiSmokeTest
         try {
             UiSettings.setDisplayMode(activity, UiSettings.MODE_SIMPLIFIED);
             SectionActivity.SettingsFragment fragment =
-                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.TELEMETRY.id);
+                    SectionActivity.SettingsFragment.forSection(Tweaks.Section.SYSTEM.id);
             open(activity, fragment);
             Preference child = fragment.findPreference(Tweaks.KEY_DISABLE_EVENT_ANALYTICS);
 
@@ -862,7 +858,8 @@ public final class SettingsUiSmokeTest
                 vietnamese.getString(R.string.zp_tweak_disable_event_analytics));
         assertEquals("Interface language", vietnamese.getString(R.string.zp_language_title));
         assertEquals("System default", vietnamese.getString(R.string.zp_embedded_language_system));
-        assertEquals("Telemetry", vietnamese.getString(R.string.zp_telemetry_title));
+        assertEquals("Quyền riêng tư và hệ thống",
+                vietnamese.getString(R.string.zp_system_title));
         assertEquals("Self-check", vietnamese.getString(R.string.zp_self_check_page_title));
         assertEquals("Runtime environment",
                 vietnamese.getString(R.string.zp_runtime_environment_title));
@@ -883,7 +880,7 @@ public final class SettingsUiSmokeTest
         assertEquals("System default", chinese.getString(R.string.zp_embedded_language_system));
         assertEquals("简体中文", chinese.getString(R.string.zp_language_chinese));
         assertEquals("“我的”页面", chinese.getString(R.string.zp_me_title));
-        assertEquals("遥测", chinese.getString(R.string.zp_telemetry_title));
+        assertEquals("隐私与系统", chinese.getString(R.string.zp_system_title));
         assertEquals("功能", chinese.getString(R.string.zp_section_tweaks));
         assertEquals("自检", chinese.getString(R.string.zp_self_check_page_title));
         assertEquals("运行环境", chinese.getString(R.string.zp_runtime_environment_title));
@@ -911,7 +908,7 @@ public final class SettingsUiSmokeTest
             Context localized = UiSettings.localizedContext(context);
             assertEquals("Cá nhân", localized.getString(R.string.zp_me_title));
             assertEquals("Interface language", localized.getString(R.string.zp_language_title));
-            assertEquals("Telemetry", localized.getString(R.string.zp_telemetry_title));
+            assertEquals("Self-check", localized.getString(R.string.zp_self_check_page_title));
         } finally {
             SharedPreferences.Editor editor = preferences.edit();
             if (original.isEmpty()) {

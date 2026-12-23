@@ -615,6 +615,7 @@ public final class ZaloArtifactState {
         String hash = preferences.getString(KEY_BASE_SHA256, "");
         String source = preferences.getString(KEY_PROFILE_SOURCE, "unknown");
         String catalogStatus = preferences.getString(KEY_CATALOG_STATUS, "missing");
+        long catalogCheckedAt = preferences.getLong(KEY_CATALOG_CHECKED_AT, 0L);
         String evidence = preferences.getString(KEY_EVIDENCE, EVIDENCE_UNKNOWN);
         String error = preferences.getString(KEY_ERROR, "");
         StringBuilder summary = new StringBuilder();
@@ -622,6 +623,10 @@ public final class ZaloArtifactState {
                 .append(" · ").append(source)
                 .append(" · catalog ").append(catalogStatus)
                 .append(" · match ").append(evidence);
+        if (catalogCheckedAt > 0L) {
+            String rel = SelfCheckData.formatRelativeTime(context, catalogCheckedAt);
+            summary.append("\n").append(context.getString(R.string.zp_catalog_checked_at, rel));
+        }
         if (EVIDENCE_VERSION_SIGNER.equals(evidence)) {
             summary.append("\nMatched by version and signing certificate.");
         }

@@ -3,6 +3,8 @@ package com.ez.zalopatch.xposed.features;
 import android.app.Notification;
 import android.os.Bundle;
 
+import com.ez.zalopatch.NotificationPromoClassifier;
+
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -59,16 +61,19 @@ final class NotificationCooldownPolicy {
         }
         String channelId = notification.getChannelId();
         String template = null;
+        String extraKeyType = null;
         Bundle extras = notification.extras;
         if (extras != null) {
             template = extras.getString(Notification.EXTRA_TEMPLATE);
+            extraKeyType = extras.getString("EXTRA_KEY_TYPE");
         }
         return isCallOrProtected(
                 channelId,
                 notification.category,
                 notification.flags,
                 notification.fullScreenIntent != null,
-                template);
+                template,
+                extraKeyType);
     }
 
     static boolean isCallOrProtected(String channelId,
@@ -76,32 +81,60 @@ final class NotificationCooldownPolicy {
                                      int flags,
                                      boolean hasFullScreenIntent,
                                      String template) {
-        if (hasFullScreenIntent) {
+        return isCallOrProtected(channelId, category, flags, hasFullScreenIntent, template, null);
+    }
+
+    static boolean isCallOrProtected(String channelId,
+                                     String category,
+                                     int flags,
+                                     boolean hasFullScreenIntent,
+                                     String template,
+                                     String extraKeyType) {
+        if (NotificationPromoClassifier.isProtectedNotification(
+                channelId, category, flags, hasFullScreenIntent, template, extraKeyType)) {
             return true;
         }
-        if ((flags & Notification.FLAG_ONGOING_EVENT) != 0
-                || (flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            return true;
-        }
-        if (Notification.CATEGORY_CALL.equals(category)
-                || Notification.CATEGORY_ALARM.equals(category)) {
-            return true;
-        }
-        if (template != null && template.contains("CallStyle")) {
+        if ((flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
             return true;
         }
         if (channelId != null) {
             String lower = channelId.toLowerCase(Locale.US);
-            if (lower.startsWith("zalo_03_call_channel_")
-                    || lower.startsWith("zalo_09_call_channel_")
-                    || lower.contains("call_channel")
-                    || lower.startsWith("zalo_10_db_action_channel_")
-                    || lower.startsWith("zalo_13_activity_updates_channel_")
+            if (lower.startsWith("zalo_13_activity_updates_channel_")
                     || lower.startsWith("zalo_14_user_interactions_channel_")) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Tracks nested {@code NotificationManager.notify*()} frames on the calling thread so
+     * delegating overloads ({@code notify(id, n) -> notify(tag, id, n) -> notifyAsUser(...)})
+     * run hook logic once per logical notification post.
+     */
+    static final class NotifyReentrancyGuard {
+        private final ThreadLocal<Integer> depth = new ThreadLocal<>();
+
+        boolean enter() {
+            Integer current = depth.get();
+            int next = current == null ? 1 : current + 1;
+            depth.set(next);
+            return next == 1;
+        }
+
+        void exit() {
+            Integer current = depth.get();
+            if (current == null || current <= 1) {
+                depth.remove();
+            } else {
+                depth.set(current - 1);
+            }
+        }
+
+        int currentDepth() {
+            Integer current = depth.get();
+            return current == null ? 0 : current;
+        }
     }
 
     static String conversationKey(Notification notification, String tag, int id) {

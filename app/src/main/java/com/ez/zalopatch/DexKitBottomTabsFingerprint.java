@@ -1,6 +1,8 @@
 package com.ez.zalopatch;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,8 @@ public final class DexKitBottomTabsFingerprint {
             "symbols.bottom_tabs.consumer_adapter_classes";
 
     public static final String QUERY_STATE_CANDIDATES = "bottomtabs.state_candidates";
+    public static final List<String> STATE_REQUIRED_FIELD_TYPES = Collections.unmodifiableList(
+            Arrays.asList("java.util.ArrayList", "int[]", "boolean[]"));
 
     /**
      * Stable widget that reads the state on every retained release. Its field references

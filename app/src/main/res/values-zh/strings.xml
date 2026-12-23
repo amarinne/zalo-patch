@@ -91,10 +91,7 @@
     <string name="zp_me_title">“我的”页面</string>
     <string name="zp_ads_title">广告与推广</string>
     <string name="zp_calls_title">通话</string>
-    <string name="zp_backup_push_title">消息备份</string>
-    <string name="zp_security_title">应用锁</string>
     <string name="zp_developer_tools_title">开发者工具</string>
-    <string name="zp_telemetry_title">遥测</string>
     <string name="zp_telemetry_master_title">启用全部列出的遥测拦截</string>
     <string name="zp_hook_path">Hook：%1$s</string>
     <string name="zp_hook_path_unavailable">Hook：此 Zalo 版本没有可用的精确符号</string>
@@ -313,10 +310,6 @@
     <string name="zp_about_meta">构建 %1$d · 符号 schema v%2$d.%3$d · %4$s</string>
 
     <!-- Diagnostic reporting -->
-    <string name="zp_diagnostic_problem_group">问题</string>
-    <string name="zp_diagnostic_report_group">报告</string>
-    <string name="zp_diagnostic_capture_group">引导式抓取</string>
-    <string name="zp_diagnostic_review_group">检查</string>
     <string name="zp_diagnostic_status_group">状态</string>
     <string name="zp_diagnostic_category">类别</string>
     <string name="zp_diagnostic_category_compatibility">兼容性</string>
@@ -435,6 +428,7 @@
     <string name="zp_state_stale">过期</string>
     <string name="zp_state_unknown">未知</string>
     <string name="zp_never">从未</string>
+    <string name="zp_freshness_just_now">刚刚</string>
     <string name="zp_hits_value">命中=%1$d</string>
     <string name="zp_feature_value">功能：%1$s</string>
     <string name="zp_status_value">状态：%1$s</string>
@@ -624,7 +618,6 @@
     <string name="zp_call_confirm_video_named">向 %1$s 发起视频通话？</string>
     <string name="zp_call_confirm_group">发起群通话？</string>
     <string name="zp_call_confirm_join_group">加入群通话？</string>
-    <string name="zp_network_title">网络</string>
     <string name="zp_group_network">DNS</string>
     <string name="zp_tweak_enable_save_media">保存受限媒体</string>
     <string name="zp_tweak_enable_save_media_summary">在头像、封面、动态和快拍中恢复保存图片/视频选项，并允许截图。</string>
@@ -634,4 +627,40 @@
     <string name="zp_tweak_backup_unlimited_media_age_summary">备份任意时间的本地媒体，并保留 Google Drive 上的旧媒体不被按时间清理。</string>
     <string name="zp_tweak_disable_doh">停用内置 DoH</string>
     <string name="zp_tweak_disable_doh_summary">阻止 Zalo 强制使用自带 DNS-over-HTTPS 服务器，交由 Android 私人 DNS 或 AdGuard 解析。</string>
+
+    <!-- UX refinements -->
+    <string name="zp_restart_stage_root">正在检查 Root 权限</string>
+    <string name="zp_restart_stage_root_sub">第 1/3 步 · 验证 Shell 权限</string>
+    <string name="zp_restart_stage_probe">正在检测 Zalo 实例</string>
+    <string name="zp_restart_stage_probe_sub">第 2/3 步 · 扫描运行中的配置</string>
+    <string name="zp_restart_stage_restart">正在重启 Zalo</string>
+    <string name="zp_restart_stage_restart_sub">第 3/3 步 · 应用设置</string>
+    <string name="zp_system_title">隐私与系统</string>
+    <string name="zp_system_summary">遥测、备份、应用锁、DNS</string>
+    <string name="zp_updated_relative">更新于 %1$s</string>
+    <string name="zp_hits_short">%1$d 次命中</string>
+    <string name="zp_catalog_checked_at">检查于 %1$s</string>
+    <string name="zp_diagnostic_step_problem">第 1 步 · 问题描述</string>
+    <string name="zp_diagnostic_step_capture">第 2 步 · 引导捕获</string>
+    <string name="zp_diagnostic_step_report">第 2 步 · 报告</string>
+    <string name="zp_diagnostic_step_review">第 3 步 · 检查并上传</string>
+    <string name="zp_diagnostic_stage_prepare">正在准备元数据报告</string>
+    <string name="zp_diagnostic_stage_start">正在启动引导捕获</string>
+    <string name="zp_diagnostic_stage_finish">正在收集日志并恢复调试开关</string>
+    <string name="zp_diagnostic_stage_cancel">正在取消捕获并恢复调试开关</string>
+    <string name="zp_diagnostic_stage_upload">正在上传诊断报告</string>
+    <string name="zp_diagnostic_review_pending">上传前需先查看</string>
+    <string name="zp_diagnostic_review_done">可上传</string>
+    <string name="zp_diagnostic_review_tag_pending">待查看</string>
+    <string name="zp_diagnostic_review_tag_done">已查看</string>
+    <string name="zp_diagnostic_upload_locked">先查看包含的 JSON 以启用上传</string>
+    <string name="zp_update_verifying">正在验证 SHA-256 和安装包签名</string>
+    <string name="zp_update_what_changed">%1$s 更新内容</string>
+    <string name="zp_translate_api_advanced">高级选项（接口地址、提示词）</string>
+    <string name="zp_translate_api_loading_models">正在加载模型列表</string>
+    <string name="zp_call_recording_play_action">播放录音</string>
+    <string name="zp_call_recording_retry_action">重试 M4A 转换</string>
+    <string name="zp_call_recording_converting_summary">正在将 WAV 转为 M4A · %1$s</string>
+    <string name="zp_lang_search_hint">搜索语言名称或代码</string>
+    <string name="zp_lang_no_results">未找到匹配的语言</string>
 </resources>

@@ -171,7 +171,8 @@ final class DexKitBottomTabsResolver {
         try {
             classes = DexKitBridgeRunner.scanClasses(host.sourceDir,
                     Collections.singletonList(new DexKitBridgeRunner.ClassSpec(
-                            DexKitBottomTabsFingerprint.QUERY_STATE_CANDIDATES)));
+                            DexKitBottomTabsFingerprint.QUERY_STATE_CANDIDATES,
+                            DexKitBottomTabsFingerprint.STATE_REQUIRED_FIELD_TYPES)));
         } catch (Throwable throwable) {
             putStatus(anchorStatus, "symbols.bottom_tabs.state", "bridge_failed");
             return resolved;

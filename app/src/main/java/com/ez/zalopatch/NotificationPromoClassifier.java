@@ -11,11 +11,63 @@ public final class NotificationPromoClassifier {
     }
 
     public static boolean isPromoNotification(Notification notification) {
-        if (notification == null) {
+        if (notification == null || isProtectedNotification(notification)) {
             return false;
         }
         return isPromo(channelId(notification), notificationTitle(notification),
                 notificationText(notification), HookConfig.notificationRules());
+    }
+
+    /**
+     * Returns true for call, missed-call, alarm, ongoing, full-screen, or operational-channel
+     * notifications that must never be promo-cancelled or silenced.
+     */
+    public static boolean isProtectedNotification(Notification notification) {
+        if (notification == null) {
+            return true;
+        }
+        String template = null;
+        String extraKeyType = null;
+        Bundle extras = notification.extras;
+        if (extras != null) {
+            template = extras.getString(Notification.EXTRA_TEMPLATE);
+            extraKeyType = extras.getString("EXTRA_KEY_TYPE");
+        }
+        return isProtectedNotification(
+                channelId(notification),
+                notification.category,
+                notification.flags,
+                notification.fullScreenIntent != null,
+                template,
+                extraKeyType);
+    }
+
+    public static boolean isProtectedNotification(String channelId,
+                                                  String category,
+                                                  int flags,
+                                                  boolean hasFullScreenIntent,
+                                                  String template,
+                                                  String extraKeyType) {
+        if (hasFullScreenIntent || (flags & Notification.FLAG_ONGOING_EVENT) != 0) {
+            return true;
+        }
+        if (Notification.CATEGORY_CALL.equals(category)
+                || "missed_call".equals(category)
+                || Notification.CATEGORY_ALARM.equals(category)) {
+            return true;
+        }
+        if (template != null && template.contains("CallStyle")) {
+            return true;
+        }
+        if (extraKeyType != null) {
+            String lowerType = extraKeyType.toLowerCase(Locale.US);
+            if ("incall".equals(lowerType)
+                    || "incoming_call".equals(lowerType)
+                    || lowerType.startsWith("miss_call")) {
+                return true;
+            }
+        }
+        return hasOperationalSafeChannel(channelId);
     }
 
     static boolean isPromo(String channelId, String title, String content) {
@@ -131,9 +183,11 @@ public final class NotificationPromoClassifier {
         if (channelId == null) {
             return false;
         }
-        return channelId.startsWith("zalo_03_call_channel_")
-                || channelId.startsWith("zalo_09_call_channel_")
-                || channelId.startsWith("zalo_10_db_action_channel_");
+        String lower = channelId.toLowerCase(Locale.US);
+        return lower.startsWith("zalo_03_call_channel_")
+                || lower.startsWith("zalo_09_call_channel_")
+                || lower.contains("call_channel")
+                || lower.startsWith("zalo_10_db_action_channel_");
     }
 
     private static boolean hasKnownConversationChannel(String channelId) {
