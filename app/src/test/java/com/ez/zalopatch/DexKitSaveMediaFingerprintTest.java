@@ -16,7 +16,7 @@ public final class DexKitSaveMediaFingerprintTest {
         String bundle = BundledSymbolSchemaJson.json();
         for (long vc : new long[]{261101901L, 261102901L, 261201901L}) {
             SymbolProfile profile = SymbolSchema.select(bundle, "Test", vc);
-            assertTrue("Profile invalid for " + vc, profile.valid);
+            assertTrue("Profile invalid for " + vc, profile.valid());
             for (String path : DexKitSaveMediaFingerprint.paths()) {
                 assertFalse("Empty " + path + " in " + vc, profile.string(path, "").isEmpty());
             }

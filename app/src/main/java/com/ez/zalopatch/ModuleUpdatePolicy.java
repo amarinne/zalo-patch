@@ -51,13 +51,10 @@ public final class ModuleUpdatePolicy {
         }
     }
 
-    public static final class ModeInfo {
-        public final Mode mode;
-        public final String detectedFrameworkName;
-
-        public ModeInfo(Mode mode, String detectedFrameworkName) {
-            this.mode = mode == null ? Mode.UNOBSERVED : mode;
-            this.detectedFrameworkName = detectedFrameworkName == null
+    public record ModeInfo(Mode mode, String detectedFrameworkName) {
+        public ModeInfo {
+            mode = mode == null ? Mode.UNOBSERVED : mode;
+            detectedFrameworkName = detectedFrameworkName == null
                     ? "" : detectedFrameworkName.trim();
         }
 
@@ -66,31 +63,19 @@ public final class ModuleUpdatePolicy {
         }
     }
 
-    public static final class ReleaseInfo {
-        public final String versionName;
-        public final int versionCode;
-        public final String tagName;
-        public final String releaseUrl;
-        public final String assetName;
-        public final String downloadUrl;
-        public final String assetSha256;
-        public final long assetSizeBytes;
-        public final String notes;
-        public final boolean legacyAsset;
-
-        public ReleaseInfo(String versionName, int versionCode, String tagName, String releaseUrl,
-                           String assetName, String downloadUrl, String assetSha256,
-                           long assetSizeBytes, String notes, boolean legacyAsset) {
-            this.versionName = versionName == null ? "" : versionName.trim();
-            this.versionCode = Math.max(0, versionCode);
-            this.tagName = tagName == null ? "" : tagName.trim();
-            this.releaseUrl = releaseUrl == null ? "" : releaseUrl.trim();
-            this.assetName = assetName == null ? "" : assetName.trim();
-            this.downloadUrl = downloadUrl == null ? "" : downloadUrl.trim();
-            this.assetSha256 = assetSha256 == null ? "" : assetSha256.trim().toLowerCase(Locale.ROOT);
-            this.assetSizeBytes = Math.max(0L, assetSizeBytes);
-            this.notes = notes == null ? "" : notes;
-            this.legacyAsset = legacyAsset;
+    public record ReleaseInfo(String versionName, int versionCode, String tagName, String releaseUrl,
+            String assetName, String downloadUrl, String assetSha256, long assetSizeBytes, String notes,
+            boolean legacyAsset) {
+        public ReleaseInfo {
+            versionName = versionName == null ? "" : versionName.trim();
+            versionCode = Math.max(0, versionCode);
+            tagName = tagName == null ? "" : tagName.trim();
+            releaseUrl = releaseUrl == null ? "" : releaseUrl.trim();
+            assetName = assetName == null ? "" : assetName.trim();
+            downloadUrl = downloadUrl == null ? "" : downloadUrl.trim();
+            assetSha256 = assetSha256 == null ? "" : assetSha256.trim().toLowerCase(Locale.ROOT);
+            assetSizeBytes = Math.max(0L, assetSizeBytes);
+            notes = notes == null ? "" : notes;
         }
     }
 

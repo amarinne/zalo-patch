@@ -3,6 +3,8 @@ package com.ez.zalopatch.xposed.core;
 import android.content.Context;
 import android.os.Looper;
 
+import com.ez.zalopatch.DexMatch;
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.BottomTabsArrays;
 import com.ez.zalopatch.DexKitBottomTabsFingerprint;
 
@@ -53,18 +55,11 @@ final class DexKitBottomTabsResolver {
      * Any reflection failure abstains.
      */
     static String calibrateBottomTabs(ClassLoader loader, Map<String, String> extended) {
-        return calibrateBottomTabsDetailed(loader, extended).status;
+        return calibrateBottomTabsDetailed(loader, extended).status();
     }
 
     /** Calibration outcome plus measured values for scan forensics. */
-    private static final class Calibration {
-        final String status;
-        final String values;
-
-        Calibration(String status, String values) {
-            this.status = java.util.Objects.toString(status, "inconclusive");
-            this.values = java.util.Objects.toString(values, "");
-        }
+    private record Calibration(String status, String values) {
     }
 
     private static Calibration calibrateBottomTabsDetailed(ClassLoader loader,
@@ -169,7 +164,7 @@ final class DexKitBottomTabsResolver {
         Map<String, String> resolved = new LinkedHashMap<>();
         Map<String, DexKitBridgeRunner.ClassQueryResult> classes;
         try {
-            classes = DexKitBridgeRunner.scanClasses(host.sourceDir,
+            classes = DexKitBridgeRunner.scanClasses(host.sourceDir(),
                     Collections.singletonList(new DexKitBridgeRunner.ClassSpec(
                             DexKitBottomTabsFingerprint.QUERY_STATE_CANDIDATES,
                             DexKitBottomTabsFingerprint.STATE_REQUIRED_FIELD_TYPES)));
@@ -199,19 +194,19 @@ final class DexKitBottomTabsResolver {
         for (String candidate : candidates.classNames) {
             String key = DexKitBottomTabsFingerprint.QUERY_STATE_CANDIDATES + "." + candidate;
             DexKitBridgeRunner.QueryResult reflected =
-                    DexKitBridgeRunner.reflectMethods(host.loader, candidate, null, null);
+                    DexKitBridgeRunner.reflectMethods(host.loader(), candidate, null, null);
             if (reflected != null) dumps.put(key, reflected);
             else fallbackSpecs.add(new DexKitBridgeRunner.MethodSpec(key, candidate, null, null));
         }
         if (!fallbackSpecs.isEmpty()) {
             try {
-                dumps.putAll(DexKitBridgeRunner.scanMethods(host.sourceDir, fallbackSpecs));
+                dumps.putAll(DexKitBridgeRunner.scanMethods(host.sourceDir(), fallbackSpecs));
             } catch (Throwable throwable) {
                 putStatus(anchorStatus, "symbols.bottom_tabs.state", "bridge_failed");
                 return resolved;
             }
         }
-        Map<String, List<DexKitBottomTabsFingerprint.MethodHit>> plain = new LinkedHashMap<>();
+        Map<String, List<DexMethod>> plain = new LinkedHashMap<>();
         int dumpErrors = 0;
         int dumpHits = 0;
         for (String candidate : candidates.classNames) {
@@ -222,14 +217,7 @@ final class DexKitBottomTabsResolver {
                 continue;
             }
             dumpHits += dump.hits.size();
-            List<DexKitBottomTabsFingerprint.MethodHit> hits = new ArrayList<>();
-            for (DexKitBridgeRunner.RawHit raw : dump.hits) {
-                hits.add(new DexKitBottomTabsFingerprint.MethodHit(
-                        raw.className, raw.methodName, raw.returnTypeName,
-                        raw.paramTypeNames, raw.isStatic,
-                        Collections.emptyList(), Collections.emptyList()));
-            }
-            plain.put(candidate, hits);
+            plain.put(candidate, dump.hits);
         }
         putStatus(anchorStatus, "symbols.bottom_tabs.dump_errors", String.valueOf(dumpErrors));
         putStatus(anchorStatus, "symbols.bottom_tabs.dump_hits", String.valueOf(dumpHits));
@@ -253,53 +241,47 @@ final class DexKitBottomTabsResolver {
             return resolved;
         }
         DexKitBridgeRunner.QueryResult detail =
-                DexKitBridgeRunner.scanClassDetails(host.sourceDir, stateClass);
+                DexKitBridgeRunner.scanClassDetails(host.sourceDir(), stateClass);
         if (!detail.error.isEmpty()) {
             putStatus(anchorStatus, "symbols.bottom_tabs.state", detail.error);
             return resolved;
         }
-        List<DexKitBottomTabsFingerprint.MethodHit> methods = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit raw : detail.hits) {
-            methods.add(new DexKitBottomTabsFingerprint.MethodHit(
-                    raw.className, raw.methodName, raw.returnTypeName,
-                    raw.paramTypeNames, raw.isStatic, raw.usedFields, invokedNames(raw)));
-        }
-        DexKitBottomTabsFingerprint.FieldLayout layout = reflectFieldLayout(host.loader, stateClass);
+        DexKitBottomTabsFingerprint.FieldLayout layout = reflectFieldLayout(host.loader(), stateClass);
         if (layout == null) {
             putStatus(anchorStatus, "symbols.bottom_tabs.state", "layout_unavailable");
             return resolved;
         }
-        DexKitBottomTabsFingerprint.Resolution resolution =
-                DexKitBottomTabsFingerprint.resolve(stateClass, methods, layout);
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
+                DexKitBottomTabsFingerprint.resolve(stateClass, detail.hits, layout);
         if (!resolution.resolved()) {
-            putStatus(anchorStatus, "symbols.bottom_tabs.state", resolution.status);
-            if ("field_shape_changed".equals(resolution.status)) {
-                putStatus(anchorStatus, "symbols.bottom_tabs.layout_ints", layout.intFields.toString());
-                putStatus(anchorStatus, "symbols.bottom_tabs.layout_bools", layout.boolFields.toString());
+            putStatus(anchorStatus, "symbols.bottom_tabs.state", resolution.status());
+            if ("field_shape_changed".equals(resolution.status())) {
+                putStatus(anchorStatus, "symbols.bottom_tabs.layout_ints", layout.intFields().toString());
+                putStatus(anchorStatus, "symbols.bottom_tabs.layout_bools", layout.boolFields().toString());
                 putStatus(anchorStatus, "symbols.bottom_tabs.layout_arrays",
-                        layout.intArrayField + "/" + layout.boolArrayField + "/" + layout.hasListField);
+                        layout.intArrayField() + "/" + layout.boolArrayField() + "/" + !layout.listField().isEmpty());
             }
             return resolved;
         }
-        if (!enumHasGroup(host.loader, resolution.enumClass)) {
+        if (!enumHasGroup(host.loader(), resolution.get().enumClass())) {
             putStatus(anchorStatus, "symbols.bottom_tabs.state", "enum_group_missing");
             return resolved;
         }
         Calibration calibration = calibrate
-                ? calibrateBottomTabsDetailed(host.loader, resolution.anchors) : null;
+                ? calibrateBottomTabsDetailed(host.loader(), resolution.get().anchors()) : null;
         putStatus(anchorStatus, "symbols.bottom_tabs.calibration",
-                calibration == null ? "skipped" : calibration.status);
-        if (calibration != null && !calibration.values.isEmpty()) {
-            putStatus(anchorStatus, "symbols.bottom_tabs.values", calibration.values);
+                calibration == null ? "skipped" : calibration.status());
+        if (calibration != null && !calibration.values().isEmpty()) {
+            putStatus(anchorStatus, "symbols.bottom_tabs.values", calibration.values());
         }
-        if (calibration != null && ("contradicted".equals(calibration.status)
-                || (!resolution.anchors.containsKey(DexKitBottomTabsFingerprint.ANCHOR_REFRESH)
-                && !"full".equals(calibration.status)))) {
+        if (calibration != null && ("contradicted".equals(calibration.status())
+                || (!resolution.get().anchors().containsKey(DexKitBottomTabsFingerprint.ANCHOR_REFRESH)
+                && !"full".equals(calibration.status())))) {
             putStatus(anchorStatus, "symbols.bottom_tabs.state", "calibration_contradicted");
             return resolved;
         }
-        resolved.putAll(resolution.anchors);
-        String consumers = discoverConsumerAdapters(host.loader, stateClass);
+        resolved.putAll(resolution.get().anchors());
+        String consumers = discoverConsumerAdapters(host.loader(), stateClass);
         if (!consumers.isEmpty()) {
             resolved.put(DexKitBottomTabsFingerprint.ANCHOR_CONSUMER_ADAPTERS, consumers);
         }
@@ -337,21 +319,13 @@ final class DexKitBottomTabsResolver {
         return String.join(",", found);
     }
 
-    private static List<String> invokedNames(DexKitBridgeRunner.RawHit raw) {
-        List<String> names = new ArrayList<>(raw.invoked.size());
-        for (DexKitBridgeRunner.RawHit callee : raw.invoked) {
-            names.add(callee.className + "#" + callee.methodName);
-        }
-        return names;
-    }
-
     /** Classes referenced by the stable tab widget's field accesses. */
     private static Set<String> stableWidgetReferences(
             DexKitScanTransport.HostIdentity host, Map<String, String> anchorStatus) {
         Set<String> referenced = new LinkedHashSet<>();
         try {
             Map<String, DexKitBridgeRunner.QueryResult> results = DexKitBridgeRunner.scanMethods(
-                    host.sourceDir, Collections.singletonList(new DexKitBridgeRunner.MethodSpec(
+                    host.sourceDir(), Collections.singletonList(new DexKitBridgeRunner.MethodSpec(
                             DexKitBottomTabsFingerprint.QUERY_STABLE_WIDGET,
                             DexKitBottomTabsFingerprint.STABLE_TAB_WIDGET, null, null)
                             .details(false)));
@@ -362,9 +336,8 @@ final class DexKitBottomTabsResolver {
                         widget == null ? "query_missing" : widget.error);
                 return referenced;
             }
-            for (DexKitBridgeRunner.RawHit hit : widget.hits) {
-                if (hit.usedFields == null) continue;
-                for (String used : hit.usedFields) {
+            for (DexMethod hit : widget.hits) {
+                for (String used : hit.usedFields()) {
                     String owner = DexKitBottomTabsFingerprint.ownerOfQualified(used);
                     if (!owner.isEmpty()) referenced.add(owner);
                 }

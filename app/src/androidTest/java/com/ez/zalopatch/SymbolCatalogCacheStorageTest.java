@@ -79,7 +79,7 @@ public final class SymbolCatalogCacheStorageTest extends AndroidTestCase {
         SymbolSchema.invalidate();
         SymbolCatalogContract.Entry entry = SymbolCatalogCache.load(context, VERSION);
         assertNotNull(entry);
-        assertEquals(14, entry.sequence);
+        assertEquals(14, entry.sequence());
         assertNotNull(SymbolSchema.selectRemoteEntry(entry, VERSION));
         assertNull(SymbolCatalogCache.load(context, VERSION + 1));
     }
@@ -87,19 +87,19 @@ public final class SymbolCatalogCacheStorageTest extends AndroidTestCase {
     public void testRollbackAndRevisionConflictKeepLastGoodCache() throws Exception {
         byte[] current = envelope(15, profile());
         assertTrue(SymbolCatalogCache.save(context, VERSION, current));
-        String digest = SymbolCatalogCache.load(context, VERSION).digest;
+        String digest = SymbolCatalogCache.load(context, VERSION).digest();
         assertFalse(SymbolCatalogCache.save(context, VERSION, envelope(14, profile())));
         assertFalse(SymbolCatalogCache.save(context, VERSION,
                 envelope(15, profile().put("schema_revision", 16))));
-        assertEquals(digest, SymbolCatalogCache.load(context, VERSION).digest);
+        assertEquals(digest, SymbolCatalogCache.load(context, VERSION).digest());
         assertTrue(SymbolCatalogCache.save(context, VERSION, current));
         assertTrue(SymbolCatalogCache.save(context, VERSION, envelope(16, profile())));
-        assertEquals(16, SymbolCatalogCache.load(context, VERSION).sequence);
+        assertEquals(16, SymbolCatalogCache.load(context, VERSION).sequence());
     }
 
     public void testRejectedDownloadsKeepLastGoodCache() throws Exception {
         assertTrue(SymbolCatalogCache.save(context, VERSION, envelope(14, profile())));
-        String digest = SymbolCatalogCache.load(context, VERSION).digest;
+        String digest = SymbolCatalogCache.load(context, VERSION).digest();
         assertFalse(SymbolCatalogCache.save(context, VERSION,
                 envelope(15, profile().put("schema_version", 2))));
         assertFalse(SymbolCatalogCache.save(context, VERSION,
@@ -108,12 +108,12 @@ public final class SymbolCatalogCacheStorageTest extends AndroidTestCase {
         assertFalse(SymbolCatalogCache.save(context, VERSION, new byte[]{'{', '}'}));
         assertFalse(SymbolCatalogCache.save(context, VERSION,
                 new byte[SymbolCatalogContract.MAX_ENTRY_BYTES + 1]));
-        assertEquals(digest, SymbolCatalogCache.load(context, VERSION).digest);
+        assertEquals(digest, SymbolCatalogCache.load(context, VERSION).digest());
     }
 
     public void testAtomicWriteFailureRestoresLastGoodCache() throws Exception {
         assertTrue(SymbolCatalogCache.save(context, VERSION, envelope(14, profile())));
-        String digest = SymbolCatalogCache.load(context, VERSION).digest;
+        String digest = SymbolCatalogCache.load(context, VERSION).digest();
         AtomicFile file = new AtomicFile(cacheFile());
         FileOutputStream output = file.startWrite();
         try {
@@ -121,7 +121,7 @@ public final class SymbolCatalogCacheStorageTest extends AndroidTestCase {
         } finally {
             file.failWrite(output);
         }
-        assertEquals(digest, SymbolCatalogCache.load(context, VERSION).digest);
+        assertEquals(digest, SymbolCatalogCache.load(context, VERSION).digest());
     }
 
     public void testCorruptOrClearedCacheCannotActivate() throws Exception {

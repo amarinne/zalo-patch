@@ -127,9 +127,9 @@ public final class SymbolSchema {
             SymbolCatalogContract.Entry entry = SymbolCatalogCache.load(
                     context, installedVersionCode);
             if (entry == null) return null;
-            SymbolProfile active = SymbolProfile.select(entry.profileJson,
-                    "Remote catalog " + entry.sequence, installedVersionCode);
-            return active.valid ? active : null;
+            SymbolProfile active = SymbolProfile.select(entry.profileJson(),
+                    "Remote catalog " + entry.sequence(), installedVersionCode);
+            return active.valid() ? active : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -138,9 +138,9 @@ public final class SymbolSchema {
     static SymbolProfile selectRemoteEntry(SymbolCatalogContract.Entry entry, long installedVersionCode) {
         if (entry == null) return null;
         try {
-            SymbolProfile active = SymbolProfile.select(entry.profileJson,
-                    "Remote catalog " + entry.sequence, installedVersionCode);
-            return active.valid ? active : null;
+            SymbolProfile active = SymbolProfile.select(entry.profileJson(),
+                    "Remote catalog " + entry.sequence(), installedVersionCode);
+            return active.valid() ? active : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -160,7 +160,7 @@ public final class SymbolSchema {
             String source = sourceIndex < 0 ? "Remote catalog" : cursor.getString(sourceIndex);
             if (json == null || source == null || !source.startsWith("Remote catalog")) return null;
             SymbolProfile active = SymbolProfile.select(json, source, installedVersionCode);
-            return active.valid ? active : null;
+            return active.valid() ? active : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -230,7 +230,7 @@ public final class SymbolSchema {
                 return null;
             }
             SymbolProfile probe = SymbolProfile.select(bundleJson, "Probe", newestCode);
-            return probe.valid ? probe : null;
+            return probe.valid() ? probe : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -259,7 +259,7 @@ public final class SymbolSchema {
             orderByVersionDistance(codes, installedVersionCode);
             for (long code : codes) {
                 SymbolProfile candidate = SymbolProfile.select(bundleJson, "Fallback profile " + code, code);
-                if (candidate.valid) {
+                if (candidate.valid()) {
                     candidates.add(candidate);
                 }
             }
@@ -281,7 +281,7 @@ public final class SymbolSchema {
     }
 
     public static void adoptForHooks(SymbolProfile profile, long installedVersionCode) {
-        if (profile == null || !profile.valid) {
+        if (profile == null || !profile.valid()) {
             return;
         }
         synchronized (SymbolSchema.class) {
@@ -302,42 +302,6 @@ public final class SymbolSchema {
             cachedHookVersionCode = Long.MIN_VALUE;
             cachedHookGeneration = Long.MIN_VALUE;
         }
-    }
-
-    public static String moduleApkPath() {
-        return RuntimeMode.moduleApkPath();
-    }
-
-    public static void setModuleApkPathFromClassLoader(ClassLoader classLoader) {
-        if (RuntimeMode.setModuleApkPathFallbackFromClassLoader(classLoader)) {
-            cachedHookSchema = null;
-            exactHookSchema = null;
-            cachedHookVersionCode = Long.MIN_VALUE;
-            cachedHookGeneration = Long.MIN_VALUE;
-        }
-    }
-
-    public static String metadataSummary(Context context) {
-        SymbolProfile active = active(context);
-        StringBuilder summary = new StringBuilder();
-        if (active.valid) {
-            summary.append(active.source).append(" · schema v")
-                    .append(active.schemaVersion).append(".").append(active.schemaRevision)
-                    .append(" · exact Zalo ").append(active.minCode);
-            if (active.source.startsWith("Bundled")) {
-                summary.append(" · ").append(active.profileCount).append(" profiles bundled");
-            }
-            summary
-                    .append(" · ").append(active.string("artifact.verification", "unverified"));
-        } else {
-            summary.append("Bundled profiles · installed Zalo ")
-                    .append(active.installedVersionCode)
-                    .append(" · supported ")
-                    .append(active.supportedVersionCodes.isEmpty()
-                            ? "none" : active.supportedVersionCodes)
-                    .append("\n").append(active.validation);
-        }
-        return summary.toString();
     }
 
     public static List<ProfileInfo> catalog(Context context) {
@@ -378,11 +342,11 @@ public final class SymbolSchema {
     }
 
     static void addRemoteProfileIfMissing(List<ProfileInfo> profiles, SymbolProfile remote) {
-        if (profiles == null || remote == null || !remote.valid
-                || containsVersion(profiles, remote.minCode)) {
+        if (profiles == null || remote == null || !remote.valid()
+                || containsVersion(profiles, remote.minCode())) {
             return;
         }
-        profiles.add(profileInfo(remote.root, remote.source));
+        profiles.add(profileInfo(remote.root(), remote.source()));
     }
 
     private static boolean containsVersion(List<ProfileInfo> profiles, long versionCode) {
@@ -424,27 +388,27 @@ public final class SymbolSchema {
 
     public static String string(Context context, String path, String fallback) {
         SymbolProfile active = activeForHooks(context);
-        return active.valid ? active.string(path, fallback) : "";
+        return active.valid() ? active.string(path, fallback) : "";
     }
 
     public static ResolvedString stringForHooks(Context context, String path, String fallback) {
         SymbolProfile active = activeForHooks(context);
-        if (!active.valid) {
-            return new ResolvedString("", "no_compatible_profile", active.source, false);
+        if (!active.valid()) {
+            return new ResolvedString("", "no_compatible_profile", active.source(), false);
         }
         String value = active.string(path, "");
         if (!value.isEmpty()) {
-            return new ResolvedString(value, sourceKey(active.source), active.source, false);
+            return new ResolvedString(value, sourceKey(active.source()), active.source(), false);
         }
         SymbolProfile bundled = bundled(context);
         value = bundled.string(path, "");
         if (!value.isEmpty()) {
-            return new ResolvedString(value, "bundled_direct", bundled.source, false);
+            return new ResolvedString(value, "bundled_direct", bundled.source(), false);
         }
         return new ResolvedString(fallback, "java_fallback", "Java fallback", true);
     }
 
-    private static String sourceKey(String source) {
+    public static String sourceKey(String source) {
         if (source == null || source.isEmpty()) {
             return "unknown";
         }
@@ -453,12 +417,12 @@ public final class SymbolSchema {
 
     public static int integer(Context context, String path, int fallback) {
         SymbolProfile active = activeForHooks(context);
-        return active.valid ? active.integer(path, fallback) : fallback;
+        return active.valid() ? active.integer(path, fallback) : fallback;
     }
 
     public static List<String> strings(Context context, String path, String... fallback) {
         SymbolProfile active = activeForHooks(context);
-        if (!active.valid) {
+        if (!active.valid()) {
             return new ArrayList<>();
         }
         List<String> values = active.strings(path);
@@ -554,36 +518,12 @@ public final class SymbolSchema {
         return context != null ? context : HookProcessContext.resolve();
     }
 
-    public static final class ProfileInfo {
-        public final long versionCode;
-        public final int schemaRevision;
-        public final String verification;
-        public final String notes;
-        public final String source;
-        public final List<String> symbolPaths;
-
-        ProfileInfo(long versionCode, int schemaRevision, String verification, String notes,
-                    String source, List<String> symbolPaths) {
-            this.versionCode = versionCode;
-            this.schemaRevision = schemaRevision;
-            this.verification = verification;
-            this.notes = notes;
-            this.source = source;
-            this.symbolPaths = Collections.unmodifiableList(new ArrayList<>(symbolPaths));
+    public record ProfileInfo(long versionCode, int schemaRevision, String verification, String notes,
+            String source, List<String> symbolPaths) {
+        public ProfileInfo {
+            symbolPaths = Collections.unmodifiableList(new ArrayList<>(symbolPaths));
         }
     }
 
-    public static final class ResolvedString {
-        public final String value;
-        public final String source;
-        public final String schemaSource;
-        public final boolean fallback;
-
-        ResolvedString(String value, String source, String schemaSource, boolean fallback) {
-            this.value = value;
-            this.source = source;
-            this.schemaSource = schemaSource;
-            this.fallback = fallback;
-        }
-    }
+    public record ResolvedString(String value, String source, String schemaSource, boolean fallback) {}
 }

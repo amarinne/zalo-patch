@@ -1,7 +1,8 @@
 package com.ez.zalopatch;
 
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Shared DexKit fingerprint definition for the Me TabMe-builder family.
@@ -12,8 +13,6 @@ import java.util.List;
  * the builder's own products (observed classes plus item-shape duck-typing plus
  * title/description text markers), so a release that renames only the item layer
  * keeps working with zero mapping.
- *
- * <p>Dependency-free: candidate hits arrive as plain shapes; uniqueness decides.
  */
 public final class DexKitMeFingerprint {
     public static final String ANCHOR_BUILDER = "symbols.me.current_builder_method";
@@ -29,106 +28,24 @@ public final class DexKitMeFingerprint {
     private DexKitMeFingerprint() {
     }
 
-    /** One candidate method hit. */
-    public static final class MethodHit {
-        public final String owner;
-        public final String name;
-        public final String returnType;
-        public final int paramCount;
-
-        public MethodHit(String owner, String name, String returnType, int paramCount) {
-            this.owner = owner == null ? "" : owner;
-            this.name = name == null ? "" : name;
-            this.returnType = returnType == null ? "" : returnType;
-            this.paramCount = paramCount;
-        }
+    /** Exactly one list-returning one-parameter method name on the stable owner. */
+    public static DexMatch<String> evaluate(List<DexMethod> hits) {
+        return uniqueName(hits, 1, Set.of("java.util.ArrayList", "java.util.List"));
     }
 
-    /** Resolution outcome: builder name plus a machine-readable status. */
-    public static final class Resolution {
-        public final String symbol;
-        public final String status;
-
-        Resolution(String symbol, String status) {
-            this.symbol = symbol == null ? "" : symbol;
-            this.status = status == null ? "" : status;
-        }
-
-        public boolean resolved() {
-            return "resolved".equals(status);
-        }
+    /** The unique zero-arg boolean method on {@code TabMeView} matching the config key query. */
+    public static DexMatch<String> evaluateFullZinstantPredicate(List<DexMethod> hits) {
+        return uniqueName(hits, 0, Set.of("boolean"));
     }
 
-    private static boolean isBuilderShape(MethodHit hit) {
-        if (hit == null || hit.paramCount != 1) {
-            return false;
-        }
-        String returns = DexKitTelemetryFingerprint.normalize(hit.returnType);
-        return "java.util.ArrayList".equals(returns) || "java.util.List".equals(returns);
-    }
-
-    /**
-     * Resolves the builder to a method name: exactly one list-returning one-param
-     * method on the stable owner. Zero or multiple stay unavailable.
-     */
-    public static Resolution evaluate(List<MethodHit> hits) {
-        if (hits == null) {
-            return new Resolution("", "no_candidates");
-        }
-        String match = null;
-        boolean ambiguous = false;
-        for (MethodHit hit : hits) {
-            if (hit == null || !OWNER_TAB_ME.equals(hit.owner)) {
-                continue;
+    private static DexMatch<String> uniqueName(List<DexMethod> hits, int paramCount, Set<String> returns) {
+        Set<String> names = new LinkedHashSet<>();
+        for (DexMethod hit : hits) {
+            if (OWNER_TAB_ME.equals(hit.owner()) && hit.paramCount() == paramCount
+                    && returns.contains(DexMethod.normalizeType(hit.returnType()))) {
+                names.add(hit.name());
             }
-            if (!isBuilderShape(hit)) {
-                continue;
-            }
-            if (match != null) {
-                if (!match.equals(hit.name)) {
-                    ambiguous = true;
-                    break;
-                }
-                continue;
-            }
-            match = hit.name;
         }
-        if (ambiguous) {
-            return new Resolution("", "ambiguous");
-        }
-        if (match == null || match.isEmpty()) {
-            return new Resolution("", "no_candidates");
-        }
-        return new Resolution(match, "resolved");
-    }
-
-    /**
-     * Resolves the TabMe full-Zinstant layout predicate: the unique zero-arg boolean
-     * method on {@code TabMeView} matching the config key query.
-     */
-    public static Resolution evaluateFullZinstantPredicate(List<MethodHit> hits) {
-        if (hits == null) {
-            return new Resolution("", "no_candidates");
-        }
-        String match = null;
-        for (MethodHit hit : hits) {
-            if (hit == null || !OWNER_TAB_ME.equals(hit.owner) || hit.paramCount != 0) {
-                continue;
-            }
-            if (!"boolean".equals(DexKitTelemetryFingerprint.normalize(hit.returnType))) {
-                continue;
-            }
-            if (match != null) {
-                if (!match.equals(hit.name)) {
-                    return new Resolution("", "ambiguous");
-                }
-                continue;
-            }
-            match = hit.name;
-        }
-        if (match == null || match.isEmpty()) {
-            return new Resolution("", "no_candidates");
-        }
-        return new Resolution(match, "resolved");
+        return DexMatch.unique(names, DexMatch.NO_CANDIDATES, "ambiguous");
     }
 }

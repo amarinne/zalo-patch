@@ -1,5 +1,7 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMatch;
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitChatFingerprint;
 import com.ez.zalopatch.DexKitReactionSendFingerprint;
 import com.ez.zalopatch.DexKitStoryFingerprint;
@@ -25,7 +27,7 @@ final class DexKitMessagingResolvers {
             Map<String, DexKitBridgeRunner.QueryResult> results,
             Map<String, String> anchorStatus) {
         Map<String, String> resolved = new LinkedHashMap<>();
-        String listener = DexKitReactionSendFingerprint.listenerClassOf(host.loader);
+        String listener = DexKitReactionSendFingerprint.listenerClassOf(host.loader());
         if (listener.isEmpty()) {
             anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS,
                     "no_picker_anchor");
@@ -33,119 +35,61 @@ final class DexKitMessagingResolvers {
         }
         DexKitBridgeRunner.QueryResult callbackQuery =
                 results.get(DexKitReactionSendFingerprint.QUERY_LISTENER_CALLBACK);
-        boolean complete = callbackQuery != null && callbackQuery.error.isEmpty()
-                && callbackQuery.matchCount == callbackQuery.hits.size();
-        List<DexKitReactionSendFingerprint.MethodHit> callbackHits = new ArrayList<>();
-        if (complete) {
-            for (DexKitBridgeRunner.RawHit raw : callbackQuery.hits) {
-                callbackHits.add(new DexKitReactionSendFingerprint.MethodHit(
-                        raw.className, raw.methodName, raw.returnTypeName, raw.paramTypeNames));
-            }
-        }
-        DexKitReactionSendFingerprint.CallbackResolution callback =
-                DexKitReactionSendFingerprint.evaluateCallback(callbackHits, listener);
-        anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD,
-                complete ? callback.status : "query_error");
-        if (!complete || !callback.resolved()) {
+        if (callbackQuery == null || !callbackQuery.complete()) {
+            anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, "query_error");
             return resolved;
         }
-        String companion = DexKitReactionSendFingerprint.companionClassOf(
-                host.loader, callback.reactionClass);
+        DexMatch<DexMethod> callback =
+                DexKitReactionSendFingerprint.evaluateCallback(callbackQuery.hits, listener);
+        anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, callback.status());
+        if (!callback.resolved()) return resolved;
+        String reactionClass = callback.get().paramTypes().get(0);
+        String companion = DexKitReactionSendFingerprint.companionClassOf(host.loader(), reactionClass);
         if (companion.isEmpty()) {
             anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, "no_companion");
             return resolved;
         }
-        DexKitBridgeRunner.QueryResult factoryQuery;
-        try {
-            factoryQuery = DexKitBridgeRunner.reflectOrScan(host.sourceDir, host.loader,
-                    new DexKitBridgeRunner.MethodSpec(DexKitReactionSendFingerprint.QUERY_FACTORY,
-                            companion, callback.reactionClass, 2));
-        } catch (Throwable throwable) {
+        DexKitBridgeRunner.QueryResult factoryQuery = DexKitBridgeRunner.reflectOrScan(
+                host.sourceDir(), host.loader(), new DexKitBridgeRunner.MethodSpec(
+                        DexKitReactionSendFingerprint.QUERY_FACTORY, companion, reactionClass, 2));
+        if (!factoryQuery.complete()) {
             anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, "query_error");
             return resolved;
         }
-        boolean factoryComplete = factoryQuery != null && factoryQuery.error.isEmpty()
-                && factoryQuery.matchCount == factoryQuery.hits.size();
-        List<DexKitReactionSendFingerprint.MethodHit> factoryHits = new ArrayList<>();
-        if (factoryComplete) {
-            for (DexKitBridgeRunner.RawHit raw : factoryQuery.hits) {
-                factoryHits.add(new DexKitReactionSendFingerprint.MethodHit(
-                        raw.className, raw.methodName, raw.returnTypeName, raw.paramTypeNames));
-            }
-        }
-        DexKitReactionSendFingerprint.FactoryResolution factory =
-                DexKitReactionSendFingerprint.evaluateFactory(
-                        factoryHits, callback.reactionClass, companion);
-        anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD,
-                factoryComplete ? factory.status : "query_error");
-        if (!factoryComplete || !factory.resolved()) {
-            return resolved;
-        }
+        DexMatch<DexMethod> factory = DexKitReactionSendFingerprint.evaluateFactory(
+                factoryQuery.hits, reactionClass, companion);
+        anchorStatus.put(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, factory.status());
+        if (!factory.resolved()) return resolved;
         resolved.put(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, listener);
-        resolved.put(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD,
-                callback.callbackMethod);
-        resolved.put(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS,
-                callback.reactionClass);
-        resolved.put(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, factory.factoryMethod);
+        resolved.put(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, callback.get().name());
+        resolved.put(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, reactionClass);
+        resolved.put(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, factory.get().name());
         return resolved;
     }
 
-    /** Resolves each request using both semantic literals and stable serializer calls. */
+    /** Resolves each request route independently. */
     static Map<String, String> resolveStoryRequests(
             Map<String, DexKitBridgeRunner.QueryResult> results, Map<String, String> status) {
-        return resolveStoryRequests(results, status, false);
-    }
-
-    static Map<String, String> resolveStoryRequests(
-            Map<String, DexKitBridgeRunner.QueryResult> results, Map<String, String> status,
-            boolean invokesVerified) {
         Map<String, String> descriptors = new LinkedHashMap<>();
-        resolveStoryRequest(false, results.get(DexKitStoryFingerprint.QUERY_SEEN),
-                descriptors, status, invokesVerified);
-        resolveStoryRequest(true, results.get(DexKitStoryFingerprint.QUERY_SUGGESTED),
-                descriptors, status, invokesVerified);
+        resolveStoryRequest(false, results.get(DexKitStoryFingerprint.QUERY_SEEN), descriptors, status);
+        resolveStoryRequest(true, results.get(DexKitStoryFingerprint.QUERY_SUGGESTED), descriptors, status);
         return descriptors;
     }
 
-    private static void resolveStoryRequest(boolean suggested,
-            DexKitBridgeRunner.QueryResult query, Map<String, String> descriptors,
-            Map<String, String> status, boolean invokesVerified) {
-        String ownerAnchor = suggested ? DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS
-                : DexKitStoryFingerprint.ANCHOR_SEEN_CLASS;
+    private static void resolveStoryRequest(boolean suggested, DexKitBridgeRunner.QueryResult query,
+            Map<String, String> descriptors, Map<String, String> status) {
         String methodAnchor = suggested ? DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD
                 : DexKitStoryFingerprint.ANCHOR_SEEN_METHOD;
-        if (query == null || !query.error.isEmpty() || query.matchCount != query.hits.size()) {
+        if (query == null || !query.complete()) {
             status.put(methodAnchor, "query_error");
             return;
         }
-        List<DexKitStoryFingerprint.MethodHit> hits = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit raw : query.hits) {
-            boolean parsesStoryId = invokesVerified;
-            boolean writesPayload = invokesVerified;
-            if (!invokesVerified) {
-                for (DexKitBridgeRunner.RawHit callee : raw.invoked) {
-                    parsesStoryId |= "java.lang.Long".equals(callee.className)
-                            && "parseLong".equals(callee.methodName)
-                            && "long".equals(callee.returnTypeName)
-                            && java.util.Collections.singletonList("java.lang.String")
-                                    .equals(callee.paramTypeNames);
-                    writesPayload |= "java.io.ByteArrayOutputStream".equals(callee.className)
-                            && "write".equals(callee.methodName)
-                            && "void".equals(callee.returnTypeName)
-                            && java.util.Collections.singletonList("int").equals(callee.paramTypeNames);
-                }
-            }
-            hits.add(new DexKitStoryFingerprint.MethodHit(raw.className, raw.methodName,
-                    raw.returnTypeName, raw.paramTypeNames, raw.isStatic,
-                    suggested ? DexKitStoryFingerprint.SUGGESTED_COMMAND
-                            : DexKitStoryFingerprint.SEEN_COMMAND,
-                    parsesStoryId, writesPayload));
-        }
-        DexKitStoryFingerprint.Resolution found = DexKitStoryFingerprint.evaluate(suggested, hits);
-        status.put(methodAnchor, found.status);
-        if (found.resolved()) {
-            descriptors.put(ownerAnchor, found.owner);
-            descriptors.put(methodAnchor, found.method);
+        DexMatch<DexMethod> request = DexKitStoryFingerprint.evaluate(suggested, query.hits);
+        status.put(methodAnchor, request.status());
+        if (request.resolved()) {
+            descriptors.put(suggested ? DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS
+                    : DexKitStoryFingerprint.ANCHOR_SEEN_CLASS, request.get().owner());
+            descriptors.put(methodAnchor, request.get().name());
         }
     }
 
@@ -173,55 +117,58 @@ final class DexKitMessagingResolvers {
         Map<String, String> resolved = new LinkedHashMap<>();
         DexKitBridgeRunner.QueryResult ackQuery =
                 results.get(DexKitChatFingerprint.QUERY_ACK_METHODS);
-        DexKitChatFingerprint.Resolution ack = null;
+        DexMatch<DexMethod> ack = null;
         if (ackQuery != null && ackQuery.error.isEmpty()) {
-            ack = DexKitChatFingerprint.evaluateAck(chatHits(ackQuery));
+            ack = DexKitChatFingerprint.evaluateAck(ackQuery.hits);
             if (ack.resolved()) {
-                putStatus(anchorStatus, "symbols.chat.repository", ack.status);
-                resolved.put(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS, ack.repositoryClass);
-                resolved.put(DexKitChatFingerprint.ANCHOR_ACK_METHOD, ack.ackMethod);
-                resolved.putAll(resolveSeenQueue(
-                        host, ack.repositoryClass, precomputedStrings, anchorStatus));
-                resolved.putAll(resolveSeenTransport(results, precomputedStrings, anchorStatus));
-                resolved.putAll(resolveOnlinePrivacy(host, results, precomputedStrings, anchorStatus));
-                resolveChatTyping(host, results, ack.repositoryClass, anchorStatus, resolved);
+                putStatus(anchorStatus, "symbols.chat.repository", ack.status());
+                resolveRepository(host, results, precomputedStrings, ack.get(), anchorStatus, resolved);
+                resolveChatTyping(host, results, ack.get().owner(), anchorStatus, resolved);
                 return resolved;
             }
         }
         DexKitBridgeRunner.QueryResult query =
                 results.get(DexKitChatFingerprint.QUERY_SEND_SHAPES);
-        if (query == null && host.sourceDir != null && !host.sourceDir.isEmpty()) {
-            query = DexKitBridgeRunner.scanMethods(host.sourceDir,
+        if (query == null && host.sourceDir() != null && !host.sourceDir().isEmpty()) {
+            query = DexKitBridgeRunner.scanMethods(host.sourceDir(),
                     java.util.Collections.singletonList(new DexKitBridgeRunner.MethodSpec(
                             DexKitChatFingerprint.QUERY_SEND_SHAPES, null, "void", 4)))
                     .get(DexKitChatFingerprint.QUERY_SEND_SHAPES);
         }
         if (query != null && query.error.isEmpty()) {
-            DexKitChatFingerprint.Resolution resolution =
-                    DexKitChatFingerprint.evaluate(chatHits(query));
-            if (resolution.resolved()) {
-                putStatus(anchorStatus, "symbols.chat.repository", resolution.status);
-                putStatus(anchorStatus, "symbols.chat.typing", resolution.status);
-                resolved.put(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS, resolution.repositoryClass);
-                resolved.put(DexKitChatFingerprint.ANCHOR_ACK_METHOD, resolution.ackMethod);
-                resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_CLASS, resolution.typingClass);
-                resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_METHOD, resolution.typingMethod);
-                resolved.putAll(resolveSeenQueue(
-                        host, resolution.repositoryClass, precomputedStrings, anchorStatus));
-                resolved.putAll(resolveSeenTransport(results, precomputedStrings, anchorStatus));
-                resolved.putAll(resolveOnlinePrivacy(host, results, precomputedStrings, anchorStatus));
+            DexMatch<DexKitChatFingerprint.Repository> paired = DexKitChatFingerprint.evaluate(query.hits);
+            if (paired.resolved()) {
+                putStatus(anchorStatus, "symbols.chat.repository", paired.status());
+                putStatus(anchorStatus, "symbols.chat.typing", paired.status());
+                resolveRepository(host, results, precomputedStrings, paired.get().ack(), anchorStatus, resolved);
+                putTyping(resolved, paired.get().typing());
                 return resolved;
             }
-            if (!"no_repository".equals(resolution.status)
-                    && !"no_candidates".equals(resolution.status)) {
-                putStatus(anchorStatus, "symbols.chat.repository", resolution.status);
+            if (!"no_repository".equals(paired.status()) && !"no_candidates".equals(paired.status())) {
+                putStatus(anchorStatus, "symbols.chat.repository", paired.status());
                 return resolved;
             }
         }
         putStatus(anchorStatus, "symbols.chat.repository",
-                ack != null ? ack.status
+                ack != null ? ack.status()
                         : ackQuery == null ? "query_missing" : ackQuery.error);
         return resolved;
+    }
+
+    private static void resolveRepository(
+            DexKitScanTransport.HostIdentity host, Map<String, DexKitBridgeRunner.QueryResult> results,
+            Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings, DexMethod ack,
+            Map<String, String> anchorStatus, Map<String, String> resolved) {
+        resolved.put(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS, ack.owner());
+        resolved.put(DexKitChatFingerprint.ANCHOR_ACK_METHOD, ack.name());
+        resolved.putAll(resolveSeenQueue(host, ack.owner(), precomputedStrings, anchorStatus));
+        resolved.putAll(resolveSeenTransport(results, precomputedStrings, anchorStatus));
+        resolved.putAll(resolveOnlinePrivacy(host, results, precomputedStrings, anchorStatus));
+    }
+
+    private static void putTyping(Map<String, String> resolved, DexMethod typing) {
+        resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_CLASS, typing.owner());
+        resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_METHOD, typing.name());
     }
 
     private static void resolveChatTyping(
@@ -238,20 +185,19 @@ final class DexKitMessagingResolvers {
         }
         Class<?> repository;
         try {
-            repository = Class.forName(repositoryClass, false, host.loader);
+            repository = Class.forName(repositoryClass, false, host.loader());
         } catch (Throwable throwable) {
             putStatus(anchorStatus, "symbols.chat.typing", "query_error");
             return;
         }
-        DexKitChatFingerprint.Resolution typing = DexKitChatFingerprint.evaluateTypingUseCase(
-                chatHits(typingQuery), host.loader, repository);
+        DexMatch<DexMethod> typing = DexKitChatFingerprint.evaluateTypingUseCase(
+                typingQuery.hits, host.loader(), repository);
         if (typing.resolved()) {
-            putStatus(anchorStatus, "symbols.chat.typing", typing.status);
-            resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_CLASS, typing.typingClass);
-            resolved.put(DexKitChatFingerprint.ANCHOR_TYPING_METHOD, typing.typingMethod);
+            putStatus(anchorStatus, "symbols.chat.typing", typing.status());
+            putTyping(resolved, typing.get());
             return;
         }
-        if ("no_typing_use_case".equals(typing.status)) {
+        if ("no_typing_use_case".equals(typing.status())) {
             String legacyTyping = uniqueLegacyTypingMethod(repository);
             if (!legacyTyping.isEmpty()) {
                 putStatus(anchorStatus, "symbols.chat.typing", "resolved");
@@ -260,7 +206,7 @@ final class DexKitMessagingResolvers {
                 return;
             }
         }
-        putStatus(anchorStatus, "symbols.chat.typing", typing.status);
+        putStatus(anchorStatus, "symbols.chat.typing", typing.status());
     }
 
     private static String uniqueLegacyTypingMethod(Class<?> repository) {
@@ -278,16 +224,6 @@ final class DexKitMessagingResolvers {
         return found;
     }
 
-    private static List<DexKitChatFingerprint.MethodHit> chatHits(
-            DexKitBridgeRunner.QueryResult query) {
-        List<DexKitChatFingerprint.MethodHit> hits = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit raw : query.hits) {
-            hits.add(new DexKitChatFingerprint.MethodHit(
-                    raw.className, raw.methodName, raw.paramTypeNames));
-        }
-        return hits;
-    }
-
     private static Map<String, String> resolveSeenQueue(
             DexKitScanTransport.HostIdentity host, String repositoryName,
             Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
@@ -299,7 +235,7 @@ final class DexKitMessagingResolvers {
                     ? null : precomputedStrings.get("chat.manager");
             if (managers == null) {
                 managers = DexKitBridgeRunner.scanStrings(
-                        host.sourceDir, java.util.Collections.singletonList(
+                        host.sourceDir(), java.util.Collections.singletonList(
                                 new DexKitBridgeRunner.StringSpec("chat.manager",
                                         "SendSeenManager", false))).get("chat.manager");
             }
@@ -307,12 +243,12 @@ final class DexKitMessagingResolvers {
                 anchorStatus.put("symbols.chat.queue", "query_error");
                 return selected;
             }
-            Class<?> repository = Class.forName(repositoryName, false, host.loader);
+            Class<?> repository = Class.forName(repositoryName, false, host.loader());
             Set<String> owners = new java.util.LinkedHashSet<>();
-            for (DexKitBridgeRunner.RawHit hit : managers.hits) owners.add(hit.className);
+            for (DexMethod hit : managers.hits) owners.add(hit.owner());
             int matches = 0;
             for (String owner : owners) {
-                Class<?> manager = Class.forName(owner, false, host.loader);
+                Class<?> manager = Class.forName(owner, false, host.loader());
                 Map<String, String> candidate = DexKitChatFingerprint.queueShape(manager, repository);
                 if (candidate.isEmpty()) continue;
                 if (++matches > 1) {
@@ -325,7 +261,7 @@ final class DexKitMessagingResolvers {
             if (!selected.isEmpty()) {
                 String manager = selected.get(DexKitChatFingerprint.ANCHOR_MANAGER);
                 DexKitBridgeRunner.QueryResult guards = DexKitBridgeRunner.scanMethods(
-                        host.sourceDir, java.util.Collections.singletonList(
+                        host.sourceDir(), java.util.Collections.singletonList(
                                 new DexKitBridgeRunner.MethodSpec("chat.seen_guard", manager,
                                         "void", 1).details(false).number(3)))
                         .get("chat.seen_guard");
@@ -335,15 +271,15 @@ final class DexKitMessagingResolvers {
                 } else {
                     List<String> fields = new ArrayList<>();
                     Set<String> byUidMethods = new java.util.LinkedHashSet<>();
-                    for (DexKitBridgeRunner.RawHit guard : guards.hits) {
-                        if (guard.paramTypeNames.equals(
+                    for (DexMethod guard : guards.hits) {
+                        if (guard.paramTypes().equals(
                                 java.util.Collections.singletonList("java.lang.String"))) {
-                            fields.addAll(guard.usedFields);
-                            byUidMethods.add(guard.methodName);
+                            fields.addAll(guard.usedFields());
+                            byUidMethods.add(guard.name());
                         }
                     }
                     Class<?> ack = Class.forName(
-                            selected.get(DexKitChatFingerprint.ANCHOR_ACK_CLASS), false, host.loader);
+                            selected.get(DexKitChatFingerprint.ANCHOR_ACK_CLASS), false, host.loader());
                     String typeField = DexKitChatFingerprint.ackTypeField(ack, fields);
                     if (typeField.isEmpty()) {
                         selected.clear();
@@ -354,7 +290,7 @@ final class DexKitMessagingResolvers {
                         if (!ownerField.isEmpty()) {
                             selected.put(DexKitChatFingerprint.ANCHOR_ACK_OWNER, ownerField);
                         }
-                        Class<?> managerClass = Class.forName(manager, false, host.loader);
+                        Class<?> managerClass = Class.forName(manager, false, host.loader());
                         String singleton = DexKitChatFingerprint.seenManagerSingleton(managerClass);
                         if (!singleton.isEmpty()) {
                             selected.put(DexKitChatFingerprint.ANCHOR_SINGLETON, singleton);
@@ -391,7 +327,7 @@ final class DexKitMessagingResolvers {
             putStatus(anchorStatus, "symbols.chat.transport", "query_error");
             return new LinkedHashMap<>();
         }
-        Map<String, String> found = DexKitChatFingerprint.evaluateSeenTransport(chatHits(query));
+        Map<String, String> found = DexKitChatFingerprint.evaluateSeenTransport(query.hits);
         putStatus(anchorStatus, "symbols.chat.transport",
                 found.isEmpty() ? "no_transport" : "resolved");
         return found;
@@ -415,26 +351,21 @@ final class DexKitMessagingResolvers {
             putStatus(anchorStatus, "symbols.chat.online", "query_error");
             return resolved;
         }
-        List<DexKitChatFingerprint.MethodHit> staticHits = new ArrayList<>();
-        for (DexKitBridgeRunner.RawHit raw : prefQuery.hits) {
-            if (raw.isStatic && "boolean".equals(raw.returnTypeName) && raw.paramCount == 0) {
-                staticHits.add(new DexKitChatFingerprint.MethodHit(
-                        raw.className, raw.methodName, raw.paramTypeNames));
-            }
-        }
+        List<DexMethod> staticHits = new ArrayList<>(prefQuery.hits);
+        staticHits.removeIf(hit -> !hit.hasShape(true, "boolean"));
         Map<String, String> pref = DexKitChatFingerprint.evaluateOnlinePref(staticHits);
         if (pref.isEmpty()) {
             putStatus(anchorStatus, "symbols.chat.online", "no_online_pref");
             return resolved;
         }
-        if (host == null || host.sourceDir == null || host.sourceDir.isEmpty()) {
+        if (host == null || host.sourceDir() == null || host.sourceDir().isEmpty()) {
             return resolved;
         }
         String prefClass = pref.get(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_CLASS);
         String prefMethod = pref.get(DexKitChatFingerprint.ANCHOR_ONLINE_PREF_METHOD);
         try {
             Map<String, DexKitBridgeRunner.QueryResult> invokers = DexKitBridgeRunner.findInvokers(
-                    host.sourceDir, java.util.Arrays.asList(
+                    host.sourceDir(), java.util.Arrays.asList(
                             new DexKitBridgeRunner.InvokerSpec("chat.online_last_active",
                                     prefClass, prefMethod, null, "boolean",
                                     java.util.Collections.emptyList(), "long",
@@ -452,7 +383,7 @@ final class DexKitMessagingResolvers {
                 return resolved;
             }
             Map<String, String> fm = DexKitChatFingerprint.evaluateOnlineFriendManager(
-                    chatHits(lastQ), chatHits(friendsQ));
+                    lastQ.hits, friendsQ.hits);
             if (fm.isEmpty()) {
                 putStatus(anchorStatus, "symbols.chat.online", "no_online_friend_manager");
                 return resolved;

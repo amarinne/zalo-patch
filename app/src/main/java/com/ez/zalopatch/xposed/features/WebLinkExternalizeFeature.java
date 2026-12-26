@@ -85,7 +85,7 @@ public final class WebLinkExternalizeFeature extends Feature {
         String dispatchMethod = schema.string("symbols.webview.open_dispatch_method", "");
         String transformMethod = schema.string("symbols.webview.redirect_transform_method", "");
         boolean askEveryTime = HookConfig.isEnabled(Tweaks.KEY_ASK_LINK_HANDLER);
-        String target = "source=" + schema.source + " "
+        String target = "source=" + schema.source() + " "
                 + companionClass + "#" + dispatchMethod + "(...) + "
                 + webViewClass + "#" + transformMethod + "(Uri)";
         runGuarded("open-links externally", FEATURE_KEY, target, () -> {
@@ -118,72 +118,66 @@ public final class WebLinkExternalizeFeature extends Feature {
 
     /** Returns the original Uri so no tapped link gains a redirect/tracking hop. */
     private void installRedirectVoid(Method redirect, String webViewClass, String transformMethod) {
-        XpHooks.hookMethod(FEATURE_KEY, redirect, new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                param.setResult(param.args[0]);
-                SelfCheckRegistry.incrementHit(FEATURE_KEY,
-                        webViewClass + "#" + transformMethod,
-                        "returned original Uri");
-            }
+        XpHooks.hookMethod(FEATURE_KEY, redirect, (XpHooks.Before) param -> {
+            param.setResult(param.args[0]);
+            SelfCheckRegistry.incrementHit(FEATURE_KEY,
+                    webViewClass + "#" + transformMethod,
+                    "returned original Uri");
         });
     }
 
     private XpHooks.Handle installExternalOpen(Method dispatch, String companionClass,
                                                 String dispatchMethod, boolean askEveryTime) {
-        return XpHooks.hookMethod(FEATURE_KEY, dispatch, new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (Boolean.TRUE.equals(IN_APP_OVERRIDE.get())) {
-                    log("explicit in-app open from link menu");
-                    return;
-                }
-                Object bundleArg = param.args.length > 2 ? param.args[2] : null;
-                if (!(bundleArg instanceof Bundle)) {
-                    log("dispatch without a Bundle argument, keeping in-app open");
-                    return;
-                }
-                Bundle bundle = (Bundle) bundleArg;
-                String url = param.args[1] instanceof String ? (String) param.args[1] : null;
-                boolean hasSourceLink = bundle.containsKey(WebLinkExternalizeGate.KEY_SOURCE_LINK);
-                boolean fromMiniApp = bundle.getBoolean(
-                        WebLinkExternalizeGate.KEY_FROM_MINI_APP, false);
-                boolean oaH5 = bundle.containsKey(WebLinkExternalizeGate.KEY_OA_H5);
-                // One bounded line per dispatch: a report can then separate "dispatch never
-                // reached" from "dispatch reached and the gate declined" without the URL.
-                log("dispatch " + WebLinkExternalizeGate.explain(
-                        hasSourceLink, fromMiniApp, oaH5, url));
-                if (WebLinkExternalizeGate.classify(
-                        hasSourceLink, fromMiniApp, oaH5, url)
-                        != WebLinkExternalizeGate.Decision.EXTERNAL) {
-                    return;
-                }
-                Context hostContext = resolveHostContext(param.args.length > 0
-                        ? param.args[0] : null);
-                if (hostContext == null) {
-                    log("no host context, keeping in-app open");
-                    return;
-                }
-                try {
-                    Intent viewIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()));
-                    Intent launchIntent = askEveryTime
-                            ? chooseHandler(hostContext, viewIntent) : viewIntent;
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    hostContext.startActivity(launchIntent);
-                } catch (ActivityNotFoundException missingHandler) {
-                    // No external handler for this URL: let the original in-app open proceed.
-                    log("no external handler, keeping in-app open");
-                    return;
-                } catch (Throwable startFailure) {
-                    log("external open failed, keeping in-app open: "
-                            + startFailure.getClass().getSimpleName());
-                    return;
-                }
-                param.setResult(null);
-                SelfCheckRegistry.incrementHit(FEATURE_KEY,
-                        companionClass + "#" + dispatchMethod,
-                        askEveryTime ? "opened app picker" : "opened externally");
+        return XpHooks.hookMethod(FEATURE_KEY, dispatch, (XpHooks.Before) param -> {
+            if (Boolean.TRUE.equals(IN_APP_OVERRIDE.get())) {
+                log("explicit in-app open from link menu");
+                return;
             }
+            Object bundleArg = param.args.length > 2 ? param.args[2] : null;
+            if (!(bundleArg instanceof Bundle)) {
+                log("dispatch without a Bundle argument, keeping in-app open");
+                return;
+            }
+            Bundle bundle = (Bundle) bundleArg;
+            String url = param.args[1] instanceof String ? (String) param.args[1] : null;
+            boolean hasSourceLink = bundle.containsKey(WebLinkExternalizeGate.KEY_SOURCE_LINK);
+            boolean fromMiniApp = bundle.getBoolean(
+                    WebLinkExternalizeGate.KEY_FROM_MINI_APP, false);
+            boolean oaH5 = bundle.containsKey(WebLinkExternalizeGate.KEY_OA_H5);
+            // One bounded line per dispatch: a report can then separate "dispatch never
+            // reached" from "dispatch reached and the gate declined" without the URL.
+            log("dispatch " + WebLinkExternalizeGate.explain(
+                    hasSourceLink, fromMiniApp, oaH5, url));
+            if (WebLinkExternalizeGate.classify(
+                    hasSourceLink, fromMiniApp, oaH5, url)
+                    != WebLinkExternalizeGate.Decision.EXTERNAL) {
+                return;
+            }
+            Context hostContext = resolveHostContext(param.args.length > 0
+                    ? param.args[0] : null);
+            if (hostContext == null) {
+                log("no host context, keeping in-app open");
+                return;
+            }
+            try {
+                Intent viewIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()));
+                Intent launchIntent = askEveryTime
+                        ? chooseHandler(hostContext, viewIntent) : viewIntent;
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                hostContext.startActivity(launchIntent);
+            } catch (ActivityNotFoundException missingHandler) {
+                // No external handler for this URL: let the original in-app open proceed.
+                log("no external handler, keeping in-app open");
+                return;
+            } catch (Throwable startFailure) {
+                log("external open failed, keeping in-app open: "
+                        + startFailure.getClass().getSimpleName());
+                return;
+            }
+            param.setResult(null);
+            SelfCheckRegistry.incrementHit(FEATURE_KEY,
+                    companionClass + "#" + dispatchMethod,
+                    askEveryTime ? "opened app picker" : "opened externally");
         });
     }
 
@@ -297,30 +291,27 @@ public final class WebLinkExternalizeFeature extends Feature {
             Class<?> reader = XpReflect.findClass(readerClass, classLoader);
             Method read = reader.getDeclaredMethod(
                     readerMethod, int.class, String.class, boolean.class);
-            XpHooks.hookMethod(FEATURE_KEY, read, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (param.args == null || param.args.length < 2
-                            || !(param.args[1] instanceof String)) {
-                        return;
-                    }
-                    String prefKey = (String) param.args[1];
-                    if (!prefKey.startsWith(WebLinkExternalizeGate.PREF_JUMP_LINK_MODE_PREFIX)) {
-                        return;
-                    }
-                    if (param.hasThrowable() || !(param.getResult() instanceof Number)) {
-                        return;
-                    }
-                    int returned = ((Number) param.getResult()).intValue();
-                    if (returned == WebLinkExternalizeGate.JUMP_LINK_MODE_ZALO) {
-                        return;
-                    }
-                    if (!WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
-                            prefKey, returned, callerClassNames())) {
-                        return;
-                    }
-                    param.setResult(WebLinkExternalizeGate.JUMP_LINK_MODE_ZALO);
+            XpHooks.hookMethod(FEATURE_KEY, read, (XpHooks.After) param -> {
+                if (param.args == null || param.args.length < 2
+                        || !(param.args[1] instanceof String)) {
+                    return;
                 }
+                String prefKey = (String) param.args[1];
+                if (!prefKey.startsWith(WebLinkExternalizeGate.PREF_JUMP_LINK_MODE_PREFIX)) {
+                    return;
+                }
+                if (param.hasThrowable() || !(param.getResult() instanceof Number)) {
+                    return;
+                }
+                int returned = ((Number) param.getResult()).intValue();
+                if (returned == WebLinkExternalizeGate.JUMP_LINK_MODE_ZALO) {
+                    return;
+                }
+                if (!WebLinkExternalizeGate.shouldOverrideJumpLinkMode(
+                        prefKey, returned, callerClassNames())) {
+                    return;
+                }
+                param.setResult(WebLinkExternalizeGate.JUMP_LINK_MODE_ZALO);
             });
         } catch (Throwable failure) {
             log("jump-link mode override unavailable: " + failure.getClass().getSimpleName());
@@ -345,26 +336,20 @@ public final class WebLinkExternalizeFeature extends Feature {
                 log("link context menu hook skipped: dialog create method not unique");
                 return;
             }
-            XpHooks.hookMethod(FEATURE_KEY, linkPhoneCreate, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!param.hasThrowable()) {
-                        augmentLinkContextMenu(param.thisObject, param.getResult(),
-                                "LinkPhoneContextMenuDialog");
-                    }
+            XpHooks.hookMethod(FEATURE_KEY, linkPhoneCreate, (XpHooks.After) param -> {
+                if (!param.hasThrowable()) {
+                    augmentLinkContextMenu(param.thisObject, param.getResult(),
+                            "LinkPhoneContextMenuDialog");
                 }
             });
             try {
                 Class<?> chatDialogClass = XpReflect.findClass(CHAT_DIALOG_CLASS, classLoader);
                 Method chatCreate = chatDialogClass.getDeclaredMethod(
                         linkPhoneCreate.getName(), Bundle.class);
-                XpHooks.hookMethod(FEATURE_KEY, chatCreate, new XpHooks.After() {
-                    @Override
-                    public void after(XpHooks.HookParam param) {
-                        if (!param.hasThrowable()) {
-                            augmentLinkContextMenu(param.thisObject, param.getResult(),
-                                    "ChatDialogView");
-                        }
+                XpHooks.hookMethod(FEATURE_KEY, chatCreate, (XpHooks.After) param -> {
+                    if (!param.hasThrowable()) {
+                        augmentLinkContextMenu(param.thisObject, param.getResult(),
+                                "ChatDialogView");
                     }
                 });
             } catch (Throwable chatFailure) {
@@ -670,20 +655,8 @@ public final class WebLinkExternalizeFeature extends Feature {
         }
     }
 
-    private static final class DialogListParts {
-        final Object controller;
-        final Field adapterField;
-        final ListAdapter adapter;
-        final ListView listView;
-
-        DialogListParts(Object controller, Field adapterField,
-                        ListAdapter adapter, ListView listView) {
-            this.controller = controller;
-            this.adapterField = adapterField;
-            this.adapter = adapter;
-            this.listView = listView;
-        }
-    }
+    private record DialogListParts(Object controller, Field adapterField, ListAdapter adapter,
+            ListView listView) {}
 
     private static final class LinkContextMenuAdapter extends BaseAdapter {
         private final ListAdapter delegate;

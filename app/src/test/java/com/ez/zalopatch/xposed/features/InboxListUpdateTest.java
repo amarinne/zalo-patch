@@ -94,6 +94,22 @@ public final class InboxListUpdateTest {
                 Adapter.class.getDeclaredMethod("notifyUpdate")));
     }
 
+    @Test
+    public void ignoresUnrelatedAdaptersAndPreservesStatusAfterDiscovery() {
+        assertTrue(InboxFeature.shouldAttemptAdapterHook("", "jkh", true, false));
+        assertTrue(InboxFeature.shouldAttemptAdapterHook("", "jkh", false, true));
+        assertFalse(InboxFeature.shouldAttemptAdapterHook("", "z9x", false, false));
+        assertFalse(InboxFeature.shouldAttemptAdapterHook("", "", true, true));
+
+        assertTrue(InboxFeature.shouldAttemptAdapterHook("jkh", "jkh", false, false));
+        assertFalse(InboxFeature.shouldAttemptAdapterHook("jkh", "swg", true, true));
+        assertFalse(InboxFeature.shouldAttemptAdapterHook("jkh", "swg", false, true));
+
+        assertTrue(InboxFeature.shouldReportMissingListSetters(""));
+        assertTrue(InboxFeature.shouldReportMissingListSetters(null));
+        assertFalse(InboxFeature.shouldReportMissingListSetters("jkh"));
+    }
+
     public static final class Adapter {
         List<?> items;
         boolean animated;

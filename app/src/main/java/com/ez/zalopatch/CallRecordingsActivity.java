@@ -26,7 +26,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.io.IOException;
 import java.text.DateFormat;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -72,7 +71,7 @@ public final class CallRecordingsActivity {
             adapter = new RecordingsAdapter(new RecordingsAdapter.Listener() {
                 @Override
                 public void onClick(CallRecordingStore.Entry entry) {
-                    if (entry.raw) {
+                    if (entry.raw()) {
                         retryConversion(entry);
                     } else {
                         openRecording(entry);
@@ -118,9 +117,9 @@ public final class CallRecordingsActivity {
                 long totalSize = 0L;
                 java.util.Set<String> converting = new java.util.HashSet<>();
                 for (CallRecordingStore.Entry entry : entries) {
-                    totalSize += entry.size;
-                    if (entry.raw && entry.rawFile != null && RetryWatch.processing(entry.rawFile)) {
-                        converting.add(entry.rawFile.getAbsolutePath());
+                    totalSize += entry.size();
+                    if (entry.raw() && entry.rawFile() != null && RetryWatch.processing(entry.rawFile())) {
+                        converting.add(entry.rawFile().getAbsolutePath());
                     }
                 }
                 long finalTotalSize = totalSize;
@@ -141,7 +140,7 @@ public final class CallRecordingsActivity {
 
         private void openRecording(CallRecordingStore.Entry entry) {
             Intent intent = new Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(entry.uri, "audio/mp4")
+                    .setDataAndType(entry.uri(), "audio/mp4")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try {
                 startActivity(intent);
@@ -165,10 +164,10 @@ public final class CallRecordingsActivity {
                     };
                     Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
                     if (result == CallRecordingStore.RetryResult.QUEUED) {
-                        retryFile = entry.rawFile;
+                        retryFile = entry.rawFile();
                         retryStartedAt = SystemClock.uptimeMillis();
                         retryDelayMs = 0L;
-                        if (entry.rawFile != null) adapter.markConverting(entry.rawFile.getAbsolutePath());
+                        if (entry.rawFile() != null) adapter.markConverting(entry.rawFile().getAbsolutePath());
                         continueRetryWatch(true);
                     }
                 });
@@ -190,7 +189,7 @@ public final class CallRecordingsActivity {
 
         private void confirmDelete(CallRecordingStore.Entry entry) {
             MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(entry.raw
+                    .setTitle(entry.raw()
                             ? R.string.zp_call_recording_delete_raw_title
                             : R.string.zp_call_recording_delete_title)
                     .setNegativeButton(R.string.zp_cancel, null)
@@ -203,7 +202,7 @@ public final class CallRecordingsActivity {
                         }
                         refreshAsync();
                     });
-            if (!entry.raw) {
+            if (!entry.raw()) {
                 builder.setMessage(R.string.zp_call_recording_delete_message);
             }
             builder.show();
@@ -253,16 +252,16 @@ public final class CallRecordingsActivity {
                     @Override
                     public boolean areItemsTheSame(@NonNull CallRecordingStore.Entry oldItem,
                             @NonNull CallRecordingStore.Entry newItem) {
-                        return oldItem.uri.equals(newItem.uri);
+                        return oldItem.uri().equals(newItem.uri());
                     }
 
                     @Override
                     public boolean areContentsTheSame(@NonNull CallRecordingStore.Entry oldItem,
                             @NonNull CallRecordingStore.Entry newItem) {
-                        return oldItem.size == newItem.size
-                                && oldItem.durationMs == newItem.durationMs
-                                && oldItem.startedAt == newItem.startedAt
-                                && oldItem.name.equals(newItem.name);
+                        return oldItem.size() == newItem.size()
+                                && oldItem.durationMs() == newItem.durationMs()
+                                && oldItem.startedAt() == newItem.startedAt()
+                                && oldItem.name().equals(newItem.name());
                     }
                 };
         private final Listener listener;
@@ -298,16 +297,16 @@ public final class CallRecordingsActivity {
         @Override
         public void onBindViewHolder(@NonNull Holder holder, int position) {
             CallRecordingStore.Entry entry = getItem(position);
-            boolean converting = entry.raw && entry.rawFile != null
-                    && convertingPaths.contains(entry.rawFile.getAbsolutePath());
-            holder.title.setText(entry.name);
+            boolean converting = entry.raw() && entry.rawFile() != null
+                    && convertingPaths.contains(entry.rawFile().getAbsolutePath());
+            holder.title.setText(entry.name());
             holder.summary.setText(entrySummary(holder.itemView, entry, converting));
             holder.progress.setVisibility(converting ? View.VISIBLE : View.GONE);
             holder.action.setVisibility(converting ? View.GONE : View.VISIBLE);
             if (!converting) {
-                holder.action.setImageResource(entry.raw ? R.drawable.ic_zp_refresh_cw : R.drawable.ic_zp_play);
+                holder.action.setImageResource(entry.raw() ? R.drawable.ic_zp_refresh_cw : R.drawable.ic_zp_play);
                 holder.action.setContentDescription(holder.itemView.getContext().getString(
-                        entry.raw ? R.string.zp_call_recording_retry_action : R.string.zp_call_recording_play_action));
+                        entry.raw() ? R.string.zp_call_recording_retry_action : R.string.zp_call_recording_play_action));
                 holder.action.setOnClickListener(clicked -> listener.onClick(entry));
             } else {
                 holder.action.setOnClickListener(null);
@@ -339,18 +338,19 @@ public final class CallRecordingsActivity {
     }
 
     private static String entrySummary(View view, CallRecordingStore.Entry entry, boolean converting) {
-        String date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                .format(new Date(entry.startedAt));
+        String date = RelativeTime.dateTime(
+                view.getContext().getResources(), entry.startedAt(),
+                DateFormat.MEDIUM, DateFormat.SHORT);
         if (converting) {
             return view.getContext().getString(
-                    R.string.zp_call_recording_converting_summary, formatBytes(entry.size));
+                    R.string.zp_call_recording_converting_summary, formatBytes(entry.size()));
         }
-        if (entry.raw) {
+        if (entry.raw()) {
             return view.getContext().getString(R.string.zp_call_recording_raw_summary,
-                    date, formatBytes(entry.size));
+                    date, formatBytes(entry.size()));
         }
-        return date + " · " + formatDuration(entry.durationMs) + " · "
-                + formatBytes(entry.size);
+        return date + " · " + formatDuration(entry.durationMs()) + " · "
+                + formatBytes(entry.size());
     }
 
     static String formatDuration(long durationMs) {

@@ -40,10 +40,31 @@ public final class MeCleanupFeature extends Feature {
     private static final String TAB_ME_CLASS = "com.zing.zalo.ui.maintab.me.TabMeView";
     private final AtomicBoolean loggedOnce = new AtomicBoolean(false);
     private final AtomicBoolean debugLoggedOnce = new AtomicBoolean(false);
-    private final AtomicBoolean reportedQrWallet = new AtomicBoolean(false);
-    private final AtomicBoolean reportedZCloud = new AtomicBoolean(false);
-    private final AtomicBoolean reportedZStyle = new AtomicBoolean(false);
-    private final AtomicBoolean reportedZBusiness = new AtomicBoolean(false);
+    /** One hideable Me entry; its position in {@link #targets} is its HIDE_* reason minus one. */
+    private static final class Target {
+        final String feature;
+        final String label;
+        final String key;
+        final AtomicBoolean reported = new AtomicBoolean(false);
+        final UiOutcomeObserver outcome = new UiOutcomeObserver();
+
+        Target(String feature, String label, String key) {
+            this.feature = feature;
+            this.label = label;
+            this.key = key;
+        }
+    }
+
+    private final List<Target> targets = List.of(
+            new Target(FEATURE_QR_WALLET, "QR Wallet", "qr"),
+            new Target(FEATURE_ZCLOUD, "zCloud", "zcloud"),
+            new Target(FEATURE_ZSTYLE, "zStyle", "zstyle"),
+            new Target(FEATURE_ZBUSINESS, "zBusiness", "zbusiness"));
+
+    private Target target(int reason) {
+        return targets.get(reason - 1);
+    }
+
     private final java.util.Map<View, int[]> collapsedTemplates =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private final java.util.Map<View, Object> templateBinds =
@@ -69,10 +90,6 @@ public final class MeCleanupFeature extends Feature {
     private long e2eRunGeneration;
     private long e2eRunDeadline;
     private JSONObject e2eLifecycleEvidence = new JSONObject();
-    private final UiOutcomeObserver zstyleOutcome = new UiOutcomeObserver();
-    private final UiOutcomeObserver qrOutcome = new UiOutcomeObserver();
-    private final UiOutcomeObserver cloudOutcome = new UiOutcomeObserver();
-    private final UiOutcomeObserver businessOutcome = new UiOutcomeObserver();
     private boolean hideQrWallet;
     private boolean hideZCloud;
     private boolean hideZStyle;
@@ -94,81 +111,36 @@ public final class MeCleanupFeature extends Feature {
         hideZStyle = HookConfig.isEnabled(Tweaks.KEY_HIDE_ZSTYLE);
         hideZBusiness = HookConfig.isEnabled(Tweaks.KEY_HIDE_ZBUSINESS);
 
-        markItemStatus(FEATURE_QR_WALLET, hideQrWallet, "QR Wallet");
-        markItemStatus(FEATURE_ZCLOUD, hideZCloud, "zCloud");
-        markItemStatus(FEATURE_ZSTYLE, hideZStyle, "zStyle");
-        markItemStatus(FEATURE_ZBUSINESS, hideZBusiness, "zBusiness");
+        boolean[] hidden = {hideQrWallet, hideZCloud, hideZStyle, hideZBusiness};
+        for (int i = 0; i < hidden.length; i++) {
+            if (hidden[i]) SelfCheckRegistry.markInstalled(targets.get(i).feature, "TabMe cleanup rule", 1);
+            else SelfCheckRegistry.markDisabled(targets.get(i).feature, targets.get(i).label);
+        }
 
         boolean debugStarted = HookConfig.isDebugEnabled();
         if (!debugStarted) SelfCheckRegistry.markDisabled(FEATURE_E2E, "debug-only host acceptance");
-        boolean e2eProbeOk = false;
-        if (debugStarted) {
-            // Register before the all-toggles-off return so native OFF geometry is observable.
-            try {
-                hookE2eProbe();
-                SelfCheckRegistry.markInstalled(FEATURE_E2E, E2E_ACTION, 1);
-                log("Me E2E probe installed");
-                e2eProbeOk = true;
-            } catch (Throwable throwable) {
-                SelfCheckRegistry.markStale(FEATURE_E2E, E2E_ACTION,
-                        throwable.getClass().getSimpleName() + " " + throwable.getMessage());
-                log("Me E2E probe skipped: " + throwable.getClass().getSimpleName() + " "
-                        + throwable.getMessage());
-            }
-        }
+        // Register before the all-toggles-off return so native OFF geometry is observable.
+        boolean e2eProbeOk = debugStarted
+                && runGuarded("Me E2E probe", FEATURE_E2E, E2E_ACTION, this::hookE2eProbe);
         if (hideZStyle || debugStarted) {
-            String owner = hideZStyle ? FEATURE_ZSTYLE : FEATURE_E2E;
             String nativeLayoutMethod = schemaString("symbols.me.full_zinstant_predicate_method", "");
-            Throwable zstyleError = null;
-            String zstyleErrorTarget = "";
-            String installedTarget = "";
+            TemplateInstall install = new TemplateInstall();
             if (hideZStyle && !nativeLayoutMethod.isEmpty()) {
-                String target = tabMeClass() + "#" + nativeLayoutMethod;
-                try {
-                    hookNativeMeLayout(nativeLayoutMethod);
-                    installedTarget = target;
-                    log("Native Me layout installed");
-                } catch (Throwable throwable) {
-                    zstyleError = throwable;
-                    zstyleErrorTarget = target;
-                    log("Native Me layout skipped: " + throwable.getClass().getSimpleName() + " "
-                            + throwable.getMessage());
-                }
+                install.attempt("Native Me layout", tabMeClass() + "#" + nativeLayoutMethod,
+                        () -> hookNativeMeLayout(nativeLayoutMethod));
             }
             if (!zStyleViewClass().isEmpty()) {
-                String target = zStyleViewClass();
-                try {
-                    hookZStyleView();
-                    installedTarget = target;
-                    log("zStyle TabMe view installed");
-                } catch (Throwable throwable) {
-                    if (zstyleError == null) {
-                        zstyleError = throwable;
-                        zstyleErrorTarget = target;
-                    }
-                    log("zStyle TabMe view skipped: " + throwable.getClass().getSimpleName() + " "
-                            + throwable.getMessage());
-                }
+                install.attempt("zStyle TabMe view", zStyleViewClass(), this::hookZStyleView);
             } else if (!zStyleViewExclusive()) {
-                String target = "LayoutZinstantTabMe rendered marker";
-                try {
-                    hookGenericMeTemplate();
-                    installedTarget = target;
-                    log("Me template marker installed");
-                } catch (Throwable throwable) {
-                    if (zstyleError == null) {
-                        zstyleError = throwable;
-                        zstyleErrorTarget = target;
-                    }
-                    log("Me template marker skipped: " + throwable.getClass().getSimpleName() + " "
-                            + throwable.getMessage());
-                }
+                install.attempt("Me template marker", "LayoutZinstantTabMe rendered marker",
+                        this::hookGenericMeTemplate);
             }
-            if (zstyleError != null) {
-                SelfCheckRegistry.markStale(owner, zstyleErrorTarget,
-                        zstyleError.getClass().getSimpleName() + " " + zstyleError.getMessage());
-            } else if (!installedTarget.isEmpty() && (hideZStyle || e2eProbeOk)) {
-                SelfCheckRegistry.markInstalled(owner, installedTarget, 1);
+            String owner = hideZStyle ? FEATURE_ZSTYLE : FEATURE_E2E;
+            if (install.error != null) {
+                SelfCheckRegistry.markStale(owner, install.errorTarget,
+                        install.error.getClass().getSimpleName() + " " + install.error.getMessage());
+            } else if (!install.target.isEmpty() && (hideZStyle || e2eProbeOk)) {
+                SelfCheckRegistry.markInstalled(owner, install.target, 1);
             }
         }
         if (!hideQrWallet && !hideZCloud && !hideZStyle && !hideZBusiness) {
@@ -185,6 +157,27 @@ public final class MeCleanupFeature extends Feature {
         }
     }
 
+    /** The zStyle routes share one self-check row: it shows the first failure, else the last success. */
+    private final class TemplateInstall {
+        Throwable error;
+        String errorTarget = "";
+        String target = "";
+
+        void attempt(String label, String attempted, ThrowingRunnable hook) {
+            try {
+                hook.run();
+                target = attempted;
+                log(label + " installed");
+            } catch (Throwable throwable) {
+                if (error == null) {
+                    error = throwable;
+                    errorTarget = attempted;
+                }
+                log(label + " skipped: " + throwable.getClass().getSimpleName() + " " + throwable.getMessage());
+            }
+        }
+    }
+
     /** Test-only replay action for debug-only headless TabMe verification. */
     static final String BEHAVE_ACTION = "com.ez.zalopatch.behave.ME_REPLAY";
     /** Last builder product, so the probe can replay classification without navigation. */
@@ -197,41 +190,22 @@ public final class MeCleanupFeature extends Feature {
      * per broadcast.
      */
     private void hookBehaveReplay() throws Throwable {
-        android.content.Context context = HookConfig.resolveFallbackContextForHooks();
-        if (context == null) {
-            throw new IllegalStateException("application context unavailable");
-        }
-        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
-            @Override
-            public void onReceive(android.content.Context ignored, android.content.Intent intent) {
-                if (!HookConfig.isDebugCurrentlyEnabled() || intent == null
-                        || !BEHAVE_ACTION.equals(intent.getAction())) {
-                    return;
-                }
-                java.util.List<?> items = lastBuiltItems;
-                if (items == null) {
-                    SelfCheckRegistry.markSuppressed(FEATURE_ITEMS, "behave:me", "items=none");
-                    return;
-                }
-                Object replayed = filterIfNeeded(new java.util.ArrayList<>(items));
-                int kept = replayed instanceof java.util.List
-                        ? ((java.util.List<?>) replayed).size() : 0;
-                SelfCheckRegistry.markSuppressed(FEATURE_ITEMS, "behave:me",
-                        "kept=" + kept + " removed=" + (items.size() - kept));
+        onDebugBroadcast(BEHAVE_ACTION, intent -> {
+            java.util.List<?> items = lastBuiltItems;
+            if (items == null) {
+                SelfCheckRegistry.markSuppressed(FEATURE_ITEMS, "behave:me", "items=none");
+                return;
             }
-        };
-        // Exported: shell-sent test broadcasts cross UIDs (verified on device for the
-        // inbox probe). Harmless by construction: debug-started processes only, debug
-        // re-checked per broadcast, no extras read, classification replay only.
-        androidx.core.content.ContextCompat.registerReceiver(context, receiver,
-                new android.content.IntentFilter(BEHAVE_ACTION),
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
+            Object replayed = filterIfNeeded(new java.util.ArrayList<>(items));
+            int kept = replayed instanceof java.util.List<?> list ? list.size() : 0;
+            SelfCheckRegistry.markSuppressed(FEATURE_ITEMS, "behave:me",
+                    "kept=" + kept + " removed=" + (items.size() - kept));
+        });
     }
 
     /** Debug-only, bounded native observation. No host payload is persisted or fabricated. */
     private void hookE2eProbe() throws Throwable {
-        android.content.Context context = HookConfig.resolveFallbackContextForHooks();
-        if (context == null) throw new IllegalStateException("application context unavailable");
+        onDebugBroadcast(E2E_ACTION, this::receiveE2e);
         // The runner restores this property. Read it once before Me observer hooks attach,
         // so eager native binds are recorded only for an explicit bounded debug run.
         String startupRunId = debugProperty("debug.zalopatch.e2e_run");
@@ -239,60 +213,55 @@ public final class MeCleanupFeature extends Feature {
             e2eActiveRunId = startupRunId;
             touchE2eRun();
         }
-        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
-            @Override
-            public void onReceive(android.content.Context ignored, android.content.Intent intent) {
-                if (!debugPropertyEnabled() || intent == null || !E2E_ACTION.equals(intent.getAction())) return;
-                String runId = intent.getStringExtra("run_id");
-                String phase = intent.getStringExtra("phase");
-                if (runId == null || !e2eRunIdPattern.matcher(runId).matches() || phase == null) return;
-                if (!"snapshot".equals(phase) && !"arm_late_callback".equals(phase)
-                        && !"release_late_callback".equals(phase) && !"template_a_b_a".equals(phase)
-                        && !"reset".equals(phase) && !"cancel".equals(phase)) return;
-                if (!e2eActiveRunId.isEmpty() && !e2eActiveRunId.equals(runId)) return;
-                try {
-                    String detail;
-                    if ("reset".equals(phase)) {
-                        resetE2eState();
-                        e2eActiveRunId = runId;
-                        touchE2eRun();
-                        detail = "{\"reset\":true}";
-                    } else {
-                        if (!e2eObserving() || !runId.equals(e2eActiveRunId)) return;
-                        touchE2eRun();
-                        if ("cancel".equals(phase)) {
-                            resetE2eState();
-                            detail = "{\"cancelled\":true}";
-                        } else if ("arm_late_callback".equals(phase)) {
-                            if (e2eLifecycle != null) return;
-                            releaseE2eCallback();
-                            final long generation = ++e2eArmGeneration;
-                            e2eDelayNextCallback = true;
-                            e2eLateReleaseRejected = false;
-                            e2eHandler.postDelayed(() -> {
-                                if (generation != e2eArmGeneration) return;
-                                e2eDelayNextCallback = false;
-                                releaseE2eCallback();
-                            }, 8000);
-                            detail = "{\"armed\":true}";
-                        } else if ("release_late_callback".equals(phase)) {
-                            detail = releaseE2eCallback();
-                        } else if ("template_a_b_a".equals(phase)) {
-                            startE2eNativeLifecycle(runId, phase);
-                            return;
-                        } else {
-                            detail = e2eSnapshot();
-                        }
-                    }
-                    SelfCheckRegistry.markSuppressed(FEATURE_E2E, "e2e:me:" + runId + ":" + phase, detail);
-                } catch (Throwable failure) {
-                    SelfCheckRegistry.markStatus(FEATURE_E2E, "failed", "e2e:me:" + runId + ":" + phase,
-                            "", failure.getClass().getSimpleName());
+    }
+
+    private void receiveE2e(android.content.Intent intent) {
+        String runId = intent.getStringExtra("run_id");
+        String phase = intent.getStringExtra("phase");
+        if (runId == null || !e2eRunIdPattern.matcher(runId).matches() || phase == null) return;
+        if (!"snapshot".equals(phase) && !"arm_late_callback".equals(phase)
+                && !"release_late_callback".equals(phase) && !"template_a_b_a".equals(phase)
+                && !"reset".equals(phase) && !"cancel".equals(phase)) return;
+        if (!e2eActiveRunId.isEmpty() && !e2eActiveRunId.equals(runId)) return;
+        try {
+            String detail;
+            if ("reset".equals(phase)) {
+                resetE2eState();
+                e2eActiveRunId = runId;
+                touchE2eRun();
+                detail = "{\"reset\":true}";
+            } else {
+                if (!e2eObserving() || !runId.equals(e2eActiveRunId)) return;
+                touchE2eRun();
+                if ("cancel".equals(phase)) {
+                    resetE2eState();
+                    detail = "{\"cancelled\":true}";
+                } else if ("arm_late_callback".equals(phase)) {
+                    if (e2eLifecycle != null) return;
+                    releaseE2eCallback();
+                    final long generation = ++e2eArmGeneration;
+                    e2eDelayNextCallback = true;
+                    e2eLateReleaseRejected = false;
+                    e2eHandler.postDelayed(() -> {
+                        if (generation != e2eArmGeneration) return;
+                        e2eDelayNextCallback = false;
+                        releaseE2eCallback();
+                    }, 8000);
+                    detail = "{\"armed\":true}";
+                } else if ("release_late_callback".equals(phase)) {
+                    detail = releaseE2eCallback();
+                } else if ("template_a_b_a".equals(phase)) {
+                    startE2eNativeLifecycle(runId, phase);
+                    return;
+                } else {
+                    detail = e2eSnapshot();
                 }
             }
-        };
-        androidx.core.content.ContextCompat.registerReceiver(context, receiver,
-                new android.content.IntentFilter(E2E_ACTION), androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
+            SelfCheckRegistry.markSuppressed(FEATURE_E2E, "e2e:me:" + runId + ":" + phase, detail);
+        } catch (Throwable failure) {
+            SelfCheckRegistry.markStatus(FEATURE_E2E, "failed", "e2e:me:" + runId + ":" + phase,
+                    "", failure.getClass().getSimpleName());
+        }
     }
 
     private void touchE2eRun() {
@@ -663,9 +632,7 @@ public final class MeCleanupFeature extends Feature {
     private void hookCurrentTabMeBuilder() throws Throwable {
         Class<?> tabMeClass = XpReflect.findClass(tabMeClass(), classLoader);
         int hooked = XpHooks.hookAllMethods(FEATURE_ITEMS, tabMeClass, currentBuilderMethod(),
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
+                (XpHooks.After) param -> {
                 if (param.getResult() instanceof java.util.List) {
                     lastBuiltItems = (java.util.List<?>) param.getResult();
                 }
@@ -673,8 +640,7 @@ public final class MeCleanupFeature extends Feature {
                 if (filtered != param.getResult()) {
                     param.setResult(filtered);
                 }
-            }
-        }).size();
+                }).size();
         if (hooked == 0) {
             throw new NoSuchMethodError(tabMeClass() + "#" + currentBuilderMethod());
         }
@@ -686,9 +652,7 @@ public final class MeCleanupFeature extends Feature {
 
     private void hookVisibleRowText() {
         XpHooks.hookAllMethods(FEATURE_VISIBLE_ROWS, TextView.class, "setText",
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
+                (XpHooks.After) param -> {
                 if (!(param.thisObject instanceof TextView)) {
                     return;
                 }
@@ -699,27 +663,24 @@ public final class MeCleanupFeature extends Feature {
                 }
                 hideVisibleTextRow(textView, reason);
                 textView.post(() -> hideVisibleTextRow(textView, reason));
-            }
-        });
+                });
     }
 
     private void hookZStyleView() throws Throwable {
         Class<?> viewClass = XpReflect.findClass(zStyleViewClass(), classLoader);
         int hooked = XpHooks.hookAllConstructors(hideZStyle ? FEATURE_ZSTYLE : FEATURE_E2E, viewClass, null,
-                new XpHooks.After() {
-            @Override public void after(XpHooks.HookParam param) {
+                param -> {
                 if (!(param.thisObject instanceof View)) return;
                 View view = (View) param.thisObject;
                 if (hideZStyle) {
-                    zstyleOutcome.afterBind(FEATURE_ZSTYLE, "me_exclusive", view, () -> true);
+                    target(HIDE_ZSTYLE).outcome.afterBind(FEATURE_ZSTYLE, "me_exclusive", view, () -> true);
                     collapseZStyleView(view);
                 }
                 view.post(() -> {
                     if (hideZStyle) collapseZStyleView(view);
                     if (e2eObserving()) e2eExclusiveView = new java.lang.ref.WeakReference<>(view);
                 });
-            }
-        }).size();
+                }).size();
         if (hooked == 0) throw new NoSuchMethodError(zStyleViewClass() + "#<init>");
     }
 
@@ -773,101 +734,97 @@ public final class MeCleanupFeature extends Feature {
         Class<?> layout = XpReflect.findClass("com.zing.zalo.zinstant.ZaloZinstantCommonLayout", classLoader);
         String owner = hideZStyle ? FEATURE_ZSTYLE : FEATURE_E2E;
         Method bindMethod = findTemplateBindMethod(layout);
-        XpHooks.hookMethod(owner, bindMethod, new XpHooks.Before() {
-            @Override public void before(XpHooks.HookParam param) {
-                View wrapper = meTemplateWrapper(param.thisObject);
-                if (wrapper == null) return;
-                templateBinds.put((View) param.thisObject, new Object());
-                int[] prior = e2eObserving() ? collapsedTemplates.get(wrapper) : null;
-                if (prior != null) prior = prior.clone();
-                restoreMeTemplate(wrapper);
-                if (e2eObserving() && param.method instanceof Method) {
-                    e2eNativeBinds.put((View) param.thisObject,
-                            new E2eNativeBind((Method) param.method, param.args, wrapper, prior));
-                }
+        XpHooks.hookMethod(owner, bindMethod, (XpHooks.Before) param -> {
+            View wrapper = meTemplateWrapper(param.thisObject);
+            if (wrapper == null) return;
+            templateBinds.put((View) param.thisObject, new Object());
+            int[] prior = e2eObserving() ? collapsedTemplates.get(wrapper) : null;
+            if (prior != null) prior = prior.clone();
+            restoreMeTemplate(wrapper);
+            if (e2eObserving() && param.method instanceof Method) {
+                e2eNativeBinds.put((View) param.thisObject,
+                        new E2eNativeBind((Method) param.method, param.args, wrapper, prior));
             }
         });
-        int rootHooked = XpHooks.hookAllMethods(owner, layout, "setZinstantRootView", new XpHooks.After() {
-            @Override public void after(XpHooks.HookParam param) {
-                // The full-screen canvas contains the profile as well as promotions. Observe
-                // it for OFF acceptance, but never collapse it as a dedicated zStyle card.
-                if (param.thisObject instanceof View && isFullMeSection((View) param.thisObject)) {
-                    if (hideZStyle && param.args.length > 0 && param.args[0] != null) {
-                        observeZstyleTemplate((View) param.thisObject, (View) param.thisObject,
-                                param.args[0], "me_full_zinstant");
-                    }
-                    if (e2eObserving() && param.args.length > 0 && param.args[0] != null) {
-                        View section = (View) param.thisObject;
-                        Object binding = new Object();
-                        templateBinds.put(section, binding);
-                        E2eTemplateEvent event = new E2eTemplateEvent(section, section,
-                                ZinstantRenderedText.read(param.args[0]), null, binding);
-                        event.callbackCompleted = true;
-                        synchronized (e2eLock) {
-                            e2eEvents.add(event);
-                            while (e2eEvents.size() > 32) e2eEvents.remove(0);
-                        }
-                    }
-                    return;
+        int rootHooked = XpHooks.hookAllMethods(owner, layout, "setZinstantRootView", (XpHooks.After) param -> {
+            // The full-screen canvas contains the profile as well as promotions. Observe
+            // it for OFF acceptance, but never collapse it as a dedicated zStyle card.
+            if (param.thisObject instanceof View && isFullMeSection((View) param.thisObject)) {
+                if (hideZStyle && param.args.length > 0 && param.args[0] != null) {
+                    observeZstyleTemplate((View) param.thisObject, (View) param.thisObject,
+                            param.args[0], "me_full_zinstant");
                 }
-                View wrapper = meTemplateWrapper(param.thisObject);
-                if (wrapper == null || param.args.length == 0 || param.args[0] == null) return;
-                View template = (View) param.thisObject;
-                Object renderedRoot = param.args[0];
-                if (hideZStyle) observeZstyleTemplate(template, wrapper, renderedRoot, "me_template");
-                Object binding = templateBinds.get(template);
-                E2eTemplateEvent captured = null;
-                if (e2eObserving()) {
-                    String rendered = "";
-                    try { rendered = ZinstantRenderedText.read(renderedRoot); }
-                    catch (RuntimeException ignored) { }
-                    captured = new E2eTemplateEvent(template, wrapper, rendered, e2eNativeBinds.get(template), binding);
+                if (e2eObserving() && param.args.length > 0 && param.args[0] != null) {
+                    View section = (View) param.thisObject;
+                    Object binding = new Object();
+                    templateBinds.put(section, binding);
+                    E2eTemplateEvent event = new E2eTemplateEvent(section, section,
+                            ZinstantRenderedText.read(param.args[0]), null, binding);
+                    event.callbackCompleted = true;
                     synchronized (e2eLock) {
-                        e2eEvents.add(captured);
+                        e2eEvents.add(event);
                         while (e2eEvents.size() > 32) e2eEvents.remove(0);
                     }
                 }
-                final E2eTemplateEvent event = captured;
-                // OFF mode adds only a bounded debug observation and never changes geometry.
-                Runnable callback = () -> {
-                    try {
-                        if (templateBinds.get(template) != binding || meTemplateWrapper(template) != wrapper) {
-                            if (event != null && e2eObserving()) event.bindingRejected = true;
-                            return;
-                        }
-                        if (!hideZStyle) return;
-                        String rendered = "";
-                        try {
-                            Object tree = template.getClass().getMethod("getZinstantRootTree").invoke(template);
-                            if (tree != renderedRoot) return;
-                            rendered = ZinstantRenderedText.read(tree);
-                        } catch (ReflectiveOperationException | RuntimeException ignored) {
-                            // A changed host tree leaves the shared template visible.
-                        }
-                        if (!containsZStyleMarker(visibleText(wrapper)) && !containsZStyleMarker(rendered)) {
-                            restoreMeTemplate(wrapper);
-                            return;
-                        }
-                        ViewGroup.LayoutParams params = wrapper.getLayoutParams();
-                        if (!collapsedTemplates.containsKey(wrapper)) {
-                            collapsedTemplates.put(wrapper, new int[]{wrapper.getVisibility(),
-                                    params == null ? ViewGroup.LayoutParams.WRAP_CONTENT : params.height});
-                        }
-                        collapseView(wrapper);
-                        if (event != null && e2eObserving()) event.currentCallbackApplied = true;
-                        reportSuppressed(HIDE_ZSTYLE, "LayoutZinstantTabMe rendered marker", "zstyle=1");
-                    } finally {
-                        if (event != null && e2eObserving()) event.callbackCompleted = true;
-                    }
-                };
-                if (event != null && event.zstyle && hideZStyle && e2eObserving() && e2eDelayNextCallback) {
-                    e2eDelayNextCallback = false;
-                    e2eDelayedCallback = callback;
-                    e2eDelayedEvent = event;
-                    return;
-                }
-                if (hideZStyle || event != null) wrapper.post(callback);
+                return;
             }
+            View wrapper = meTemplateWrapper(param.thisObject);
+            if (wrapper == null || param.args.length == 0 || param.args[0] == null) return;
+            View template = (View) param.thisObject;
+            Object renderedRoot = param.args[0];
+            if (hideZStyle) observeZstyleTemplate(template, wrapper, renderedRoot, "me_template");
+            Object binding = templateBinds.get(template);
+            E2eTemplateEvent captured = null;
+            if (e2eObserving()) {
+                String rendered = "";
+                try { rendered = ZinstantRenderedText.read(renderedRoot); }
+                catch (RuntimeException ignored) { }
+                captured = new E2eTemplateEvent(template, wrapper, rendered, e2eNativeBinds.get(template), binding);
+                synchronized (e2eLock) {
+                    e2eEvents.add(captured);
+                    while (e2eEvents.size() > 32) e2eEvents.remove(0);
+                }
+            }
+            final E2eTemplateEvent event = captured;
+            // OFF mode adds only a bounded debug observation and never changes geometry.
+            Runnable callback = () -> {
+                try {
+                    if (templateBinds.get(template) != binding || meTemplateWrapper(template) != wrapper) {
+                        if (event != null && e2eObserving()) event.bindingRejected = true;
+                        return;
+                    }
+                    if (!hideZStyle) return;
+                    String rendered = "";
+                    try {
+                        Object tree = template.getClass().getMethod("getZinstantRootTree").invoke(template);
+                        if (tree != renderedRoot) return;
+                        rendered = ZinstantRenderedText.read(tree);
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // A changed host tree leaves the shared template visible.
+                    }
+                    if (!containsZStyleMarker(visibleText(wrapper)) && !containsZStyleMarker(rendered)) {
+                        restoreMeTemplate(wrapper);
+                        return;
+                    }
+                    ViewGroup.LayoutParams params = wrapper.getLayoutParams();
+                    if (!collapsedTemplates.containsKey(wrapper)) {
+                        collapsedTemplates.put(wrapper, new int[]{wrapper.getVisibility(),
+                                params == null ? ViewGroup.LayoutParams.WRAP_CONTENT : params.height});
+                    }
+                    HostViews.collapse(wrapper);
+                    if (event != null && e2eObserving()) event.currentCallbackApplied = true;
+                    reportSuppressed(HIDE_ZSTYLE, "LayoutZinstantTabMe rendered marker", "zstyle=1");
+                } finally {
+                    if (event != null && e2eObserving()) event.callbackCompleted = true;
+                }
+            };
+            if (event != null && event.zstyle && hideZStyle && e2eObserving() && e2eDelayNextCallback) {
+                e2eDelayNextCallback = false;
+                e2eDelayedCallback = callback;
+                e2eDelayedEvent = event;
+                return;
+            }
+            if (hideZStyle || event != null) wrapper.post(callback);
         }).size();
         if (rootHooked == 0) {
             throw new NoSuchMethodException(layout.getName() + "#setZinstantRootView");
@@ -875,7 +832,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private void observeZstyleTemplate(View template, View wrapper, Object root, String route) {
-        zstyleOutcome.afterBind(FEATURE_ZSTYLE, route, wrapper, () -> {
+        target(HIDE_ZSTYLE).outcome.afterBind(FEATURE_ZSTYLE, route, wrapper, () -> {
             if (!(isFullMeSection(template) && template == wrapper)
                     && meTemplateWrapper(template) != wrapper) return false;
             try {
@@ -894,10 +851,8 @@ public final class MeCleanupFeature extends Feature {
         }
         // The host's native renderer keeps separate promotional cards and ordinary rows.
         // Existing item and rendered-marker filters then remove only their requested targets.
-        XpHooks.hookMethod(FEATURE_ZSTYLE, predicate, new XpHooks.After() {
-            @Override public void after(XpHooks.HookParam param) {
-                if (Boolean.TRUE.equals(param.getResult())) param.setResult(false);
-            }
+        XpHooks.hookMethod(FEATURE_ZSTYLE, predicate, (XpHooks.After) param -> {
+            if (Boolean.TRUE.equals(param.getResult())) param.setResult(false);
         });
     }
 
@@ -920,17 +875,12 @@ public final class MeCleanupFeature extends Feature {
     private static View meTemplateWrapper(Object value) {
         if (!(value instanceof View) || !"com.zing.zalo.uicontrol.zinstant.ZinstantTabMeItem"
                 .equals(value.getClass().getName())) return null;
-        android.view.ViewParent parent = ((View) value).getParent();
-        for (int depth = 0; parent instanceof View && depth < 8; depth++) {
-            View view = (View) parent;
-            if ("com.zing.zalo.ui.maintab.me.LayoutZinstantTabMe".equals(view.getClass().getName())) return view;
-            parent = view.getParent();
-        }
-        return null;
+        return HostViews.ancestor((View) value, 8, parent ->
+                "com.zing.zalo.ui.maintab.me.LayoutZinstantTabMe".equals(parent.getClass().getName()));
     }
 
     private void collapseZStyleView(View view) {
-        collapseView(view);
+        HostViews.collapse(view);
         if (e2eObserving()) e2eExclusiveView = new java.lang.ref.WeakReference<>(view);
         reportSuppressed(HIDE_ZSTYLE, zStyleViewClass(), "zstyle=1");
     }
@@ -946,38 +896,17 @@ public final class MeCleanupFeature extends Feature {
         }
         View row = findClickableAncestor(textView);
         if (row == null) return;
-        UiOutcomeObserver observer = reason == HIDE_ZSTYLE ? zstyleOutcome
-                : reason == HIDE_QR_WALLET ? qrOutcome : reason == HIDE_ZCLOUD ? cloudOutcome : businessOutcome;
-        observer.afterBind(featureForReason(reason), "me_text_row", row,
+        target(reason).outcome.afterBind(target(reason).feature, "me_text_row", row,
                 () -> hasAncestorClass(textView, tabMeClass()) && findClickableAncestor(textView) == row
                         && visibleTextHideReason(String.valueOf(textView.getText())) == reason);
         if (row.getVisibility() == View.GONE) return;
-        collapseView(row);
-        reportSuppressed(reason, "TabMe visible text", reasonDetail(reason));
+        HostViews.collapse(row);
+        reportSuppressed(reason, "TabMe visible text", target(reason).key + "=1");
     }
 
     private static boolean hasAncestorClass(View view, String className) {
-        if (view == null || className == null || className.isEmpty()) {
-            return false;
-        }
-        android.view.ViewParent parent = view.getParent();
-        int depth = 0;
-        while (parent instanceof View && depth++ < 24) {
-            View parentView = (View) parent;
-            if (className.equals(parentView.getClass().getName())) {
-                return true;
-            }
-            parent = parentView.getParent();
-        }
-        return false;
-    }
-
-    private void markItemStatus(String feature, boolean enabled, String label) {
-        if (enabled) {
-            SelfCheckRegistry.markInstalled(feature, "TabMe cleanup rule", 1);
-        } else {
-            SelfCheckRegistry.markDisabled(feature, label);
-        }
+        return view != null && className != null && !className.isEmpty() && HostViews.ancestor(
+                view, 24, parent -> className.equals(parent.getClass().getName())) != null;
     }
 
     /**
@@ -995,42 +924,34 @@ public final class MeCleanupFeature extends Feature {
      */
     private static final Object ME_ANCHORS_LOCK = new Object();
     private static volatile MeAnchors ME_ANCHORS;
-    private static final java.util.Map<String, Field> ME_FIELDS =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Set<String> ME_FIELD_MISSES =
-            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static final java.util.Map<String, Boolean> ME_SHAPES =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, Field[]> ME_STRING_FIELDS =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static final class MeAnchors {
-        final String idField;
-        final String idValueField;
-        final String titleField;
-        final String summaryField;
-        final MeItemClassifier.Rules rules;
-
-        private MeAnchors() {
-            idField = settingIdField();
-            idValueField = settingIdValueField();
-            titleField = settingTitleField();
-            summaryField = settingSummaryField();
-            rules = new MeItemClassifier.Rules(
-                    qrWalletItemId(),
-                    zCloudItemId(),
-                    markerList("features.me_cleanup.zstyle.text_markers",
-                            MeItemClassifier.DEFAULT_ZSTYLE_MARKERS),
-                    markerList("features.me_cleanup.qr_wallet.text_markers",
-                            MeItemClassifier.DEFAULT_QR_WALLET_MARKERS),
-                    markerList("features.me_cleanup.zcloud.text_markers",
-                            MeItemClassifier.DEFAULT_ZCLOUD_MARKERS),
-                    markerList("features.me_cleanup.zbusiness.text_markers",
-                            MeItemClassifier.DEFAULT_ZBUSINESS_MARKERS));
+    private record MeAnchors(String idField, String idValueField, String titleField, String summaryField,
+            MeItemClassifier.Rules rules) {
+        static MeAnchors read() {
+            return new MeAnchors(
+                    schemaString("symbols.me.setting_id_field"),
+                    schemaString("symbols.me.setting_id_value_field"),
+                    schemaString("symbols.me.setting_title_field"),
+                    schemaString("symbols.me.setting_summary_field"),
+                    new MeItemClassifier.Rules(
+                            itemId("symbols.me.qr_wallet_item_id"), itemId("symbols.me.zcloud_item_id"),
+                            markers("zstyle", MeItemClassifier.DEFAULT_ZSTYLE_MARKERS),
+                            markers("qr_wallet", MeItemClassifier.DEFAULT_QR_WALLET_MARKERS),
+                            markers("zcloud", MeItemClassifier.DEFAULT_ZCLOUD_MARKERS),
+                            markers("zbusiness", MeItemClassifier.DEFAULT_ZBUSINESS_MARKERS)));
         }
 
-        private static java.util.List<String> markerList(String path, String... fallback) {
-            return SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(), path, fallback);
+        private static int itemId(String path) {
+            return SymbolSchema.integer(HookConfig.resolveModuleContextForHooks(), path, -1);
+        }
+
+        private static List<String> markers(String target, String... fallback) {
+            return SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(),
+                    "features.me_cleanup." + target + ".text_markers", fallback);
         }
     }
 
@@ -1040,7 +961,7 @@ public final class MeCleanupFeature extends Feature {
             synchronized (ME_ANCHORS_LOCK) {
                 cached = ME_ANCHORS;
                 if (cached == null) {
-                    cached = new MeAnchors();
+                    cached = MeAnchors.read();
                     ME_ANCHORS = cached;
                 }
             }
@@ -1048,67 +969,25 @@ public final class MeCleanupFeature extends Feature {
         return cached;
     }
 
-    /** Same match rule as the local {@code findField}: first declared field with this name. */
-    private static Field meField(Class<?> owner, String name) {
-        if (owner == null || name == null || name.isEmpty()) {
-            return null;
-        }
-        String key = owner.getName() + "#" + name;
-        Field hit = ME_FIELDS.get(key);
-        if (hit != null) {
-            return hit;
-        }
-        if (ME_FIELD_MISSES.contains(key)) {
-            return null;
-        }
-        Field found;
-        try {
-            found = findField(owner, name);
-        } catch (NoSuchFieldException missing) {
-            ME_FIELD_MISSES.add(key);
-            return null;
-        }
-        found.setAccessible(true);
-        ME_FIELDS.put(key, found);
-        return found;
-    }
-
     private static boolean meShape(Class<?> clazz) {
-        if (clazz == null) {
-            return false;
-        }
-        Boolean cached = ME_SHAPES.get(clazz.getName());
-        if (cached != null) {
-            return cached;
-        }
-        boolean shaped = hasItemShape(clazz);
-        ME_SHAPES.put(clazz.getName(), shaped);
-        return shaped;
+        return clazz != null && ME_SHAPES.computeIfAbsent(clazz.getName(), name -> hasItemShape(clazz));
     }
 
     private static Field[] meStringFields(Class<?> clazz) {
         if (clazz == null) {
             return new Field[0];
         }
-        Field[] cached = ME_STRING_FIELDS.get(clazz.getName());
-        if (cached != null) {
-            return cached;
-        }
-        java.util.List<Field> strings = new java.util.ArrayList<>();
-        for (Class<?> current = clazz; current != null && current != Object.class;
-                current = current.getSuperclass()) {
-            for (Field field : current.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
-                        || field.getType() != String.class) {
-                    continue;
+        return ME_STRING_FIELDS.computeIfAbsent(clazz.getName(), name -> {
+            List<Field> strings = new ArrayList<>();
+            XpReflect.anyInstanceField(clazz, field -> {
+                if (field.getType() == String.class) {
+                    field.setAccessible(true);
+                    strings.add(field);
                 }
-                field.setAccessible(true);
-                strings.add(field);
-            }
-        }
-        Field[] resolved = strings.toArray(new Field[0]);
-        ME_STRING_FIELDS.put(clazz.getName(), resolved);
-        return resolved;
+                return false;
+            });
+            return strings.toArray(new Field[0]);
+        });
     }
 
     private static void recordObservedItems(List<?> items) {
@@ -1142,24 +1021,14 @@ public final class MeCleanupFeature extends Feature {
                 || name.startsWith("kotlin.")) {
             return false;
         }
-        boolean strings = false;
-        boolean idLike = false;
-        for (Class<?> current = clazz; current != null && current != Object.class;
-                current = current.getSuperclass()) {
-            for (Field field : current.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                Class<?> type = field.getType();
-                if (type == String.class) {
-                    strings = true;
-                } else if (type == Integer.TYPE || type == Integer.class
-                        || (!type.isPrimitive() && type.isEnum())) {
-                    idLike = true;
-                }
-            }
-        }
-        return strings && idLike;
+        boolean[] seen = new boolean[2];
+        XpReflect.anyInstanceField(clazz, field -> {
+            Class<?> type = field.getType();
+            if (type == String.class) seen[0] = true;
+            else if (type == Integer.TYPE || type == Integer.class || type.isEnum()) seen[1] = true;
+            return false;
+        });
+        return seen[0] && seen[1];
     }
 
     /**
@@ -1191,91 +1060,29 @@ public final class MeCleanupFeature extends Feature {
         recordObservedItems(originalItems);
         logDebugItems(originalItems);
         List<Object> filteredItems = new ArrayList<>(originalItems.size());
-        int removed = 0;
-        int qrWalletRemoved = 0;
-        int zCloudRemoved = 0;
-        int zStyleRemoved = 0;
-        int zBusinessRemoved = 0;
+        int[] removedByTarget = new int[targets.size()];
         for (Object item : originalItems) {
             int reason = hideReason(item, hideQrWallet, hideZCloud, hideZStyle, hideZBusiness);
-            if (reason != HIDE_NONE) {
-                removed++;
-                if (reason == HIDE_QR_WALLET) {
-                    qrWalletRemoved++;
-                } else if (reason == HIDE_ZCLOUD) {
-                    zCloudRemoved++;
-                } else if (reason == HIDE_ZSTYLE) {
-                    zStyleRemoved++;
-                } else if (reason == HIDE_ZBUSINESS) {
-                    zBusinessRemoved++;
-                }
-            } else {
-                filteredItems.add(item);
-            }
+            if (reason == HIDE_NONE) filteredItems.add(item);
+            else removedByTarget[reason - 1]++;
         }
+        int removed = originalItems.size() - filteredItems.size();
         if (removed > 0 && loggedOnce.compareAndSet(false, true)) {
             log("TabMe items filtered -> kept=" + filteredItems.size() + ", removed=" + removed);
         }
-        if (removed > 0) {
-            if (qrWalletRemoved > 0) {
-                reportSuppressed(HIDE_QR_WALLET, "TabMe item list",
-                        "kept=" + filteredItems.size() + " removed=" + removed + " qr=" + qrWalletRemoved);
-            }
-            if (zCloudRemoved > 0) {
-                reportSuppressed(HIDE_ZCLOUD, "TabMe item list",
-                        "kept=" + filteredItems.size() + " removed=" + removed + " zcloud=" + zCloudRemoved);
-            }
-            if (zStyleRemoved > 0) {
-                reportSuppressed(HIDE_ZSTYLE, "TabMe item list",
-                        "kept=" + filteredItems.size() + " removed=" + removed + " zstyle=" + zStyleRemoved);
-            }
-            if (zBusinessRemoved > 0) {
-                reportSuppressed(HIDE_ZBUSINESS, "TabMe item list",
-                        "kept=" + filteredItems.size() + " removed=" + removed + " zbusiness=" + zBusinessRemoved);
+        for (int i = 0; i < removedByTarget.length; i++) {
+            if (removedByTarget[i] > 0) {
+                reportSuppressed(i + 1, "TabMe item list", "kept=" + filteredItems.size() + " removed=" + removed
+                        + " " + targets.get(i).key + "=" + removedByTarget[i]);
             }
         }
         return removed > 0 ? filteredItems : value;
     }
 
     private void reportSuppressed(int reason, String target, String detail) {
-        String feature = featureForReason(reason);
-        AtomicBoolean reported = reportedFlag(reason);
-        if (feature == null || reported == null || !reported.compareAndSet(false, true)) {
-            return;
+        if (target(reason).reported.compareAndSet(false, true)) {
+            SelfCheckRegistry.markSuppressed(target(reason).feature, target, detail);
         }
-        SelfCheckRegistry.markSuppressed(feature, target, detail);
-    }
-
-    private static String featureForReason(int reason) {
-        if (reason == HIDE_QR_WALLET) {
-            return FEATURE_QR_WALLET;
-        }
-        if (reason == HIDE_ZCLOUD) {
-            return FEATURE_ZCLOUD;
-        }
-        if (reason == HIDE_ZSTYLE) {
-            return FEATURE_ZSTYLE;
-        }
-        if (reason == HIDE_ZBUSINESS) {
-            return FEATURE_ZBUSINESS;
-        }
-        return null;
-    }
-
-    private AtomicBoolean reportedFlag(int reason) {
-        if (reason == HIDE_QR_WALLET) {
-            return reportedQrWallet;
-        }
-        if (reason == HIDE_ZCLOUD) {
-            return reportedZCloud;
-        }
-        if (reason == HIDE_ZSTYLE) {
-            return reportedZStyle;
-        }
-        if (reason == HIDE_ZBUSINESS) {
-            return reportedZBusiness;
-        }
-        return null;
     }
 
     private int visibleTextHideReason(String text) {
@@ -1284,20 +1091,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static View findClickableAncestor(View view) {
-        android.view.ViewParent parent = view.getParent();
-        int depth = 0;
-        while (parent instanceof View && depth++ < 8) {
-            View parentView = (View) parent;
-            if (parentView.isClickable()) {
-                return parentView;
-            }
-            parent = parentView.getParent();
-        }
-        return null;
-    }
-
-    private static String reasonDetail(int reason) {
-        return MeItemClassifier.reasonDetail(reason);
+        return HostViews.ancestor(view, 8, View::isClickable);
     }
 
     private static String visibleText(View view) {
@@ -1342,10 +1136,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static final int HIDE_NONE = MeItemClassifier.HIDE_NONE;
-    private static final int HIDE_QR_WALLET = MeItemClassifier.HIDE_QR_WALLET;
-    private static final int HIDE_ZCLOUD = MeItemClassifier.HIDE_ZCLOUD;
     private static final int HIDE_ZSTYLE = MeItemClassifier.HIDE_ZSTYLE;
-    private static final int HIDE_ZBUSINESS = MeItemClassifier.HIDE_ZBUSINESS;
     private static final int ID_UNKNOWN = MeItemClassifier.ID_UNKNOWN;
 
     private static int hideReason(Object item, boolean hideQrWallet, boolean hideZCloud, boolean hideZStyle, boolean hideZBusiness) {
@@ -1381,10 +1172,7 @@ public final class MeCleanupFeature extends Feature {
 
     private static int currentSettingIdOrSentinel(Object item) {
         try {
-            MeAnchors anchors = meAnchors();
-            Object idEnum = objectField(item, anchors.idField);
-            Object idValue = objectField(idEnum, anchors.idValueField);
-            return idValue instanceof Integer ? (Integer) idValue : ID_UNKNOWN;
+            return settingId(item, ID_UNKNOWN);
         } catch (Throwable ignored) {
             return ID_UNKNOWN;
         }
@@ -1424,7 +1212,7 @@ public final class MeCleanupFeature extends Feature {
         if (isObservedOrShapedItem(item)) {
             try {
                 MeAnchors anchors = meAnchors();
-                return className + "{id=" + getCurrentSettingId(item)
+                return className + "{id=" + settingId(item, -1)
                         + ",title=" + compact(stringField(item, anchors.titleField))
                         + ",desc=" + compact(stringField(item, anchors.summaryField)) + "}";
             } catch (Throwable ignored) {
@@ -1442,20 +1230,10 @@ public final class MeCleanupFeature extends Feature {
         return trimmed.length() > 32 ? trimmed.substring(0, 32) : trimmed;
     }
 
-    private static void collapseView(View view) {
-        view.setVisibility(View.GONE);
-        ViewGroup.LayoutParams layoutParams = view.getLayoutParams();
-        if (layoutParams != null) {
-            layoutParams.height = 0;
-            view.setLayoutParams(layoutParams);
-        }
-    }
-
-    private static int getCurrentSettingId(Object item) throws Throwable {
+    private static int settingId(Object item, int fallback) throws Throwable {
         MeAnchors anchors = meAnchors();
-        Object idEnum = objectField(item, anchors.idField);
-        Object idValue = objectField(idEnum, anchors.idValueField);
-        return idValue instanceof Integer ? (Integer) idValue : -1;
+        Object idValue = objectField(objectField(item, anchors.idField), anchors.idValueField);
+        return idValue instanceof Integer ? (Integer) idValue : fallback;
     }
 
     private static boolean containsZStyleMarker(String value) {
@@ -1471,22 +1249,11 @@ public final class MeCleanupFeature extends Feature {
         if (target == null) {
             return null;
         }
-        Field field = meField(target.getClass(), fieldName);
+        Field field = XpReflect.cachedField(target.getClass(), fieldName);
         if (field == null) {
             throw new NoSuchFieldException(fieldName);
         }
         return field.get(target);
-    }
-
-    private static Field findField(Class<?> startClass, String fieldName) throws NoSuchFieldException {
-        for (Class<?> current = startClass; current != null; current = current.getSuperclass()) {
-            try {
-                return current.getDeclaredField(fieldName);
-            } catch (NoSuchFieldException ignored) {
-                // Try the parent class below.
-            }
-        }
-        throw new NoSuchFieldException(fieldName);
     }
 
     private static String tabMeClass() {
@@ -1503,7 +1270,7 @@ public final class MeCleanupFeature extends Feature {
     }
 
     static boolean zStyleViewExclusive(SymbolProfile active) {
-        JSONObject symbols = active == null || active.root == null ? null : active.root.optJSONObject("symbols");
+        JSONObject symbols = active == null || active.root() == null ? null : active.root().optJSONObject("symbols");
         JSONObject me = symbols == null ? null : symbols.optJSONObject("me");
         // Constructor-wide collapse requires an explicit exclusive zStyle view class;
         // shared or overlay-only Me templates must use rendered-marker filtering.
@@ -1513,32 +1280,6 @@ public final class MeCleanupFeature extends Feature {
     }
 
     private static String currentBuilderMethod() {
-        return schemaString("symbols.me.current_builder_method", "");
-    }
-
-    private static String settingIdField() {
-        return schemaString("symbols.me.setting_id_field", "");
-    }
-
-    private static String settingIdValueField() {
-        return schemaString("symbols.me.setting_id_value_field", "");
-    }
-
-    private static String settingTitleField() {
-        return schemaString("symbols.me.setting_title_field", "");
-    }
-
-    private static String settingSummaryField() {
-        return schemaString("symbols.me.setting_summary_field", "");
-    }
-
-    private static int qrWalletItemId() {
-        return SymbolSchema.integer(HookConfig.resolveModuleContextForHooks(),
-                "symbols.me.qr_wallet_item_id", -1);
-    }
-
-    private static int zCloudItemId() {
-        return SymbolSchema.integer(HookConfig.resolveModuleContextForHooks(),
-                "symbols.me.zcloud_item_id", -1);
+        return schemaString("symbols.me.current_builder_method");
     }
 }

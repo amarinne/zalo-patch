@@ -75,30 +75,18 @@ final class LsposedScopeHelper {
         void requestScope(List<String> packages, ScopeCallback callback);
     }
 
-    static final class Snapshot {
-        final Status status;
-        final List<String> installedTargets;
-        final List<String> currentScope;
-        final List<String> missingTargets;
-        final boolean scopeReadable;
-        final String error;
-        final boolean multiUserProfiles;
-
+    record Snapshot(Status status, List<String> installedTargets, List<String> currentScope,
+            List<String> missingTargets, boolean scopeReadable, String error, boolean multiUserProfiles) {
         Snapshot(Status status, List<String> installedTargets, List<String> currentScope,
                  List<String> missingTargets, boolean scopeReadable, String error) {
             this(status, installedTargets, currentScope, missingTargets, scopeReadable, error, false);
         }
 
-        Snapshot(Status status, List<String> installedTargets, List<String> currentScope,
-                 List<String> missingTargets, boolean scopeReadable, String error,
-                 boolean multiUserProfiles) {
-            this.status = status;
-            this.installedTargets = unmodifiableCopy(installedTargets);
-            this.currentScope = unmodifiableCopy(currentScope);
-            this.missingTargets = unmodifiableCopy(missingTargets);
-            this.scopeReadable = scopeReadable;
-            this.error = error == null ? "" : error;
-            this.multiUserProfiles = multiUserProfiles;
+        Snapshot {
+            installedTargets = unmodifiableCopy(installedTargets);
+            currentScope = unmodifiableCopy(currentScope);
+            missingTargets = unmodifiableCopy(missingTargets);
+            error = error == null ? "" : error;
         }
 
         boolean isVisible() {
@@ -111,34 +99,18 @@ final class LsposedScopeHelper {
         }
     }
 
-    static final class RequestOutcome {
-        final OutcomeKind kind;
-        final List<String> packages;
-        final String detail;
-        final Snapshot snapshot;
-
-        RequestOutcome(OutcomeKind kind, List<String> packages, String detail, Snapshot snapshot) {
-            this.kind = kind;
-            this.packages = unmodifiableCopy(packages);
-            this.detail = detail == null ? "" : detail;
-            this.snapshot = snapshot;
+    record RequestOutcome(OutcomeKind kind, List<String> packages, String detail, Snapshot snapshot) {
+        RequestOutcome {
+            packages = unmodifiableCopy(packages);
+            detail = detail == null ? "" : detail;
         }
     }
 
-    static final class DispatchResult {
-        final String outcome;
-        final boolean requested;
-        final List<String> requestedPackages;
-        final String error;
-        final Snapshot snapshot;
-
-        DispatchResult(String outcome, boolean requested, List<String> requestedPackages,
-                       String error, Snapshot snapshot) {
-            this.outcome = outcome;
-            this.requested = requested;
-            this.requestedPackages = unmodifiableCopy(requestedPackages);
-            this.error = error == null ? "" : error;
-            this.snapshot = snapshot;
+    record DispatchResult(String outcome, boolean requested, List<String> requestedPackages, String error,
+            Snapshot snapshot) {
+        DispatchResult {
+            requestedPackages = unmodifiableCopy(requestedPackages);
+            error = error == null ? "" : error;
         }
     }
 

@@ -65,60 +65,8 @@ public final class DexKitReactionSendFingerprint {
     public static final int UNKNOWN_EMOJI_TYPE = 100;
 
     private static final String STRING = "java.lang.String";
-    private static final String INT = "int";
 
     private DexKitReactionSendFingerprint() {
-    }
-
-    /** One DexKit method hit, reduced to the fields the fingerprint reads. */
-    public static final class MethodHit {
-        public final String owner;
-        public final String name;
-        public final String returnType;
-        public final List<String> paramTypes;
-
-        public MethodHit(String owner, String name, String returnType, List<String> paramTypes) {
-            this.owner = owner == null ? "" : owner;
-            this.name = name == null ? "" : name;
-            this.returnType = returnType == null ? "" : returnType;
-            this.paramTypes = paramTypes == null
-                    ? new ArrayList<String>() : new ArrayList<>(paramTypes);
-        }
-    }
-
-    /** Callback resolution: the listener, the callback method, and the reaction class. */
-    public static final class CallbackResolution {
-        public final String listenerClass;
-        public final String callbackMethod;
-        public final String reactionClass;
-        public final String status;
-
-        CallbackResolution(String listenerClass, String callbackMethod, String reactionClass,
-                           String status) {
-            this.listenerClass = listenerClass == null ? "" : listenerClass;
-            this.callbackMethod = callbackMethod == null ? "" : callbackMethod;
-            this.reactionClass = reactionClass == null ? "" : reactionClass;
-            this.status = status == null ? "" : status;
-        }
-
-        public boolean resolved() {
-            return "resolved".equals(status);
-        }
-    }
-
-    /** Factory resolution: the companion factory method. */
-    public static final class FactoryResolution {
-        public final String factoryMethod;
-        public final String status;
-
-        FactoryResolution(String factoryMethod, String status) {
-            this.factoryMethod = factoryMethod == null ? "" : factoryMethod;
-            this.status = status == null ? "" : status;
-        }
-
-        public boolean resolved() {
-            return "resolved".equals(status);
-        }
     }
 
     /**
@@ -127,39 +75,12 @@ public final class DexKitReactionSendFingerprint {
      * unavailable; the reaction class name is taken from the hit, so a rename needs no
      * remap.
      */
-    public static CallbackResolution evaluateCallback(List<MethodHit> hits,
-                                                      String listenerClass) {
-        if (listenerClass == null || listenerClass.isEmpty()) {
-            return new CallbackResolution("", "", "", "no_listener");
-        }
-        if (hits == null || hits.isEmpty()) {
-            return new CallbackResolution(listenerClass, "", "", "no_callback");
-        }
-        List<MethodHit> matching = new ArrayList<>();
-        for (MethodHit hit : hits) {
-            if (hit == null || !listenerClass.equals(hit.owner) || hit.name.isEmpty()) {
-                continue;
-            }
-            if (!"void".equals(hit.returnType) || hit.paramTypes.size() != 2) {
-                continue;
-            }
-            if (!STRING.equals(hit.paramTypes.get(1))) {
-                continue;
-            }
-            if (!isReactionParameter(hit.paramTypes.get(0))) {
-                continue;
-            }
-            matching.add(hit);
-        }
-        if (matching.isEmpty()) {
-            return new CallbackResolution(listenerClass, "", "", "no_callback");
-        }
-        if (matching.size() > 1) {
-            return new CallbackResolution(listenerClass, "", "", "ambiguous_callback");
-        }
-        MethodHit selected = matching.get(0);
-        return new CallbackResolution(listenerClass, selected.name,
-                selected.paramTypes.get(0), "resolved");
+    public static DexMatch<DexMethod> evaluateCallback(List<DexMethod> hits, String listenerClass) {
+        List<DexMethod> matching = new ArrayList<>(hits);
+        matching.removeIf(hit -> !hit.named() || !listenerClass.equals(hit.owner())
+                || !"void".equals(hit.returnType()) || hit.paramCount() != 2
+                || !isReactionParameter(hit.paramTypes().get(0)) || !STRING.equals(hit.paramTypes().get(1)));
+        return DexMatch.unique(matching, "no_callback", "ambiguous_callback");
     }
 
     /**
@@ -167,49 +88,18 @@ public final class DexKitReactionSendFingerprint {
      * The owner must be the companion class; a factory on any other owner is a wrong
      * receiver and is rejected.
      */
-    public static FactoryResolution evaluateFactory(List<MethodHit> hits, String reactionClass,
-                                                    String companionClass) {
-        if (reactionClass == null || reactionClass.isEmpty()
-                || companionClass == null || companionClass.isEmpty()) {
-            return new FactoryResolution("", "no_companion");
-        }
-        if (hits == null || hits.isEmpty()) {
-            return new FactoryResolution("", "no_factory");
-        }
-        List<MethodHit> matching = new ArrayList<>();
-        for (MethodHit hit : hits) {
-            if (hit == null || !companionClass.equals(hit.owner) || hit.name.isEmpty()) {
-                continue;
-            }
-            if (!reactionClass.equals(hit.returnType)) {
-                continue;
-            }
-            if (hit.paramTypes.size() != 2
-                    || !INT.equals(hit.paramTypes.get(0))
-                    || !STRING.equals(hit.paramTypes.get(1))) {
-                continue;
-            }
-            matching.add(hit);
-        }
-        if (matching.isEmpty()) {
-            return new FactoryResolution("", "no_factory");
-        }
-        if (matching.size() > 1) {
-            return new FactoryResolution("", "ambiguous_factory");
-        }
-        return new FactoryResolution(matching.get(0).name, "resolved");
+    public static DexMatch<DexMethod> evaluateFactory(List<DexMethod> hits, String reactionClass,
+                                                      String companionClass) {
+        List<DexMethod> matching = new ArrayList<>(hits);
+        matching.removeIf(hit -> !hit.named() || !companionClass.equals(hit.owner())
+                || !reactionClass.equals(hit.returnType())
+                || !hit.paramTypes().equals(List.of("int", STRING)));
+        return DexMatch.unique(matching, "no_factory", "ambiguous_factory");
     }
 
     /** A reaction class parameter is a non-primitive, non-String type. */
     public static boolean isReactionParameter(String typeName) {
-        return typeName != null && !typeName.isEmpty()
-                && !isPrimitive(typeName) && !STRING.equals(typeName);
-    }
-
-    private static boolean isPrimitive(String name) {
-        return "boolean".equals(name) || "byte".equals(name) || "char".equals(name)
-                || "short".equals(name) || "int".equals(name) || "long".equals(name)
-                || "float".equals(name) || "double".equals(name) || "void".equals(name);
+        return !typeName.isEmpty() && !STRING.equals(typeName) && !DexMethod.isPrimitive(typeName);
     }
 
     /**

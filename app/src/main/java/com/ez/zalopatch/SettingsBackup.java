@@ -17,19 +17,9 @@ public final class SettingsBackup {
     private static final int FORMAT_VERSION = 2;
     private static final int LEGACY_FORMAT_VERSION = 1;
 
-    static final class BackupData {
-        final Map<String, Object> settings;
-        final NotificationRuleStore.RuleSet rules;
-        final boolean hasRules;
-
-        BackupData(
-                Map<String, Object> settings,
-                NotificationRuleStore.RuleSet rules,
-                boolean hasRules) {
-            this.settings = settings;
-            this.rules = rules;
-            this.hasRules = hasRules;
-        }
+    record BackupData(Map<String, Object> settings, NotificationRuleStore.RuleSet rules, boolean hasRules) {
+        /** Never prints private content. */
+        @Override public String toString() { return "BackupData[settings=" + settings.size() + "]"; }
     }
 
     private SettingsBackup() {

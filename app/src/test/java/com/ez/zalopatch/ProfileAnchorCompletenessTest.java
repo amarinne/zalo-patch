@@ -43,21 +43,21 @@ public final class ProfileAnchorCompletenessTest {
         String bundle = BundledSymbolSchemaJson.json();
         JSONObject root = root();
         SymbolProfile active = SymbolSchema.select(bundle, "Test", newestCode(root));
-        assertTrue(active.validation, active.valid);
-        JSONObject symbols = active.root.getJSONObject("symbols");
+        assertTrue(active.validation(), active.valid());
+        JSONObject symbols = active.root().getJSONObject("symbols");
         List<String> missing = new ArrayList<>();
         List<String> empty = new ArrayList<>();
         for (DexKitAnchors.Anchor anchor : DexKitAnchors.all()) {
-            if (OPTIONAL.containsKey(anchor.path)) {
+            if (OPTIONAL.containsKey(anchor.path())) {
                 continue;
             }
-            Object value = at(symbols, anchor.path);
+            Object value = at(symbols, anchor.path());
             if (value == null) {
-                missing.add(anchor.path);
+                missing.add(anchor.path());
             } else if (value instanceof String && ((String) value).isEmpty()) {
-                empty.add(anchor.path);
+                empty.add(anchor.path());
             } else if (value instanceof JSONArray && ((JSONArray) value).length() == 0) {
-                empty.add(anchor.path);
+                empty.add(anchor.path());
             }
         }
         assertEquals("anchors dropped from the exact profile: " + missing,

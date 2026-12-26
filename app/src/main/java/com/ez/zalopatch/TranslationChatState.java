@@ -8,14 +8,11 @@ public final class TranslationChatState {
     public static final int MAX_PARTNER_WINDOW = 8, MAX_CONTEXT_MESSAGES = 5;
     public enum Kind { UNKNOWN, READABLE, FOREIGN, MIXED }
 
-    public static final class ChatVerdict {
+    public record ChatVerdict(Kind kind, String foreignCode, String offerCode, boolean canOfferIncoming) {
         public static final ChatVerdict EMPTY = new ChatVerdict(Kind.UNKNOWN, "", "", false);
-        public final Kind kind;
-        public final String foreignCode, offerCode;
-        public final boolean canOfferIncoming;
-        public ChatVerdict(Kind kind, String foreignCode, String offerCode, boolean canOfferIncoming) {
-            this.kind = kind; this.foreignCode = Objects.requireNonNullElse(foreignCode, "");
-            this.offerCode = Objects.requireNonNullElse(offerCode, ""); this.canOfferIncoming = canOfferIncoming;
+        public ChatVerdict {
+            foreignCode = Objects.requireNonNullElse(foreignCode, "");
+            offerCode = Objects.requireNonNullElse(offerCode, "");
         }
     }
 
@@ -69,8 +66,8 @@ public final class TranslationChatState {
         boolean hasAscii3 = false;
         synchronized (win) {
             for (Vote v : win.values()) {
-                hasAscii3 |= v.verdict.isUnknown() && v.verdict.asciiWordCount >= 3;
-                for (String code : v.verdict.codes) {
+                hasAscii3 |= v.verdict.isUnknown() && v.verdict.asciiWordCount() >= 3;
+                for (String code : v.verdict.codes()) {
                     counts.merge(counts.keySet().stream().filter(k -> TranslationModes.sameLanguage(k, code)).findFirst().orElse(code), 1, Integer::sum);
                 }
             }

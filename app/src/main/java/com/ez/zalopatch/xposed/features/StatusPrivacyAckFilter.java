@@ -201,24 +201,10 @@ final class StatusPrivacyAckFilter {
         }
     }
 
-    static final class Result {
-        final ArrayList<Object> kept;
-        final int dropped;
-        final int droppedSeen;
-        final int droppedDelivery;
-        final ArrayList<Object> droppedSeenEntries;
-
+    record Result(ArrayList<Object> kept, int dropped, int droppedSeen, int droppedDelivery,
+            ArrayList<Object> droppedSeenEntries) {
         Result(ArrayList<Object> kept, int dropped) {
             this(kept, dropped, dropped, 0, new ArrayList<>());
-        }
-
-        Result(ArrayList<Object> kept, int dropped, int droppedSeen, int droppedDelivery,
-               ArrayList<Object> droppedSeenEntries) {
-            this.kept = kept;
-            this.dropped = dropped;
-            this.droppedSeen = droppedSeen;
-            this.droppedDelivery = droppedDelivery;
-            this.droppedSeenEntries = droppedSeenEntries;
         }
     }
 }

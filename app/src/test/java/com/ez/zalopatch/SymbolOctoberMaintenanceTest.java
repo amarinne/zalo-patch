@@ -46,13 +46,13 @@ public final class SymbolOctoberMaintenanceTest {
     public void maintenanceProfileKeepsReviewedRoutesWithoutAnotherVersionFallback() throws Exception {
         String bundle = BundledSymbolSchemaJson.json();
         SymbolProfile active = SymbolSchema.select(bundle, "Test", 261001905L);
-        assertTrue(active.validation, active.valid);
-        assertEquals(32, active.schemaRevision);
-        assertEquals(261001905L, active.minCode);
-        assertEquals(261001905L, active.maxCode);
+        assertTrue(active.validation(), active.valid());
+        assertEquals(32, active.schemaRevision());
+        assertEquals(261001905L, active.minCode());
+        assertEquals(261001905L, active.maxCode());
         assertEquals("2fe8d3f2bbd3fc923bcf62e4b519e50661176ed79a51aac01be8b39c8ef3994c",
-                active.root.getJSONObject("artifact").getString("base_apk_sha256"));
-        JSONObject symbols = active.root.getJSONObject("symbols");
+                active.root().getJSONObject("artifact").getString("base_apk_sha256"));
+        JSONObject symbols = active.root().getJSONObject("symbols");
         assertEquals("zh1.b0", symbols.getJSONObject("bottom_tabs")
                 .getJSONArray("current_state_classes").getString(0));
         assertEquals("h", symbols.getJSONObject("bottom_tabs")
@@ -65,8 +65,8 @@ public final class SymbolOctoberMaintenanceTest {
         assertEquals("ac2.p2", symbols.getJSONObject("call_recording").getString("callback_class"));
         assertFalse(symbols.getJSONObject("call_recording").has("activity_ready_method"));
         assertFalse(symbols.getJSONObject("me").getBoolean("zstyle_view_exclusive"));
-        assertFalse(SymbolSchema.select(bundle, "Test", 261001904L).valid);
-        assertFalse(SymbolSchema.select(bundle, "Test", 261001906L).valid);
+        assertFalse(SymbolSchema.select(bundle, "Test", 261001904L).valid());
+        assertFalse(SymbolSchema.select(bundle, "Test", 261001906L).valid());
     }
     @Test
     public void nativeMeLayoutBindingIsRestrictedToReviewedOctoberArtifacts() throws Exception {
@@ -92,12 +92,12 @@ public final class SymbolOctoberMaintenanceTest {
     public void exactTwentySixTenZeroTwoProfileKeepsReviewedAnchors() throws Exception {
         String bundle = BundledSymbolSchemaJson.json();
         SymbolProfile active = SymbolSchema.select(bundle, "Test", 261002903L);
-        assertTrue(active.validation, active.valid);
-        assertEquals(35, active.schemaRevision);
-        assertEquals(261002903L, active.minCode);
-        assertEquals(261002903L, active.maxCode);
+        assertTrue(active.validation(), active.valid());
+        assertEquals(35, active.schemaRevision());
+        assertEquals(261002903L, active.minCode());
+        assertEquals(261002903L, active.maxCode());
 
-        JSONObject artifact = active.root.getJSONObject("artifact");
+        JSONObject artifact = active.root().getJSONObject("artifact");
         assertEquals("20f9f4eb76393af3b2a73d6d483ad93b6f69703d645f362c79ddafe592cfacff",
                 artifact.getString("base_apk_sha256"));
         assertEquals("d86efe151e09bf4ca8440cb3bfa0a81be2544f70c78587daf0266dfca2fa25df",
@@ -105,7 +105,7 @@ public final class SymbolOctoberMaintenanceTest {
         assertEquals("base", artifact.getString("hook_code_apk"));
         assertEquals("static-verified", artifact.getString("verification"));
 
-        JSONObject symbols = active.root.getJSONObject("symbols");
+        JSONObject symbols = active.root().getJSONObject("symbols");
         JSONObject recording = symbols.getJSONObject("call_recording");
         assertEquals("md2.r1", recording.getString("callback_class"));
         assertEquals("kj.a", recording.getString("peer_manager_class"));
@@ -145,11 +145,11 @@ public final class SymbolOctoberMaintenanceTest {
                     hasSymbolPath(baseline, path));
         }
 
-        assertFalse(SymbolSchema.select(bundle, "Test", 261002902L).valid);
-        assertFalse(SymbolSchema.select(bundle, "Test", 261002904L).valid);
+        assertFalse(SymbolSchema.select(bundle, "Test", 261002902L).valid());
+        assertFalse(SymbolSchema.select(bundle, "Test", 261002904L).valid());
         SymbolProfile previous = SymbolSchema.select(bundle, "Test", 261001905L);
-        assertTrue(previous.valid);
-        assertEquals(32, previous.schemaRevision);
+        assertTrue(previous.valid());
+        assertEquals(32, previous.schemaRevision());
     }
 
     /**
@@ -160,9 +160,9 @@ public final class SymbolOctoberMaintenanceTest {
     public void exactTwentySixElevenOneProfileMapsZinstantAdBindings() throws Exception {
         SymbolProfile active = SymbolSchema.select(
                 BundledSymbolSchemaJson.json(), "Test", 261101901L);
-        assertTrue(active.validation, active.valid);
-        assertEquals(42, active.schemaRevision);
-        JSONObject zinstant = active.root.getJSONObject("symbols").getJSONObject("zinstant");
+        assertTrue(active.validation(), active.valid());
+        assertEquals(42, active.schemaRevision());
+        JSONObject zinstant = active.root().getJSONObject("symbols").getJSONObject("zinstant");
         assertEquals("com.zing.zalo.ui.widget.ZinstantAdItemView",
                 zinstant.getString("ad_item_view_class"));
         assertEquals("c", zinstant.getString("ad_bind_method"));

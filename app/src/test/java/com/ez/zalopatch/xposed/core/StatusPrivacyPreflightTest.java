@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitCache;
 import com.ez.zalopatch.DexKitChatFingerprint;
 import com.ez.zalopatch.DexKitOverlay;
@@ -57,23 +58,23 @@ public final class StatusPrivacyPreflightTest {
                 .put("message_repository_class", FakeRepository.class.getName())
                 .put("send_ack_method", "E");
         SymbolPreflight.Result checked = SymbolPreflight.inspect(profileForChat(seenOnly), loader);
-        assertTrue(checked.statusPrivacySeenErrors.toString(), checked.statusPrivacySeen);
-        assertFalse(checked.statusPrivacyTyping);
+        assertTrue(checked.errors(PreflightFamily.STATUS_PRIVACY_SEEN).toString(), checked.ok(PreflightFamily.STATUS_PRIVACY_SEEN));
+        assertFalse(checked.ok(PreflightFamily.STATUS_PRIVACY_TYPING));
 
         JSONObject wrongSeparateTyping = new JSONObject(seenOnly.toString())
                 .put("send_typing_class", FakeWrongSeparateTyping.class.getName())
                 .put("send_typing_method", "a");
         SymbolPreflight.Result rejectedTyping =
                 SymbolPreflight.inspect(profileForChat(wrongSeparateTyping), loader);
-        assertTrue(rejectedTyping.statusPrivacySeenErrors.toString(), rejectedTyping.statusPrivacySeen);
-        assertFalse(rejectedTyping.statusPrivacyTyping);
+        assertTrue(rejectedTyping.errors(PreflightFamily.STATUS_PRIVACY_SEEN).toString(), rejectedTyping.ok(PreflightFamily.STATUS_PRIVACY_SEEN));
+        assertFalse(rejectedTyping.ok(PreflightFamily.STATUS_PRIVACY_TYPING));
 
         JSONObject validSplit = new JSONObject(seenOnly.toString())
                 .put("send_typing_class", FakeSplitTyping.class.getName())
                 .put("send_typing_method", "a");
         SymbolPreflight.Result both = SymbolPreflight.inspect(profileForChat(validSplit), loader);
-        assertTrue(both.statusPrivacySeenErrors.toString(), both.statusPrivacySeen);
-        assertTrue(both.statusPrivacyTypingErrors.toString(), both.statusPrivacyTyping);
+        assertTrue(both.errors(PreflightFamily.STATUS_PRIVACY_SEEN).toString(), both.ok(PreflightFamily.STATUS_PRIVACY_SEEN));
+        assertTrue(both.errors(PreflightFamily.STATUS_PRIVACY_TYPING).toString(), both.ok(PreflightFamily.STATUS_PRIVACY_TYPING));
     }
 
     @Test
@@ -83,8 +84,7 @@ public final class StatusPrivacyPreflightTest {
         methods.put(DexKitChatFingerprint.QUERY_SEND_SHAPES,
                 new DexKitBridgeRunner.QueryResult(0, "legacy query failed"));
         DexKitBridgeRunner.QueryResult ackQuery = new DexKitBridgeRunner.QueryResult(1, "");
-        ackQuery.hits.add(new DexKitBridgeRunner.RawHit(FakeRepository.class.getName(), "E", "void",
-                4, Arrays.asList("java.util.List", "boolean", "boolean", "boolean"), false));
+        ackQuery.hits.add(new DexMethod(FakeRepository.class.getName(), "E", "void", Arrays.asList("java.util.List", "boolean", "boolean", "boolean"), false));
         methods.put(DexKitChatFingerprint.QUERY_ACK_METHODS, ackQuery);
         methods.put(DexKitChatFingerprint.QUERY_TYPING_USE_CASE,
                 new DexKitBridgeRunner.QueryResult(0, "typing query failed"));
@@ -151,8 +151,8 @@ public final class StatusPrivacyPreflightTest {
                 .put("online_last_active_method", "lastActive")
                 .put("online_friends_method", "onlineFriends");
         SymbolPreflight.Result ok = SymbolPreflight.inspect(profileForChat(validOnline), loader);
-        assertTrue(ok.statusPrivacySeenErrors.toString(), ok.statusPrivacySeen);
-        assertTrue(ok.statusPrivacyOnlineErrors.toString(), ok.statusPrivacyOnline);
+        assertTrue(ok.errors(PreflightFamily.STATUS_PRIVACY_SEEN).toString(), ok.ok(PreflightFamily.STATUS_PRIVACY_SEEN));
+        assertTrue(ok.errors(PreflightFamily.STATUS_PRIVACY_ONLINE).toString(), ok.ok(PreflightFamily.STATUS_PRIVACY_ONLINE));
 
         Map<String, String> discovered = new LinkedHashMap<>();
         discovered.put(DexKitChatFingerprint.ANCHOR_REPOSITORY_CLASS, FakeRepository.class.getName());

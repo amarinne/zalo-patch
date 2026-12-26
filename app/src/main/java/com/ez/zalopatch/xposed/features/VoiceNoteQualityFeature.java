@@ -46,36 +46,33 @@ public final class VoiceNoteQualityFeature extends Feature {
                 HookConfig.resolveModuleContextForHooks());
         String readerClass = schema.string("symbols.passcode.prefs_int_reader_class", "");
         String readerMethod = schema.string("symbols.passcode.prefs_int_reader_method", "");
-        String target = "source=" + schema.source + " " + readerClass + "#" + readerMethod
+        String target = "source=" + schema.source() + " " + readerClass + "#" + readerMethod
                 + "(I,String,Z)I";
         runGuarded("HQ voice notes", FEATURE, target, () -> {
             Class<?> owner = XpReflect.findClass(readerClass, classLoader);
             Method read = owner.getDeclaredMethod(readerMethod,
                     int.class, String.class, boolean.class);
             read.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, read, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (param.args == null || param.args.length < 2
-                            || !(param.args[1] instanceof String key)
-                            || !VoiceNoteQualityDecision.isManagedKey(key)) {
-                        return;
-                    }
-                    if (!HookConfig.isEnabled(Tweaks.KEY_HQ_VOICE_NOTES)
-                            || param.hasThrowable()
-                            || !(param.getResult() instanceof Number number)) {
-                        return;
-                    }
-                    int nativeValue = number.intValue();
-                    int effective = VoiceNoteQualityDecision.effectiveInt(true, key, nativeValue);
-                    if (effective == nativeValue) {
-                        return;
-                    }
-                    param.setResult(effective);
-                    SelfCheckRegistry.incrementHit(FEATURE,
-                            readerClass + "#" + readerMethod,
-                            key + "=" + effective);
+            XpHooks.hookMethod(FEATURE, read, (XpHooks.After) param -> {
+                if (param.args == null || param.args.length < 2
+                        || !(param.args[1] instanceof String key)
+                        || !VoiceNoteQualityDecision.isManagedKey(key)) {
+                    return;
                 }
+                if (!HookConfig.isEnabled(Tweaks.KEY_HQ_VOICE_NOTES)
+                        || param.hasThrowable()
+                        || !(param.getResult() instanceof Number number)) {
+                    return;
+                }
+                int nativeValue = number.intValue();
+                int effective = VoiceNoteQualityDecision.effectiveInt(true, key, nativeValue);
+                if (effective == nativeValue) {
+                    return;
+                }
+                param.setResult(effective);
+                SelfCheckRegistry.incrementHit(FEATURE,
+                        readerClass + "#" + readerMethod,
+                        key + "=" + effective);
             });
             SelfCheckRegistry.markInstalled(FEATURE, target, 1);
         });

@@ -113,19 +113,19 @@ final class DexKitProfileComparison {
                     + " detail=" + scan.errorDetail());
             return;
         }
-        Map<String, String> resolved = new LinkedHashMap<>(scan.entry().extended);
+        Map<String, String> resolved = new LinkedHashMap<>(scan.entry().extended());
         Map<String, String> rawResolved = scan.rawExtended() != null
                 ? scan.rawExtended() : new LinkedHashMap<>();
-        if (!scan.entry().adBind.isEmpty()) {
-            resolved.put("symbols.zinstant.ad_bind_method", scan.entry().adBind);
+        if (!scan.entry().adBind().isEmpty()) {
+            resolved.put("symbols.zinstant.ad_bind_method", scan.entry().adBind());
         }
-        if (!scan.entry().feedBind.isEmpty()) {
-            resolved.put("symbols.zinstant.feed_bind_method", scan.entry().feedBind);
+        if (!scan.entry().feedBind().isEmpty()) {
+            resolved.put("symbols.zinstant.feed_bind_method", scan.entry().feedBind());
         }
         StringBuilder famSummary = new StringBuilder();
-        for (Map.Entry<String, DexKitFamilyState.State> item : scan.entry().families.entrySet()) {
+        for (Map.Entry<String, DexKitFamilyState.State> item : scan.entry().families().entrySet()) {
             if (famSummary.length() > 0) famSummary.append(' ');
-            famSummary.append(item.getKey()).append('=').append(item.getValue().status);
+            famSummary.append(item.getKey()).append('=').append(item.getValue().status());
         }
         XpLog.i("ZaloPatch: DexKit compare families (" + scan.durationMs() + "ms) " + famSummary);
         JSONObject symbols = SymbolSchema.bundledSymbolsForVersion(context, versionCode);
@@ -134,13 +134,13 @@ final class DexKitProfileComparison {
         int missing = 0;
         int unprofiled = 0;
         for (DexKitAnchors.Anchor anchor : DexKitAnchors.all()) {
-            String actual = resolved.get(anchor.path);
-            String expected = expectedAnchorValue(symbols, anchor.path);
+            String actual = resolved.get(anchor.path());
+            String expected = expectedAnchorValue(symbols, anchor.path());
             if (actual == null || actual.isEmpty()) {
                 missing++;
                 if (!expected.isEmpty()) {
-                    String raw = rawResolved.get(anchor.path);
-                    XpLog.i("ZaloPatch: DexKit compare MISSING " + anchor.path
+                    String raw = rawResolved.get(anchor.path());
+                    XpLog.i("ZaloPatch: DexKit compare MISSING " + anchor.path()
                             + " profile=" + expected
                             + (raw == null || raw.isEmpty() ? "" : " raw=" + raw + " (preflight_dropped)"));
                 }
@@ -148,13 +148,13 @@ final class DexKitProfileComparison {
             }
             if (expected.isEmpty()) {
                 unprofiled++;
-                XpLog.i("ZaloPatch: DexKit compare " + anchor.path
+                XpLog.i("ZaloPatch: DexKit compare " + anchor.path()
                         + " = " + actual + " (no profile value)");
             } else if (expected.equals(actual) || expected.equals(simpleName(actual))) {
                 agree++;
             } else {
                 disagree++;
-                XpLog.i("ZaloPatch: DexKit compare DISAGREE " + anchor.path
+                XpLog.i("ZaloPatch: DexKit compare DISAGREE " + anchor.path()
                         + " dexkit=" + actual + " profile=" + expected);
             }
         }

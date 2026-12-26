@@ -11,6 +11,7 @@ import com.ez.zalopatch.DexKitCache;
 import com.ez.zalopatch.DexKitMirror;
 import com.ez.zalopatch.DexKitPilotPolicy;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
+import com.ez.zalopatch.DexMatch;
 import com.ez.zalopatch.EmbeddedConfig;
 import com.ez.zalopatch.HashUtils;
 import com.ez.zalopatch.HookConfig;
@@ -27,15 +28,7 @@ final class DexKitScanTransport {
     private static final AtomicBoolean FAMILY_SCAN_KICKED = new AtomicBoolean(false);
     private static volatile CachedHeaderDigest cachedHeaderDigest;
 
-    private static final class CachedHeaderDigest {
-        final String key;
-        final String digest;
-
-        CachedHeaderDigest(String key, String digest) {
-            this.key = key;
-            this.digest = digest;
-        }
-    }
+    private record CachedHeaderDigest(String key, String digest) {}
 
     private DexKitScanTransport() {
     }
@@ -57,26 +50,16 @@ final class DexKitScanTransport {
         }
     }
 
-    static List<DexKitZinstantFingerprint.MethodHit> withViewFlags(
-            ClassLoader loader, String anchor, DexKitBridgeRunner.QueryResult result) {
-        List<DexKitZinstantFingerprint.MethodHit> hits = new ArrayList<>();
-        if (result == null) {
-            return hits;
-        }
-        String owner = DexKitZinstantFingerprint.expectedOwner(anchor);
-        boolean viewBoundary = false;
-        boolean hasConstructor = false;
+    static DexMatch<String> zinstantBinder(ClassLoader loader, String anchor,
+                                           DexKitBridgeRunner.QueryResult result) {
+        boolean constructibleView = false;
         try {
-            Class<?> view = Class.forName(owner, false, loader);
-            viewBoundary = android.view.View.class.isAssignableFrom(view);
-            hasConstructor = view.getDeclaredConstructors().length > 0;
+            Class<?> view = Class.forName(DexKitZinstantFingerprint.expectedOwner(anchor), false, loader);
+            constructibleView = android.view.View.class.isAssignableFrom(view)
+                    && view.getDeclaredConstructors().length > 0;
         } catch (Throwable ignored) {
         }
-        for (DexKitBridgeRunner.RawHit raw : result.hits) {
-            hits.add(new DexKitZinstantFingerprint.MethodHit(raw.className, raw.methodName,
-                    raw.returnTypeName, raw.paramCount, viewBoundary, hasConstructor));
-        }
-        return hits;
+        return DexKitZinstantFingerprint.evaluate(anchor, result.hits, constructibleView);
     }
 
     static void clearCache(Context context) {
@@ -195,9 +178,9 @@ final class DexKitScanTransport {
         DexKitMirror.Claim claim = DexKitMirror.claimFromMirror(
                 DexKitMirror.readBudget(), mirrorScope(host), System.currentTimeMillis());
         Bundle mirror = new Bundle();
-        mirror.putBoolean("allowed", claim.allowed);
-        mirror.putString("reason", claim.reason.isEmpty() ? "mirror budget" : claim.reason);
-        mirror.putInt("failures", claim.failures);
+        mirror.putBoolean("allowed", claim.allowed());
+        mirror.putString("reason", claim.reason().isEmpty() ? "mirror budget" : claim.reason());
+        mirror.putInt("failures", claim.failures());
         return new ClaimResult(mirror, null);
     }
 
@@ -358,9 +341,9 @@ final class DexKitScanTransport {
                     BuildConfig.VERSION_CODE)) {
                 read.entry = entry;
             }
-            read.scanAllowed = claim.allowed;
-            read.scanFailures = claim.failures;
-            read.scanReason = claim.reason;
+            read.scanAllowed = claim.allowed();
+            read.scanFailures = claim.failures();
+            read.scanReason = claim.reason();
             return read;
         } catch (Throwable ignored) {
             return null;
@@ -373,22 +356,11 @@ final class DexKitScanTransport {
                 BuildConfig.VERSION_CODE);
     }
 
-    static final class HostIdentity {
-        final long versionCode;
-        final long lastUpdateTime;
-        final String sourceDir;
-        final long apkSize;
-        final String headerDigest;
-        final ClassLoader loader;
-
-        HostIdentity(long versionCode, long lastUpdateTime, String sourceDir, long apkSize,
-                     String headerDigest, ClassLoader loader) {
-            this.versionCode = versionCode;
-            this.lastUpdateTime = lastUpdateTime;
-            this.sourceDir = sourceDir == null ? "" : sourceDir;
-            this.apkSize = apkSize;
-            this.headerDigest = headerDigest == null ? "" : headerDigest;
-            this.loader = loader;
+    record HostIdentity(long versionCode, long lastUpdateTime, String sourceDir, long apkSize,
+            String headerDigest, ClassLoader loader) {
+        HostIdentity {
+            sourceDir = sourceDir == null ? "" : sourceDir;
+            headerDigest = headerDigest == null ? "" : headerDigest;
         }
     }
 

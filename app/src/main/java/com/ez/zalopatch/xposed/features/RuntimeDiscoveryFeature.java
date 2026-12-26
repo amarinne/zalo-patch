@@ -117,9 +117,7 @@ public final class RuntimeDiscoveryFeature extends Feature {
             return;
         }
         XpHooks.hookAllMethods(FEATURE_DISCOVERY, recyclerViewClass, "setAdapter",
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
+                (XpHooks.After) param -> {
                 if (param.args.length < 1 || param.args[0] == null) {
                     return;
                 }
@@ -137,8 +135,7 @@ public final class RuntimeDiscoveryFeature extends Feature {
                 // Lists are usually empty at setAdapter time; re-dump after data loads so we
                 // capture the real conversation item classes + category fields.
                 scheduleDeferredDump(param.thisObject, adapter, adapterClass);
-            }
-        });
+                });
         log("Anchored on RecyclerView.setAdapter for adapter discovery");
         SelfCheckRegistry.markInstalled(FEATURE_DISCOVERY, "RecyclerView.setAdapter", 1);
     }
@@ -154,12 +151,9 @@ public final class RuntimeDiscoveryFeature extends Feature {
             return;
         }
         try {
-            ((android.view.View) recyclerView).postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    log("DEFERRED re-dump of " + adapterClass);
-                    dumpAdapter(adapter, adapterClass, surfaceForAdapter(recyclerView, adapter));
-                }
+            ((android.view.View) recyclerView).postDelayed(() -> {
+                log("DEFERRED re-dump of " + adapterClass);
+                dumpAdapter(adapter, adapterClass, surfaceForAdapter(recyclerView, adapter));
             }, 5000);
         } catch (Throwable ignored) {
         }
@@ -262,9 +256,7 @@ public final class RuntimeDiscoveryFeature extends Feature {
             return;
         }
         XpHooks.hookAllMethods(FEATURE_DISCOVERY, viewPagerClass, "setAdapter",
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
+                (XpHooks.After) param -> {
                 if (param.args.length < 1 || param.args[0] == null) {
                     return;
                 }
@@ -278,8 +270,7 @@ public final class RuntimeDiscoveryFeature extends Feature {
                 if (emittedSurfaceCandidates.add(candidate)) {
                     emitCandidate(candidate + " fields=[" + describeFieldTypes(adapterClass) + "]");
                 }
-            }
-        });
+                });
         SelfCheckRegistry.markInstalled(FEATURE_DISCOVERY, "com.zing.v4.view.ViewPager.setAdapter", 1);
     }
 
@@ -475,32 +466,29 @@ public final class RuntimeDiscoveryFeature extends Feature {
             SelfCheckRegistry.markStale(FEATURE_DISCOVERY, className, "surface unavailable");
             return;
         }
-        XpHooks.hookAllConstructors(FEATURE_DISCOVERY, clazz, null, new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!dumpedViews.add(className)) {
-                    return;
+        XpHooks.hookAllConstructors(FEATURE_DISCOVERY, clazz, null, param -> {
+            if (!dumpedViews.add(className)) {
+                return;
+            }
+            try {
+                Object instance = param.thisObject;
+                log("VIEW " + className);
+                SelfCheckRegistry.markSuppressed(FEATURE_DISCOVERY, "view constructor", className);
+                String fields = describeFields(instance);
+                String methods = describeMethods(instance.getClass());
+                log("  fields -> " + fields);
+                log("  methods -> " + methods);
+                emitEvidence("surface", "VIEW " + className + "\nfields -> " + fields
+                        + "\nmethods -> " + methods);
+                if (MAIN_TAB_VIEW_CLASS.equals(className)) {
+                    emitMainTabCandidates(instance.getClass());
+                } else if (TAB_ME_VIEW_CLASS.equals(className)) {
+                    emitCandidate("me_view=" + className
+                            + " fields=[" + describeFieldTypes(instance.getClass()) + "]");
                 }
-                try {
-                    Object instance = param.thisObject;
-                    log("VIEW " + className);
-                    SelfCheckRegistry.markSuppressed(FEATURE_DISCOVERY, "view constructor", className);
-                    String fields = describeFields(instance);
-                    String methods = describeMethods(instance.getClass());
-                    log("  fields -> " + fields);
-                    log("  methods -> " + methods);
-                    emitEvidence("surface", "VIEW " + className + "\nfields -> " + fields
-                            + "\nmethods -> " + methods);
-                    if (MAIN_TAB_VIEW_CLASS.equals(className)) {
-                        emitMainTabCandidates(instance.getClass());
-                    } else if (TAB_ME_VIEW_CLASS.equals(className)) {
-                        emitCandidate("me_view=" + className
-                                + " fields=[" + describeFieldTypes(instance.getClass()) + "]");
-                    }
-                } catch (Throwable throwable) {
-                    SelfCheckRegistry.markFailed(FEATURE_DISCOVERY, className, throwable);
-                    log(className + " dump failed: " + throwable.getClass().getSimpleName());
-                }
+            } catch (Throwable throwable) {
+                SelfCheckRegistry.markFailed(FEATURE_DISCOVERY, className, throwable);
+                log(className + " dump failed: " + throwable.getClass().getSimpleName());
             }
         });
     }

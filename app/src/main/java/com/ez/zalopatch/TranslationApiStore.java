@@ -25,8 +25,4 @@ public final class TranslationApiStore {
                 ? EmbeddedConfig.saveTranslationApiRaw(context, encoded)
                 : SettingsStore.save(context, java.util.Collections.singletonMap(PREF_KEY, encoded));
     }
-
-    public static TranslationApiConfig loadForHooks() {
-        return TranslationApiConfig.decode(HookConfig.readBlob(MIRROR_KEY));
-    }
 }

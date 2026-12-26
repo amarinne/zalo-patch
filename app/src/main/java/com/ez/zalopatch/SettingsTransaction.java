@@ -115,24 +115,6 @@ final class SettingsTransaction {
         }
     }
 
-    static boolean ensureRepaired(SharedPreferences prefs) {
-        if (prefs == null) {
-            return false;
-        }
-        synchronized (REPAIRS) {
-            return ensureRepairedLocked(prefs);
-        }
-    }
-
-    static void clearRepair(SharedPreferences prefs) {
-        if (prefs == null) {
-            return;
-        }
-        synchronized (REPAIRS) {
-            REPAIRS.remove(prefs);
-        }
-    }
-
     private static boolean ensureRepairedLocked(SharedPreferences prefs) {
         Map<String, Object> repair = REPAIRS.get(prefs);
         if (repair == null) {

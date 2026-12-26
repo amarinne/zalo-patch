@@ -7,40 +7,14 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class SymbolProfile {
+public record SymbolProfile(JSONObject root, String json, String source, int schemaVersion, int schemaRevision,
+        int minCode, int maxCode, String validation, boolean valid, boolean bundleValid,
+        long installedVersionCode, int profileCount, String supportedVersionCodes) {
     public static final int SUPPORTED_BUNDLE_VERSION = 1;
     public static final int SUPPORTED_SCHEMA_VERSION = 1;
 
-    public final JSONObject root;
-    public final String json;
-    public final String source;
-    public final int schemaVersion;
-    public final int schemaRevision;
-    public final int minCode;
-    public final int maxCode;
-    public final String validation;
-    public final boolean valid;
-    public final boolean bundleValid;
-    public final long installedVersionCode;
-    public final int profileCount;
-    public final String supportedVersionCodes;
-
-    SymbolProfile(JSONObject root, String json, String source, int schemaVersion, int schemaRevision,
-                  int minCode, int maxCode, String validation, boolean valid, boolean bundleValid,
-                  long installedVersionCode, int profileCount, String supportedVersionCodes) {
-        this.root = root;
-        this.json = json;
-        this.source = source;
-        this.schemaVersion = schemaVersion;
-        this.schemaRevision = schemaRevision;
-        this.minCode = minCode;
-        this.maxCode = maxCode;
-        this.validation = validation;
-        this.valid = valid;
-        this.bundleValid = bundleValid;
-        this.installedVersionCode = installedVersionCode;
-        this.profileCount = profileCount;
-        this.supportedVersionCodes = supportedVersionCodes == null ? "" : supportedVersionCodes;
+    public SymbolProfile {
+        supportedVersionCodes = supportedVersionCodes == null ? "" : supportedVersionCodes;
     }
 
     static SymbolProfile invalid(String source, String json, String validation, boolean bundleValid,
@@ -238,26 +212,6 @@ public final class SymbolProfile {
         return values;
     }
 
-    public String settingString(String key, String field, String fallback) {
-        JSONObject settings = object("ui.settings");
-        JSONObject item = settings == null ? null : settings.optJSONObject(key);
-        if (item == null) {
-            return fallback;
-        }
-        String value = item.optString(field, "");
-        return value.isEmpty() ? fallback : value;
-    }
-
-    public String sectionString(String section, String field, String fallback) {
-        JSONObject sections = object("ui.sections");
-        JSONObject item = sections == null ? null : sections.optJSONObject(section);
-        if (item == null) {
-            return fallback;
-        }
-        String value = item.optString(field, "");
-        return value.isEmpty() ? fallback : value;
-    }
-
     Object value(String path) {
         if (path == null || path.isEmpty()) {
             return null;
@@ -275,10 +229,5 @@ public final class SymbolProfile {
             current = object.opt(part);
         }
         return current == JSONObject.NULL ? null : current;
-    }
-
-    private JSONObject object(String path) {
-        Object value = value(path);
-        return value instanceof JSONObject ? (JSONObject) value : null;
     }
 }

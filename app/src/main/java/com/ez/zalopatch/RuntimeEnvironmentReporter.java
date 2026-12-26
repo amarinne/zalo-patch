@@ -9,17 +9,7 @@ import android.util.Log;
  * companion app. Performs zero independent framework classification.
  */
 public final class RuntimeEnvironmentReporter {
-    private static volatile boolean latestReported;
-
     private RuntimeEnvironmentReporter() {
-    }
-
-    public static RuntimeEnvironment.Framework latestFramework() {
-        return RuntimeEnvironment.Framework.fromLoader(RuntimeMode.current().loader);
-    }
-
-    public static boolean hasLatestReport() {
-        return latestReported;
     }
 
     public static void report(Context context) {
@@ -28,18 +18,17 @@ public final class RuntimeEnvironmentReporter {
         }
         RuntimeMode.Decision mode = RuntimeMode.isResolved()
                 ? RuntimeMode.current() : RuntimeMode.resolve(context);
-        RuntimeEnvironment.Framework framework = RuntimeEnvironment.Framework.fromLoader(mode.loader);
+        RuntimeEnvironment.Framework framework = RuntimeEnvironment.Framework.fromLoader(mode.loader());
         long zaloVersion = SymbolSchema.installedZaloVersionCode(context);
-        latestReported = true;
         if (mode.isHostOwned()) {
             return;
         }
         Bundle extras = new Bundle();
         extras.putString("framework", framework.value());
         extras.putString("framework_name", RuntimeMode.frameworkName());
-        extras.putString("runtime_mode", mode.loader.wireValue);
-        extras.putString("config_owner", mode.owner.wireValue);
-        extras.putString("runtime_evidence", mode.evidence);
+        extras.putString("runtime_mode", mode.loader().wireValue);
+        extras.putString("config_owner", mode.owner().wireValue);
+        extras.putString("runtime_evidence", mode.evidence());
         extras.putInt("module_version_code", BuildConfig.VERSION_CODE);
         extras.putLong("zalo_version_code", zaloVersion);
         Context providerContext = HookConfig.resolveModuleContextForHooks();

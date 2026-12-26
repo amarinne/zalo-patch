@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitCallConfirmFingerprint;
 import com.ez.zalopatch.DexKitChatLimitsFingerprint;
 import com.ez.zalopatch.DexKitConversationProtectionFingerprint;
@@ -11,7 +12,6 @@ import com.zing.zalo.control.ContactProfile;
 import org.json.JSONObject;
 import org.junit.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
@@ -53,26 +53,26 @@ public final class DexKitChatErgonomicsResolverTest {
 
         Map<String, DexKitBridgeRunner.QueryResult> strings = new LinkedHashMap<>();
         strings.put(DexKitCallConfirmFingerprint.QUERY_MAKE_CALL, result(
-                new DexKitBridgeRunner.RawHit(TestPresenter.class.getName(), "e4", "void", 4,
+                new DexMethod(TestPresenter.class.getName(), "e4", "void",
                         Arrays.asList(TestCallType.class.getName(), "int",
                                 DexKitCallConfirmFingerprint.CONTACT_PROFILE,
                                 DexKitCallConfirmFingerprint.JSON_OBJECT),
                         false)));
         strings.put(DexKitCallConfirmFingerprint.QUERY_GROUP_CALL, result(
-                new DexKitBridgeRunner.RawHit(TestPresenter.class.getName(), "p4", "void", 0,
+                new DexMethod(TestPresenter.class.getName(), "p4", "void",
                         Collections.emptyList(), false)));
         strings.put(DexKitCallConfirmFingerprint.QUERY_JOIN_GROUP_CALL, result(
-                new DexKitBridgeRunner.RawHit(TestPresenter.class.getName(), "R0", "void", 5,
+                new DexMethod(TestPresenter.class.getName(), "R0", "void",
                         Arrays.asList("java.lang.String", "java.lang.String", "int", "int", "int"),
                         false)));
         strings.put(DexKitConversationProtectionFingerprint.QUERY_SCREENSHOT_GUARD, result(
-                new DexKitBridgeRunner.RawHit(TestGuard.class.getName(), "a", "void", 1,
+                new DexMethod(TestGuard.class.getName(), "a", "void",
                         Collections.singletonList("boolean"), false)));
         strings.put(DexKitChatLimitsFingerprint.QUERY_QM_CAP, result(
-                new DexKitBridgeRunner.RawHit(TestQmStore.class.getName(), "c", "boolean", 0,
+                new DexMethod(TestQmStore.class.getName(), "c", "boolean",
                         Collections.emptyList(), false)));
         strings.put(DexKitChatLimitsFingerprint.QUERY_QM_LIMIT, result(
-                new DexKitBridgeRunner.RawHit(TestQmLimit.class.getName(), "a", "int", 0,
+                new DexMethod(TestQmLimit.class.getName(), "a", "int",
                         Collections.emptyList(), true)));
 
         Map<String, String> diag = new LinkedHashMap<>();
@@ -96,9 +96,9 @@ public final class DexKitChatErgonomicsResolverTest {
 
         // Ambiguous candidates fail closed.
         strings.put(DexKitConversationProtectionFingerprint.QUERY_SCREENSHOT_GUARD, result(
-                new DexKitBridgeRunner.RawHit(TestGuard.class.getName(), "a", "void", 1,
+                new DexMethod(TestGuard.class.getName(), "a", "void",
                         Collections.singletonList("boolean"), false),
-                new DexKitBridgeRunner.RawHit(TestGuard.class.getName(), "b", "void", 1,
+                new DexMethod(TestGuard.class.getName(), "b", "void",
                         Collections.singletonList("boolean"), false)));
         assertThrows(IllegalArgumentException.class,
                 () -> DexKitChatErgonomicsResolvers.resolveConversationProtection(host, strings, diag));
@@ -107,13 +107,7 @@ public final class DexKitChatErgonomicsResolverTest {
     @Test
     public void completeExactCoverageRequiresAllThreeNewFamilies() throws Exception {
         SymbolPreflight.Result checked = new SymbolPreflight.Result();
-        for (Field field : SymbolPreflight.Result.class.getDeclaredFields()) {
-            if (field.getType() == boolean.class) field.setBoolean(checked, true);
-        }
-        for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
-                : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
-            checked.videoAds.put(route, true);
-        }
+        for (PreflightFamily family : PreflightFamily.values()) checked.set(family, true);
         Method select = SymbolSchema.class.getDeclaredMethod("select", String.class, String.class, long.class);
         select.setAccessible(true);
         SymbolProfile exact = (SymbolProfile) select.invoke(null,
@@ -121,22 +115,22 @@ public final class DexKitChatErgonomicsResolverTest {
                         new JSONObject(), "static-verified").toString(), "fixture", 1L);
         assertTrue(DexKitFamilyResolver.completeExactCoverage(exact, checked));
 
-        checked.callConfirm = false;
+        checked.set(PreflightFamily.CALL_CONFIRM, false);
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
-        checked.callConfirm = true;
+        checked.set(PreflightFamily.CALL_CONFIRM, true);
 
-        checked.conversationProtection = false;
+        checked.set(PreflightFamily.CONVERSATION_PROTECTION, false);
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
-        checked.conversationProtection = true;
+        checked.set(PreflightFamily.CONVERSATION_PROTECTION, true);
 
-        checked.chatLimits = false;
+        checked.set(PreflightFamily.CHAT_LIMITS, false);
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
-        checked.chatLimits = true;
+        checked.set(PreflightFamily.CHAT_LIMITS, true);
 
         assertTrue(DexKitFamilyResolver.completeExactCoverage(exact, checked));
     }
 
-    private static DexKitBridgeRunner.QueryResult result(DexKitBridgeRunner.RawHit... hits) {
+    private static DexKitBridgeRunner.QueryResult result(DexMethod... hits) {
         DexKitBridgeRunner.QueryResult qr = new DexKitBridgeRunner.QueryResult(hits.length, "");
         Collections.addAll(qr.hits, hits);
         return qr;

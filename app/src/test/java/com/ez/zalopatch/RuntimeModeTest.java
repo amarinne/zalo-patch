@@ -23,14 +23,14 @@ public final class RuntimeModeTest {
     public void classifiesExplicitWrapperMetadataFirst() {
         RuntimeMode.Decision integrated = RuntimeMode.classify(
                 new RuntimeMode.Signals(false, null, true, false, false, true));
-        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, integrated.loader);
-        assertEquals(RuntimeMode.ConfigOwner.HOST, integrated.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, integrated.loader());
+        assertEquals(RuntimeMode.ConfigOwner.HOST, integrated.owner());
         assertTrue(integrated.isHostOwned());
 
         RuntimeMode.Decision manager = RuntimeMode.classify(
                 new RuntimeMode.Signals(true, null, true, false, true, false));
-        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, manager.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, manager.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, manager.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, manager.owner());
         assertFalse(manager.isHostOwned());
     }
 
@@ -38,8 +38,8 @@ public final class RuntimeModeTest {
     public void conflictingWrapperAndAssetSignalsFailClosedToUnknownCompanion() {
         RuntimeMode.Decision conflict = RuntimeMode.classify(
                 new RuntimeMode.Signals(false, true, true, false, true, false));
-        assertEquals(RuntimeMode.Loader.UNKNOWN, conflict.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, conflict.owner);
+        assertEquals(RuntimeMode.Loader.UNKNOWN, conflict.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, conflict.owner());
         assertFalse(conflict.isHostOwned());
     }
 
@@ -47,41 +47,41 @@ public final class RuntimeModeTest {
     public void fallsBackToAssetConfigThenLspatchMarkersAndModulePath() {
         RuntimeMode.Decision assetIntegrated = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, false, false, false, false, false));
-        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, assetIntegrated.loader);
-        assertEquals(RuntimeMode.ConfigOwner.HOST, assetIntegrated.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, assetIntegrated.loader());
+        assertEquals(RuntimeMode.ConfigOwner.HOST, assetIntegrated.owner());
 
         RuntimeMode.Decision assetManager = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, true, false, false, false, false));
-        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, assetManager.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, assetManager.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, assetManager.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, assetManager.owner());
 
         RuntimeMode.Decision markerIntegrated = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, null, true, false, true, false));
-        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, markerIntegrated.loader);
-        assertEquals(RuntimeMode.ConfigOwner.HOST, markerIntegrated.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, markerIntegrated.loader());
+        assertEquals(RuntimeMode.ConfigOwner.HOST, markerIntegrated.owner());
 
         RuntimeMode.Decision markerManager = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, null, true, false, false, true));
-        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, markerManager.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, markerManager.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, markerManager.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, markerManager.owner());
 
         RuntimeMode.Decision markerUnknown = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, null, true, false, false, false));
-        assertEquals(RuntimeMode.Loader.UNKNOWN, markerUnknown.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, markerUnknown.owner);
+        assertEquals(RuntimeMode.Loader.UNKNOWN, markerUnknown.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, markerUnknown.owner());
     }
 
     @Test
     public void lsposedAndEmptySignalsSelectCompanionOwner() {
         RuntimeMode.Decision lsposed = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, null, false, true, false, true));
-        assertEquals(RuntimeMode.Loader.LSPOSED, lsposed.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, lsposed.owner);
+        assertEquals(RuntimeMode.Loader.LSPOSED, lsposed.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, lsposed.owner());
 
         RuntimeMode.Decision none = RuntimeMode.classify(
                 new RuntimeMode.Signals(null, null, false, false, false, false));
-        assertEquals(RuntimeMode.Loader.UNKNOWN, none.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, none.owner);
+        assertEquals(RuntimeMode.Loader.UNKNOWN, none.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, none.owner());
     }
 
     @Test
@@ -140,21 +140,21 @@ public final class RuntimeModeTest {
     public void api102WithObfuscatedLsposedClassesResolvesLsposedConsistently() {
         RuntimeMode.Decision decision = RuntimeMode.classify(new RuntimeMode.Signals(
                 null, null, false, false, false, false, true, false, 102));
-        assertEquals(RuntimeMode.Loader.LSPOSED, decision.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, decision.owner);
+        assertEquals(RuntimeMode.Loader.LSPOSED, decision.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, decision.owner());
         assertEquals(RuntimeEnvironment.Framework.LSPOSED,
-                RuntimeEnvironment.Framework.fromLoader(decision.loader));
+                RuntimeEnvironment.Framework.fromLoader(decision.loader()));
         assertFalse(decision.hasLspatchEvidence());
 
         RuntimeMode.Decision apiOnly = RuntimeMode.classify(new RuntimeMode.Signals(
                 null, null, false, false, false, false, false, false, 102));
-        assertEquals(RuntimeMode.Loader.LSPOSED, apiOnly.loader);
-        assertEquals("libxposed_api_102", apiOnly.evidence);
+        assertEquals(RuntimeMode.Loader.LSPOSED, apiOnly.loader());
+        assertEquals("libxposed_api_102", apiOnly.evidence());
 
         RuntimeMode.Decision conflict = RuntimeMode.classify(new RuntimeMode.Signals(
                 false, true, true, false, false, false, false, true, 102));
-        assertEquals(RuntimeMode.Loader.UNKNOWN, conflict.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, conflict.owner);
+        assertEquals(RuntimeMode.Loader.UNKNOWN, conflict.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, conflict.owner());
         assertTrue(conflict.hasLspatchEvidence());
     }
 
@@ -251,14 +251,14 @@ public final class RuntimeModeTest {
 
         RuntimeMode.Decision npatchManager = RuntimeMode.classify(new RuntimeMode.Signals(
                 null, null, false, false, false, true, false, true, 102));
-        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, npatchManager.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, npatchManager.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, npatchManager.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, npatchManager.owner());
         assertTrue(npatchManager.hasLspatchEvidence());
 
         RuntimeMode.Decision npatchIntegrated = RuntimeMode.classify(new RuntimeMode.Signals(
                 null, null, false, false, true, false, false, true, 102));
-        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, npatchIntegrated.loader);
-        assertEquals(RuntimeMode.ConfigOwner.HOST, npatchIntegrated.owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, npatchIntegrated.loader());
+        assertEquals(RuntimeMode.ConfigOwner.HOST, npatchIntegrated.owner());
         assertTrue(npatchIntegrated.isHostOwned());
     }
 }

@@ -57,8 +57,8 @@ final class SymbolCatalogCache {
 
     static boolean canReplace(SymbolCatalogContract.Entry current,
                               SymbolCatalogContract.Entry candidate) {
-        return current == null || candidate.sequence > current.sequence
-                || (candidate.sequence == current.sequence && candidate.digest.equals(current.digest));
+        return current == null || candidate.sequence() > current.sequence()
+                || (candidate.sequence() == current.sequence() && candidate.digest().equals(current.digest()));
     }
 
     static synchronized void clear(Context context) {

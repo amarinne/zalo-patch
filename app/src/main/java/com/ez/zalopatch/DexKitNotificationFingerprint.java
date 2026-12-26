@@ -55,30 +55,10 @@ public final class DexKitNotificationFingerprint {
         }
     }
 
-    public static final class Hit {
-        public final String owner, name, returnType;
-        public final int paramCount;
-        public final boolean isStatic, hasExpectedConstructor;
-
-        public Hit(String owner, String name, String returnType, int paramCount,
-                   boolean isStatic, boolean hasExpectedConstructor) {
-            this.owner = owner == null ? "" : owner;
-            this.name = name == null ? "" : name;
-            this.returnType = returnType == null ? "" : returnType;
-            this.paramCount = paramCount;
-            this.isStatic = isStatic;
-            this.hasExpectedConstructor = hasExpectedConstructor;
-        }
-    }
-
     /** Requires a unique toString() match whose owner declares a verified InputDataHolder ctor. */
-    public static Hit select(int matchCount, List<Hit> hits, String error) {
-        if (error == null || !error.isEmpty() || hits == null
-                || matchCount != hits.size() || matchCount != 1) return null;
-        Hit hit = hits.get(0);
-        return hit != null && !hit.owner.isEmpty() && "toString".equals(hit.name)
-                && "java.lang.String".equals(hit.returnType) && hit.paramCount == 0
-                && !hit.isStatic && hit.hasExpectedConstructor ? hit : null;
+    public static boolean isInputHolder(DexMethod hit, Class<?> owner) {
+        return hit.named() && "toString".equals(hit.name()) && hit.hasShape(false, "java.lang.String")
+                && inputHolderConstructor(owner) != null;
     }
 
     /** Verified all-boolean constructor of Zalo's notification {@code InputDataHolder}. */

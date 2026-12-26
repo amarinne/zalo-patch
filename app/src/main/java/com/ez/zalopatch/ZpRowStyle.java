@@ -32,29 +32,7 @@ final class ZpRowStyle {
         LAST
     }
 
-    static final class Chip {
-        final String text;
-        final int colorRes;
-
-        Chip(String text, @ColorRes int colorRes) {
-            this.text = text;
-            this.colorRes = colorRes;
-        }
-
-        @Override
-        public boolean equals(Object other) {
-            if (!(other instanceof Chip)) {
-                return false;
-            }
-            Chip chip = (Chip) other;
-            return colorRes == chip.colorRes && text.equals(chip.text);
-        }
-
-        @Override
-        public int hashCode() {
-            return text.hashCode() * 31 + colorRes;
-        }
-    }
+    record Chip(String text, @ColorRes int colorRes) {}
 
     private Shape shape = Shape.SINGLE;
 

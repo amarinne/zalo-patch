@@ -19,11 +19,6 @@ public final class VideoAdsTargets {
     private VideoAdsTargets() { }
 
     public static DexKitVideoAdsFingerprint.Candidate candidate(ClassLoader loader,
-            String owner, String markerName) throws Exception {
-        return candidate(loader, owner, markerName, java.util.Collections.emptyList());
-    }
-
-    public static DexKitVideoAdsFingerprint.Candidate candidate(ClassLoader loader,
             String owner, String markerName, List<String> implementationNames) throws Exception {
         Class<?> type = Class.forName(owner, false, loader);
         if (!View.class.isAssignableFrom(type) || type.isInterface()) {
@@ -32,7 +27,7 @@ public final class VideoAdsTargets {
         List<DexKitVideoAdsFingerprint.MethodShape> methods = shapes(type);
         DexKitVideoAdsFingerprint.MethodShape marker = null;
         for (DexKitVideoAdsFingerprint.MethodShape method : methods) {
-            if (method.name.equals(markerName)) marker = method;
+            if (method.name().equals(markerName)) marker = method;
         }
         boolean concrete = !Modifier.isAbstract(type.getModifiers());
         if (concrete) constructor(type);
@@ -46,7 +41,7 @@ public final class VideoAdsTargets {
             }
             constructor(implementation);
             implementations.add(new DexKitVideoAdsFingerprint.Candidate(name, null, true,
-                    shapes(implementation)));
+                    shapes(implementation), List.of()));
         }
         return new DexKitVideoAdsFingerprint.Candidate(owner, marker, concrete, methods, implementations);
     }

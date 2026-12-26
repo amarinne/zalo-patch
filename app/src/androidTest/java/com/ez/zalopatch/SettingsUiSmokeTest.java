@@ -599,7 +599,7 @@ public final class SettingsUiSmokeTest
             assertNotNull(child.getOnPreferenceChangeListener());
             String renderedSummary = String.valueOf(child.getSummary());
             SymbolProfile schema = SymbolSchema.active(activity);
-            if (schema.valid) {
+            if (schema.valid()) {
                 String accessor = schema.string("symbols.telemetry.analytics_event_accessor", "");
                 String databaseClass = schema.string("symbols.telemetry.analytics_db_class", "");
                 String symbol = databaseClass + "#" + accessor + "()";
@@ -689,14 +689,14 @@ public final class SettingsUiSmokeTest
                 }
             });
             assertNotNull(captured[0]);
-            assertEquals(SettingsChanges.generation(activity), captured[0].generation);
+            assertEquals(SettingsChanges.generation(activity), captured[0].generation());
             assertTrue(tweaks.edit().putString(ConfigSnapshot.KEY, captured[0].encode()).commit());
-            FrameworkConfig.acknowledge(activity, captured[0].id);
+            FrameworkConfig.acknowledge(activity, captured[0].id());
             assertEquals(0, SettingsChanges.pendingCount(activity));
             for (String key : Tweaks.TELEMETRY_KEYS) {
                 assertTrue(TweakStore.isEnabled(activity, key));
                 assertEquals("Cleared generation must describe the saved value for " + key,
-                        "true", captured[0].values.get(key));
+                        "true", captured[0].values().get(key));
             }
         } finally {
             restorePreferences(tweaks, originalTweaks);

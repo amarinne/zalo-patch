@@ -90,29 +90,26 @@ public final class StrangerNotificationFeature extends Feature {
                 return;
             }
             reader.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, reader, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    try {
-                        if (!HookConfig.isEnabled(Tweaks.KEY_NOTIFICATION_ENABLE_STRANGER_ALERTS)
-                                || param.hasThrowable() || param.args == null
-                                || param.args.length != 2
-                                || !(param.args[0] instanceof String)
-                                || !(param.args[1] instanceof Number)
-                                || !(param.getResult() instanceof Number)) {
-                            return;
-                        }
-                        if (!DexKitRemoteConfigFingerprint.STRANGER_BOX_NOTI_KEY.equals(
-                                param.args[0])) {
-                            return;
-                        }
-                        param.setResult(1);
-                        SelfCheckRegistry.incrementHit(FEATURE, target,
-                                "enabled stranger-box notifications");
-                    } catch (Throwable throwable) {
-                        SelfCheckRegistry.markFailed(FEATURE, target, throwable);
-                        XpLog.e("ZaloPatch: stranger notification override failed", throwable);
+            XpHooks.hookMethod(FEATURE, reader, (XpHooks.After) param -> {
+                try {
+                    if (!HookConfig.isEnabled(Tweaks.KEY_NOTIFICATION_ENABLE_STRANGER_ALERTS)
+                            || param.hasThrowable() || param.args == null
+                            || param.args.length != 2
+                            || !(param.args[0] instanceof String)
+                            || !(param.args[1] instanceof Number)
+                            || !(param.getResult() instanceof Number)) {
+                        return;
                     }
+                    if (!DexKitRemoteConfigFingerprint.STRANGER_BOX_NOTI_KEY.equals(
+                            param.args[0])) {
+                        return;
+                    }
+                    param.setResult(1);
+                    SelfCheckRegistry.incrementHit(FEATURE, target,
+                            "enabled stranger-box notifications");
+                } catch (Throwable throwable) {
+                    SelfCheckRegistry.markFailed(FEATURE, target, throwable);
+                    XpLog.e("ZaloPatch: stranger notification override failed", throwable);
                 }
             });
             SelfCheckRegistry.markInstalled(FEATURE, target, 1);

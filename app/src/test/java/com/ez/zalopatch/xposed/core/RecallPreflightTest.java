@@ -11,7 +11,6 @@ import com.zing.zalo.db.zadb.wrapper.ZdbApiCode;
 import org.json.JSONObject;
 import org.junit.Test;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -97,17 +96,17 @@ public final class RecallPreflightTest {
         assertTrue(preflight(route()));
         SymbolPreflight.Result checked = SymbolPreflight.inspect(profile(route()),
                 getClass().getClassLoader());
-        assertTrue(checked.recallErrors.toString(), checked.recall);
-        assertFalse(checked.statusPrivacySeen);
-        assertFalse(checked.statusPrivacyTyping);
-        assertTrue(DexKitOverlayPreflight.familyStates(profile(route()),
-                getClass().getClassLoader(), route(), null).recall);
+        assertTrue(checked.errors(PreflightFamily.RECALL).toString(), checked.ok(PreflightFamily.RECALL));
+        assertFalse(checked.ok(PreflightFamily.STATUS_PRIVACY_SEEN));
+        assertFalse(checked.ok(PreflightFamily.STATUS_PRIVACY_TYPING));
+        assertTrue(DexKitOverlayPreflight.armedFamilies(checked, profile(route()),
+                getClass().getClassLoader(), route(), null).contains(PreflightFamily.RECALL));
         Map<String, String> incomplete = route();
         incomplete.remove(DexKitRecallFingerprint.PREFIX + "writer_method");
         SymbolPreflight.Result rejected = SymbolPreflight.inspect(profile(incomplete),
                 getClass().getClassLoader());
-        assertFalse(rejected.recall);
-        assertEquals(checked.chatReaction, rejected.chatReaction);
+        assertFalse(rejected.ok(PreflightFamily.RECALL));
+        assertEquals(checked.ok(PreflightFamily.CHAT_REACTION), rejected.ok(PreflightFamily.CHAT_REACTION));
     }
 
     @Test
@@ -134,17 +133,10 @@ public final class RecallPreflightTest {
     @Test
     public void otherwiseCompleteExactProfileStillNeedsMissingRecall() throws Exception {
         SymbolPreflight.Result checked = new SymbolPreflight.Result();
-        for (Field field : SymbolPreflight.Result.class.getDeclaredFields()) {
-            if (field.getType() == boolean.class) {
-                field.setBoolean(checked, true);
-            }
-        }
-        for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
-            checked.videoAds.put(route, Boolean.TRUE);
-        }
+        for (PreflightFamily family : PreflightFamily.values()) checked.set(family, true);
         SymbolProfile exact = profile(route());
         assertTrue(DexKitFamilyResolver.completeExactCoverage(exact, checked));
-        checked.recall = false;
+        checked.set(PreflightFamily.RECALL, false);
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
     }
 

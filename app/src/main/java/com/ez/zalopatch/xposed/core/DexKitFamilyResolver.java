@@ -15,7 +15,6 @@ import com.ez.zalopatch.DexKitFamilyState;
 import com.ez.zalopatch.DexKitInboxFingerprint;
 import com.ez.zalopatch.DexKitMeFingerprint;
 import com.ez.zalopatch.DexKitMediaFingerprint;
-import com.ez.zalopatch.DexKitMiniChatFingerprint;
 import com.ez.zalopatch.DexKitNotificationFingerprint;
 import com.ez.zalopatch.DexKitOriginalPhotoFingerprint;
 import com.ez.zalopatch.DexKitOverlay;
@@ -24,7 +23,6 @@ import com.ez.zalopatch.DexKitPilotPolicy;
 import com.ez.zalopatch.DexKitReactionSendFingerprint;
 import com.ez.zalopatch.DexKitRecallFingerprint;
 import com.ez.zalopatch.DexKitRemoteConfigFingerprint;
-import com.ez.zalopatch.DexKitSaveMediaFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
 import com.ez.zalopatch.DexKitStoryFingerprint;
 import com.ez.zalopatch.DexKitTelemetryFingerprint;
@@ -33,7 +31,7 @@ import com.ez.zalopatch.DexKitUpdatePopupsFingerprint;
 import com.ez.zalopatch.DexKitVideoAdsFingerprint;
 import com.ez.zalopatch.DexKitWebviewFingerprint;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
-import com.ez.zalopatch.FingerprintResolver;
+import com.ez.zalopatch.DexMatch;
 import com.ez.zalopatch.HashUtils;
 import com.ez.zalopatch.SymbolProfile;
 import com.ez.zalopatch.SymbolSchema;
@@ -68,24 +66,10 @@ final class DexKitFamilyResolver {
     }
 
     /** Overlay outcome consumed by {@code MainFeatures} for family gating. */
-    static final class Result {
-        final boolean adopted;
-        final SymbolPreflight.Result preflight;
-        final DexKitOverlayPreflight.FamilyStates families;
-        final Map<String, String> resolved;
-
-        Result(boolean adopted, SymbolPreflight.Result preflight, DexKitOverlayPreflight.FamilyStates families,
-               Map<String, String> resolved) {
-            this.adopted = adopted;
-            this.preflight = preflight;
-            this.families = families == null ? new DexKitOverlayPreflight.FamilyStates() : families;
-            this.resolved = resolved == null
-                    ? new LinkedHashMap<String, String>() : resolved;
-        }
-
+    record Result(boolean adopted, SymbolPreflight.Result preflight, Set<PreflightFamily> families,
+            Map<String, String> resolved) {
         static Result empty() {
-            return new Result(false, null, new DexKitOverlayPreflight.FamilyStates(),
-                    new LinkedHashMap<String, String>());
+            return new Result(false, null, Collections.emptySet(), new LinkedHashMap<>());
         }
     }
 
@@ -93,7 +77,7 @@ final class DexKitFamilyResolver {
                           SymbolPreflight.Result exactPreflight, SymbolProfile fallback) {
         long started = System.nanoTime();
         if (completeExactCoverage(exact, exactPreflight)) {
-            DexKitTrace.startup(exact.installedVersionCode, "exact", "covered", started);
+            DexKitTrace.startup(exact.installedVersionCode(), "exact", "covered", started);
             // Profile syntax alone does not prove coverage. Partial exact profiles
             // leave the remaining families eligible for bound DexKit discovery.
             SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "disabled", "exact profile in use",
@@ -110,7 +94,7 @@ final class DexKitFamilyResolver {
         boolean bound = read != null && read.entry != null
                 && DexKitScanTransport.cacheBinds(read.entry, host);
         if (!bound) {
-            DexKitTrace.startup(host.versionCode, "cache", read == null ? "unavailable"
+            DexKitTrace.startup(host.versionCode(), "cache", read == null ? "unavailable"
                     : read.entry == null ? "miss" : "stale", started);
             SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "stale",
                     read == null ? "no transport" : "no cache",
@@ -123,25 +107,25 @@ final class DexKitFamilyResolver {
         }
         DexKitCache.Entry checked = DexKitFamilyRetry.preflight(read.entry,
                 DexKitOverlayPreflight.preflightFilter(context, host, loader, read.entry, exact, fallback));
-        boolean adOk = checked.adBind.isEmpty()
-                || DexKitScanTransport.preflights(loader, checked.adBind, "");
-        boolean feedOk = checked.feedBind.isEmpty()
-                || DexKitScanTransport.preflights(loader, "", checked.feedBind);
+        boolean adOk = checked.adBind().isEmpty()
+                || DexKitScanTransport.preflights(loader, checked.adBind(), "");
+        boolean feedOk = checked.feedBind().isEmpty()
+                || DexKitScanTransport.preflights(loader, "", checked.feedBind());
         if (!adOk || !feedOk) {
-            Map<String, DexKitFamilyState.State> states = new LinkedHashMap<>(checked.families);
+            Map<String, DexKitFamilyState.State> states = new LinkedHashMap<>(checked.families());
             DexKitFamilyState.State old = states.get("zinstant");
             states.put("zinstant", new DexKitFamilyState.State("preflight_rejected",
-                    old == null ? 0 : old.attempts));
-            checked = new DexKitCache.Entry(checked.versionCode, checked.codeDigest,
-                    checked.headerDigest, checked.lastUpdateTime, checked.apkSize,
-                    checked.queryRevision, checked.resolverFormat, checked.moduleVersion,
-                    adOk ? checked.adBind : "", feedOk ? checked.feedBind : "", false,
-                    "preflight_rejected", checked.matchAd, checked.matchFeed,
-                    checked.scanDurationMs, checked.scannedAt, checked.partialAttempts,
-                    checked.extended, states);
+                    old == null ? 0 : old.attempts()));
+            checked = new DexKitCache.Entry(checked.versionCode(), checked.codeDigest(),
+                    checked.headerDigest(), checked.lastUpdateTime(), checked.apkSize(),
+                    checked.queryRevision(), checked.resolverFormat(), checked.moduleVersion(),
+                    adOk ? checked.adBind() : "", feedOk ? checked.feedBind() : "", false,
+                    "preflight_rejected", checked.matchAd(), checked.matchFeed(),
+                    checked.scanDurationMs(), checked.scannedAt(), checked.partialAttempts(),
+                    checked.extended(), states);
         }
         Result active = activate(context, loader, host, checked, exact, fallback);
-        DexKitTrace.startup(host.versionCode, "cache", active.adopted ? "adopted" : "rejected", started);
+        DexKitTrace.startup(host.versionCode(), "cache", active.adopted ? "adopted" : "rejected", started);
         DexKitTrace.families(checked, Collections.emptySet());
         // Preserve healthy families while recovery runs. The existing provider/mirror
         // claim and global failure backoff still guard every native scan.
@@ -153,59 +137,40 @@ final class DexKitFamilyResolver {
 
     static boolean completeExactCoverage(SymbolProfile exact,
                                                  SymbolPreflight.Result checked) {
-        if (exact == null || !exact.valid || checked == null) return false;
-        return checked.inboxMedia && checked.inboxCategories && checked.me
-                && checked.bottomTabs && checked.zinstantMessage && checked.zinstantFeed
-                && checked.statusPrivacySeen && checked.statusPrivacyTyping
-                && checked.statusPrivacyOnline
-                && checked.storySeen && checked.storySuggested
-                && checked.passcodeGrace && checked.backupScheduled
-                && checked.webviewExternalize && checked.telemetryDao && checked.remoteConfig
-                && checked.callRecording
-                && checked.inboxRows && checked.bottomTabsSymbols && checked.chatReaction
-                && checked.zinstantSymbols() && checked.originalPhoto && checked.adtima && checked.storyAds
-                && checked.reactionSend && checked.recall && checked.miniChat
-                && checked.translation && checked.notifications && checked.updatePopups
-                && checked.callConfirm && checked.conversationProtection && checked.chatLimits
-                && checked.saveMedia && allVideoAds(checked);
-    }
-
-    private static boolean allVideoAds(SymbolPreflight.Result checked) {
-        for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
-            if (!Boolean.TRUE.equals(checked.videoAds.get(route))) return false;
-        }
-        return true;
+        if (exact == null || !exact.valid() || checked == null) return false;
+        return checked.resolved() == checked.total();
     }
 
     private static Result activate(Context context, ClassLoader loader,
                                    DexKitScanTransport.HostIdentity host,
                                    DexKitCache.Entry entry, SymbolProfile exact,
                                    SymbolProfile fallback) {
-        JSONObject merged = DexKitOverlayPreflight.composeSymbols(exact, fallback, entry.extended,
-                entry.adBind, entry.feedBind);
+        JSONObject merged = DexKitOverlayPreflight.composeSymbols(exact, fallback, entry.extended(),
+                entry.adBind(), entry.feedBind());
         String signer = DexKitOverlayPreflight.signerSha256(context);
         SymbolProfile overlay = SymbolSchema.dexkitOverlayForHooks(
-                DexKitOverlay.buildProfile(host.versionCode, entry.codeDigest, signer, merged,
+                DexKitOverlay.buildProfile(host.versionCode(), entry.codeDigest(), signer, merged,
                         "static-verified"),
-                host.versionCode);
+                host.versionCode());
         if (overlay == null) {
             SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "stale", "overlay invalid", "", "");
             return Result.empty();
         }
         SymbolPreflight.Result preflight = SymbolPreflight.inspect(overlay, loader);
-        DexKitOverlayPreflight.FamilyStates families = DexKitOverlayPreflight.familyStates(overlay, loader, entry.extended, exact);
+        Set<PreflightFamily> families = DexKitOverlayPreflight.armedFamilies(
+                preflight, overlay, loader, entry.extended(), exact);
         if (preflight.resolved() == 0) {
             SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "stale", "overlay resolved nothing",
                     preflight.breakdown(), "");
             return Result.empty();
         }
-        SymbolSchema.adoptForHooks(overlay, host.versionCode);
-        int resolved = DexKitOverlay.countResolved(merged, entry.extended);
+        SymbolSchema.adoptForHooks(overlay, host.versionCode());
+        int resolved = DexKitOverlay.countResolved(merged, entry.extended());
         SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "ok",
                 preflight.resolved() + "/" + preflight.total() + " families, "
                         + resolved + " dexkit anchors",
                 preflight.breakdown(), "");
-        return new Result(true, preflight, families, new LinkedHashMap<>(entry.extended));
+        return new Result(true, preflight, families, new LinkedHashMap<>(entry.extended()));
     }
 
     private static void maybeScanInBackground(Context context,
@@ -261,7 +226,7 @@ final class DexKitFamilyResolver {
         }
         try (DexKitScanTransport.ClaimResult heldClaim = claimResult) {
             if (claim == null || !claim.getBoolean("allowed", false)) {
-                DexKitTrace.startup(host.versionCode, "claim", "deferred", started);
+                DexKitTrace.startup(host.versionCode(), "claim", "deferred", started);
                 String reason = claim == null ? "scan unavailable"
                         : claim.getString("reason", "scan unavailable");
                 boolean inProgress = reason.contains("already in progress");
@@ -316,7 +281,7 @@ final class DexKitFamilyResolver {
         DexKitCache.Entry entry;
         try {
             Future<String> digestFuture = pool.submit(
-                    () -> HashUtils.sha256(new File(host.sourceDir)));
+                    () -> HashUtils.sha256(new File(host.sourceDir())));
             String loadError;
             try {
                 loadError = DexKitBridgeRunner.ensureLoaded();
@@ -328,7 +293,7 @@ final class DexKitFamilyResolver {
                         (System.nanoTime() - started) / 1000000L);
             }
             try {
-                session = DexKitBridgeRunner.openSession(host.sourceDir, 4, 2);
+                session = DexKitBridgeRunner.openSession(host.sourceDir(), 4, 2);
             } catch (Throwable ignored) {
                 // Defer bridge errors until digestFuture resolves so missing APK reports apk_hash_failed.
             }
@@ -336,8 +301,8 @@ final class DexKitFamilyResolver {
             Map<String, DexKitBridgeRunner.ClassQueryResult> allEnums = new LinkedHashMap<>();
             Future<Map<String, DexKitBridgeRunner.ClassQueryResult>> enumFuture = null;
             if (session != null) {
-                enumFuture = submitEnumBatch(pool, session, host.sourceDir, pending);
-                allStrings.putAll(runStringBatch(host.sourceDir, unifiedStringSpecs(pending)));
+                enumFuture = submitEnumBatch(pool, session, host.sourceDir(), pending);
+                allStrings.putAll(runStringBatch(host.sourceDir(), unifiedStringSpecs(pending)));
             }
             String codeDigest;
             try {
@@ -349,7 +314,7 @@ final class DexKitFamilyResolver {
                         cause.getClass().getSimpleName(), (System.nanoTime() - started) / 1000000L);
             }
             collectEnums(enumFuture, allEnums);
-            if (previous != null && !codeDigest.equals(previous.codeDigest)) {
+            if (previous != null && !codeDigest.equals(previous.codeDigest())) {
                 Set<String> alreadyQueried = pending;
                 previous = null;
                 pending = DexKitFamilyRetry.pending(null);
@@ -357,15 +322,16 @@ final class DexKitFamilyResolver {
                     Set<String> extra = new LinkedHashSet<>(pending);
                     extra.removeAll(alreadyQueried);
                     Future<Map<String, DexKitBridgeRunner.ClassQueryResult>> extraEnumFuture =
-                            submitEnumBatch(pool, session, host.sourceDir, extra);
-                    allStrings.putAll(runStringBatch(host.sourceDir, unifiedStringSpecs(extra)));
+                            submitEnumBatch(pool, session, host.sourceDir(), extra);
+                    allStrings.putAll(runStringBatch(host.sourceDir(), unifiedStringSpecs(extra)));
                     collectEnums(extraEnumFuture, allEnums);
                 }
             }
             publicStrings = new LinkedHashMap<>();
             DexKitBridgeRunner.QueryResult queryErr = new DexKitBridgeRunner.QueryResult(0, "query_error");
-            for (DexKitBridgeRunner.StringSpec spec : stringSpecs()) {
-                if (pending.contains(queryFamily(spec.id))) {
+            for (String family : REPORTED_STRING_FAMILIES) {
+                if (!pending.contains(family)) continue;
+                for (DexKitBridgeRunner.StringSpec spec : stringSpecs(family)) {
                     publicStrings.put(spec.id, allStrings.getOrDefault(spec.id, queryErr));
                 }
             }
@@ -374,7 +340,6 @@ final class DexKitFamilyResolver {
 
             final DexKitBridgeRunner.Session boundSession = session;
             final DexKitCache.Entry baseEntry = previous;
-            final boolean retained = DexKitZinstantFingerprint.isRetainedVersion(host.versionCode);
             final Map<String, DexKitBridgeRunner.QueryResult> stringsView =
                     Collections.unmodifiableMap(allStrings);
             final Map<String, DexKitBridgeRunner.ClassQueryResult> enumsView =
@@ -384,28 +349,16 @@ final class DexKitFamilyResolver {
             Future<DexKitBridgeRunner.QueryResult> storySuggestedFuture = null;
             if (pending.contains("stories")) {
                 storySeenFuture = pool.submit(() -> withBoundSession(boundSession,
-                        () -> scanSingleMethod(host.sourceDir, new DexKitBridgeRunner.MethodSpec(
-                                DexKitStoryFingerprint.QUERY_SEEN, null, "void", 2)
-                                .params(Arrays.asList("int", "java.lang.String"))
-                                .modifiers(java.lang.reflect.Modifier.PUBLIC)
-                                .number(DexKitStoryFingerprint.SEEN_COMMAND)
-                                .invoke(STORY_PARSE_LONG, STORY_WRITE_BYTE))));
+                        () -> scanSingleMethod(host.sourceDir(), storySpec(false))));
                 storySuggestedFuture = pool.submit(() -> withBoundSession(boundSession,
-                        () -> scanSingleMethod(host.sourceDir, new DexKitBridgeRunner.MethodSpec(
-                                DexKitStoryFingerprint.QUERY_SUGGESTED, null, "void", 3)
-                                .params(Arrays.asList("int", "int", "java.lang.String"))
-                                .modifiers(java.lang.reflect.Modifier.PUBLIC)
-                                .number(DexKitStoryFingerprint.SUGGESTED_COMMAND)
-                                .invoke(STORY_PARSE_LONG, STORY_WRITE_BYTE))));
+                        () -> scanSingleMethod(host.sourceDir(), storySpec(true))));
             }
             Future<DexKitBridgeRunner.QueryResult> videoItemFuture = null;
             if (pending.contains(DexKitVideoAdsFingerprint.Route.PHOTO_ITEM.family())
                     || pending.contains(DexKitVideoAdsFingerprint.Route.VIDEO_ITEM.family())) {
-                DexKitVideoAdsFingerprint.Route r = DexKitVideoAdsFingerprint.Route.PHOTO_ITEM;
                 videoItemFuture = pool.submit(() -> withBoundSession(boundSession,
-                        () -> scanSingleMethod(host.sourceDir, new DexKitBridgeRunner.MethodSpec(
-                                r.query(), null, r.returnType, r.parameters.size())
-                                .name(r.semanticMethod).pkg(VIDEO_ADS_PACKAGE))));
+                        () -> scanSingleMethod(host.sourceDir(),
+                                videoAdsSpec(DexKitVideoAdsFingerprint.Route.PHOTO_ITEM))));
             }
 
             final Future<DexKitBridgeRunner.QueryResult> seenFut = storySeenFuture;
@@ -415,7 +368,7 @@ final class DexKitFamilyResolver {
             for (String family : SCHEDULE_ORDER) {
                 if (!pending.contains(family)) continue;
                 futures.put(family, pool.submit(() -> withBoundSession(boundSession, () ->
-                        resolveOneFamily(family, context, host, codeDigest, retained,
+                        resolveOneFamily(family, context, host, codeDigest,
                                 baseEntry, started, calibrateTabs, stringsView, enumsView,
                                 seenFut, sugFut, itemFut))));
             }
@@ -424,8 +377,8 @@ final class DexKitFamilyResolver {
             DexKitCache.Entry pilotEntry = previous;
             Map<String, String> extended = new LinkedHashMap<>();
             if (previous != null) {
-                states.putAll(previous.families);
-                extended.putAll(previous.extended);
+                states.putAll(previous.families());
+                extended.putAll(previous.extended());
             }
             anchorStatus = new LinkedHashMap<>();
             for (String family : DexKitFamilyState.FAMILIES) {
@@ -553,50 +506,26 @@ final class DexKitFamilyResolver {
 
     private static final Map<String, List<DexKitBridgeRunner.StringSpec>> STRING_SPECS_BY_FAMILY =
             buildUnifiedStringSpecs();
-    private static final Map<String, String> QUERY_FAMILY_MAP = buildQueryFamilyMap();
+    /** Families whose raw string match counts appear in the scan summary. */
+    private static final List<String> REPORTED_STRING_FAMILIES =
+            Arrays.asList("passcode", "backup", "remote_config", "telemetry");
 
-    private static Map<String, String> buildQueryFamilyMap() {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put(DexKitZinstantFingerprint.ANCHOR_AD_BIND, "zinstant");
-        m.put(DexKitZinstantFingerprint.ANCHOR_FEED_BIND, "zinstant");
-        m.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT, "webview");
-        m.put(DexKitWebviewFingerprint.ANCHOR_DISPATCH, "webview");
-        m.put(DexKitPasscodeFingerprint.QUERY_PASSCODE_CALLERS, "passcode");
-        m.put(DexKitPasscodeFingerprint.QUERY_BACKUP_CALLERS, "backup");
-        m.put(DexKitRemoteConfigFingerprint.QUERY_STORY_CALLERS, "remote_config");
-        m.put(DexKitRemoteConfigFingerprint.QUERY_COMMUNITY_CALLERS, "remote_config");
-        m.put(DexKitAdtimaFingerprint.QUERY_OFFLINE_WINDOW, "adtima");
-        m.put(DexKitAdtimaFingerprint.QUERY_ADTIMA_CALL, "adtima");
-        m.put(DexKitAdtimaFingerprint.QUERY_CURRENT_TIME, "adtima");
-        m.put(DexKitAdtimaFingerprint.QUERY_LONG_VALUE, "adtima");
-        m.put(DexKitAdtimaFingerprint.QUERY_TRACKING_GATE, "adtima");
-        m.put(DexKitTelemetryFingerprint.QUERY_ACCESSORS, "telemetry");
-        m.put(DexKitMeFingerprint.QUERY_BUILDERS, "me");
-        m.put(DexKitMeFingerprint.QUERY_FULL_ZINSTANT_PREDICATE, "me");
-        m.put(DexKitChatFingerprint.QUERY_SEND_SHAPES, "chat");
-        m.put(DexKitChatFingerprint.QUERY_ACK_METHODS, "chat");
-        m.put(DexKitChatFingerprint.QUERY_TYPING_USE_CASE, "chat");
-        m.put(DexKitChatFingerprint.QUERY_SEEN_TRANSPORT, "chat");
-        m.put(DexKitChatFingerprint.QUERY_ONLINE_PREF, "chat");
-        m.put(DexKitStoryFingerprint.QUERY_SEEN, "stories");
-        m.put(DexKitStoryFingerprint.QUERY_SUGGESTED, "stories");
-        m.put(DexKitStoryAdFingerprint.QUERY_BIND, "story_ads");
-        m.put(DexKitNotificationFingerprint.QUERY_INPUT_HOLDER, "notifications");
-        m.put(DexKitReactionSendFingerprint.QUERY_LISTENER_CALLBACK, "reaction_send");
-        m.put(DexKitReactionSendFingerprint.QUERY_FACTORY, "reaction_send");
-        m.put(DexKitUpdatePopupsFingerprint.QUERY_REVIEW, "update_popups");
-        m.put(DexKitUpdatePopupsFingerprint.QUERY_UPDATE_PUSH, "update_popups");
-        m.put(DexKitUpdatePopupsFingerprint.QUERY_UPDATE_BADGE, "update_popups");
-        m.put(DexKitCallConfirmFingerprint.QUERY_MAKE_CALL, "call_confirm");
-        m.put(DexKitCallConfirmFingerprint.QUERY_GROUP_CALL, "call_confirm");
-        m.put(DexKitCallConfirmFingerprint.QUERY_JOIN_GROUP_CALL, "call_confirm");
-        m.put(DexKitConversationProtectionFingerprint.QUERY_SCREENSHOT_GUARD, "conversation_protection");
-        m.put(DexKitChatLimitsFingerprint.QUERY_QM_CAP, "chat_limits");
-        m.put(DexKitChatLimitsFingerprint.QUERY_QM_LIMIT, "chat_limits");
-        for (DexKitVideoAdsFingerprint.Route route : DexKitVideoAdsFingerprint.Route.values()) {
-            m.put(route.query(), route.family());
-        }
-        return m;
+    /** The command number plus the serializer's stable payload write and story-id parse. */
+    static DexKitBridgeRunner.MethodSpec storySpec(boolean suggested) {
+        return new DexKitBridgeRunner.MethodSpec(
+                suggested ? DexKitStoryFingerprint.QUERY_SUGGESTED : DexKitStoryFingerprint.QUERY_SEEN,
+                null, "void", null)
+                .params(DexKitStoryFingerprint.parameterNames(suggested))
+                .modifiers(java.lang.reflect.Modifier.PUBLIC)
+                .number(suggested ? DexKitStoryFingerprint.SUGGESTED_COMMAND
+                        : DexKitStoryFingerprint.SEEN_COMMAND)
+                .invoke(STORY_PARSE_LONG, STORY_WRITE_BYTE);
+    }
+
+    static DexKitBridgeRunner.MethodSpec videoAdsSpec(DexKitVideoAdsFingerprint.Route route) {
+        return new DexKitBridgeRunner.MethodSpec(
+                route.query(), null, route.returnType, route.parameters.size())
+                .name(route.semanticMethod).pkg(VIDEO_ADS_PACKAGE);
     }
 
     private static DexKitBridgeRunner.StringSpec ss(String id, String value, boolean invokes, boolean exact) {
@@ -699,17 +628,23 @@ final class DexKitFamilyResolver {
         return m;
     }
 
+    static List<DexKitBridgeRunner.StringSpec> stringSpecs(String family) {
+        return STRING_SPECS_BY_FAMILY.getOrDefault(family, Collections.emptyList());
+    }
+
     private static List<DexKitBridgeRunner.StringSpec> unifiedStringSpecs(Set<String> families) {
         List<DexKitBridgeRunner.StringSpec> specs = new ArrayList<>();
-        for (String family : families) {
-            specs.addAll(STRING_SPECS_BY_FAMILY.getOrDefault(family, Collections.emptyList()));
-        }
+        for (String family : families) specs.addAll(stringSpecs(family));
         return specs;
     }
 
+    /** Resolvers that throw IllegalArgumentException with a semantic status instead of a query failure. */
+    private static final Set<String> STATE_REPORTING_FAMILIES = Set.of("original_photo", "mini_chat",
+            "translation", "call_confirm", "conversation_protection", "chat_limits", "save_media");
+
     private static FamilyOutcome resolveOneFamily(
             String family, Context context, DexKitScanTransport.HostIdentity host,
-            String codeDigest, boolean retained, DexKitCache.Entry previous, long started,
+            String codeDigest, DexKitCache.Entry previous, long started,
             boolean calibrateTabs, Map<String, DexKitBridgeRunner.QueryResult> allStrings,
             Map<String, DexKitBridgeRunner.ClassQueryResult> allEnums,
             Future<DexKitBridgeRunner.QueryResult> storySeenFuture,
@@ -725,24 +660,24 @@ final class DexKitFamilyResolver {
                     String companion = DexKitSystemResolvers.companionFieldType(loader);
                     Map<String, DexKitBridgeRunner.QueryResult> wr = new LinkedHashMap<>();
                     wr.put(DexKitWebviewFingerprint.ANCHOR_REDIRECT, DexKitBridgeRunner.reflectOrScan(
-                            host.sourceDir, loader, new DexKitBridgeRunner.MethodSpec(
+                            host.sourceDir(), loader, new DexKitBridgeRunner.MethodSpec(
                                     DexKitWebviewFingerprint.ANCHOR_REDIRECT,
                                     DexKitWebviewFingerprint.OWNER_WEB_VIEW,
                                     DexKitWebviewFingerprint.TYPE_URI, 1)));
                     wr.put(DexKitWebviewFingerprint.ANCHOR_DISPATCH, DexKitBridgeRunner.reflectOrScan(
-                            host.sourceDir, loader, new DexKitBridgeRunner.MethodSpec(
+                            host.sourceDir(), loader, new DexKitBridgeRunner.MethodSpec(
                                     DexKitWebviewFingerprint.ANCHOR_DISPATCH,
                                     companion.isEmpty() ? null : companion,
                                     DexKitWebviewFingerprint.TYPE_VOID, 6)));
-                    found = DexKitSystemResolvers.resolveWebview(host, codeDigest, wr, retained, localStatus);
+                    found = DexKitSystemResolvers.resolveWebview(host, wr, localStatus);
                     break;
                 }
                 case "passcode":
-                case "backup": found = DexKitSystemResolvers.resolvePasscode(codeDigest, allStrings, retained, localStatus); break;
+                case "backup": found = DexKitSystemResolvers.resolvePasscode(allStrings, localStatus); break;
                 case "remote_config": found = DexKitSystemResolvers.resolveRemoteConfig(allStrings, localStatus); break;
                 case "telemetry": {
                     DexKitBridgeRunner.QueryResult acc = DexKitBridgeRunner.reflectOrScan(
-                            host.sourceDir, DexKitOverlayPreflight.loaderOf(host),
+                            host.sourceDir(), DexKitOverlayPreflight.loaderOf(host),
                             new DexKitBridgeRunner.MethodSpec(DexKitTelemetryFingerprint.QUERY_ACCESSORS,
                                     DexKitTelemetryFingerprint.OWNER_DB_IMPL, null, 0));
                     found = DexKitSystemResolvers.resolveTelemetry(
@@ -754,11 +689,11 @@ final class DexKitFamilyResolver {
                 case "me": {
                     Map<String, DexKitBridgeRunner.QueryResult> mr = new LinkedHashMap<>();
                     mr.put(DexKitMeFingerprint.QUERY_BUILDERS, DexKitBridgeRunner.reflectOrScan(
-                            host.sourceDir, DexKitOverlayPreflight.loaderOf(host),
+                            host.sourceDir(), DexKitOverlayPreflight.loaderOf(host),
                             new DexKitBridgeRunner.MethodSpec(DexKitMeFingerprint.QUERY_BUILDERS,
                                     DexKitMeFingerprint.OWNER_TAB_ME, null, 1)));
                     mr.put(DexKitMeFingerprint.QUERY_FULL_ZINSTANT_PREDICATE, scanSingleMethod(
-                            host.sourceDir, new DexKitBridgeRunner.MethodSpec(
+                            host.sourceDir(), new DexKitBridgeRunner.MethodSpec(
                                     DexKitMeFingerprint.QUERY_FULL_ZINSTANT_PREDICATE,
                                     DexKitMeFingerprint.OWNER_TAB_ME, "boolean", 0)
                                     .string(DexKitMeFingerprint.FULL_ZINSTANT_CONFIG_KEY)));
@@ -767,12 +702,7 @@ final class DexKitFamilyResolver {
                 }
                 case "inbox": found = DexKitInboxResolver.resolve(host, allStrings, localStatus); break;
                 case "call_recording": found = DexKitSystemResolvers.resolveCallCallback(host, localStatus); break;
-                case "original_photo":
-                    try { found = DexKitOriginalPhotoResolver.resolve(host, allStrings, allEnums, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitOriginalPhotoFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
+                case "original_photo": found = DexKitOriginalPhotoResolver.resolve(host, allStrings, allEnums, localStatus); break;
                 case "media": found = DexKitSystemResolvers.resolveMediaState(host, allEnums, localStatus); break;
                 case "story_ads": found = DexKitAdsResolvers.resolveStoryAds(DexKitOverlayPreflight.loaderOf(host), allStrings, localStatus); break;
                 case "notifications": found = DexKitSystemResolvers.resolveNotifications(DexKitOverlayPreflight.loaderOf(host), allStrings, localStatus); break;
@@ -783,7 +713,7 @@ final class DexKitFamilyResolver {
                     Map<String, DexKitBridgeRunner.QueryResult> rr = listener.isEmpty()
                             ? new LinkedHashMap<>()
                             : Collections.singletonMap(DexKitReactionSendFingerprint.QUERY_LISTENER_CALLBACK,
-                                    DexKitBridgeRunner.reflectOrScan(host.sourceDir, loader,
+                                    DexKitBridgeRunner.reflectOrScan(host.sourceDir(), loader,
                                             new DexKitBridgeRunner.MethodSpec(
                                                     DexKitReactionSendFingerprint.QUERY_LISTENER_CALLBACK,
                                                     listener, "void", 2)));
@@ -791,57 +721,31 @@ final class DexKitFamilyResolver {
                     break;
                 }
                 case "recall": found = DexKitRecallResolver.resolve(host, allStrings, localStatus); break;
-                case "mini_chat":
-                    try { found = DexKitMiniChatResolver.resolve(host, allStrings, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitMiniChatFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
-                case "translation":
-                    try { found = DexKitTranslationResolver.resolve(host, allStrings, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitTranslationFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
-                case "call_confirm":
-                    try { found = DexKitChatErgonomicsResolvers.resolveCallConfirm(host, allStrings, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitCallConfirmFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
-                case "conversation_protection":
-                    try { found = DexKitChatErgonomicsResolvers.resolveConversationProtection(host, allStrings, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitConversationProtectionFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
-                case "chat_limits":
-                    try { found = DexKitChatErgonomicsResolvers.resolveChatLimits(host, allStrings, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitChatLimitsFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
-                case "save_media":
-                    try { found = DexKitSaveMediaResolver.resolve(host, localStatus); }
-                    catch (IllegalArgumentException unavailable) {
-                        localStatus.put(DexKitSaveMediaFingerprint.PREFIX + "state", unavailable.getMessage());
-                    }
-                    break;
+                case "mini_chat": found = DexKitMiniChatResolver.resolve(host, allStrings, localStatus); break;
+                case "translation": found = DexKitTranslationResolver.resolve(host, allStrings, localStatus); break;
+                case "call_confirm": found = DexKitChatErgonomicsResolvers.resolveCallConfirm(host, allStrings, localStatus); break;
+                case "conversation_protection": found = DexKitChatErgonomicsResolvers.resolveConversationProtection(host, allStrings, localStatus); break;
+                case "chat_limits": found = DexKitChatErgonomicsResolvers.resolveChatLimits(host, allStrings, localStatus); break;
+                case "save_media": found = DexKitSaveMediaResolver.resolve(host, localStatus); break;
                 case "stories": {
                     Map<String, DexKitBridgeRunner.QueryResult> sr = new LinkedHashMap<>();
                     sr.put(DexKitStoryFingerprint.QUERY_SEEN, storySeenFuture.get());
                     sr.put(DexKitStoryFingerprint.QUERY_SUGGESTED, storySuggestedFuture.get());
-                    found = DexKitMessagingResolvers.resolveStoryRequests(sr, localStatus, true);
+                    found = DexKitMessagingResolvers.resolveStoryRequests(sr, localStatus);
                     break;
                 }
-                case "adtima": found = DexKitAdsResolvers.resolveAdtima(host.sourceDir, allStrings, localStatus); break;
+                case "adtima": found = DexKitAdsResolvers.resolveAdtima(host.sourceDir(), allStrings, localStatus); break;
                 case "update_popups": found = DexKitSystemResolvers.resolveUpdatePopups(allStrings, localStatus); break;
                 default:
                     found = resolveVideoAdsFamily(family, host, allStrings, videoItemFuture, localStatus);
                     break;
             }
         } catch (Throwable error) {
-            localStatus.put("symbols." + family + ".query", "query_error");
+            if (error instanceof IllegalArgumentException && STATE_REPORTING_FAMILIES.contains(family)) {
+                localStatus.put("symbols." + family + ".state", error.getMessage());
+            } else {
+                localStatus.put("symbols." + family + ".query", "query_error");
+            }
         }
         return new FamilyOutcome(found, localStatus, null, "");
     }
@@ -853,14 +757,14 @@ final class DexKitFamilyResolver {
         for (String anchor : new String[]{
                 DexKitZinstantFingerprint.ANCHOR_AD_BIND,
                 DexKitZinstantFingerprint.ANCHOR_FEED_BIND}) {
-            zr.put(anchor, DexKitBridgeRunner.reflectOrScan(host.sourceDir, loader,
+            zr.put(anchor, DexKitBridgeRunner.reflectOrScan(host.sourceDir(), loader,
                     new DexKitBridgeRunner.MethodSpec(anchor,
                             DexKitZinstantFingerprint.expectedOwner(anchor),
                             DexKitZinstantFingerprint.RETURN_VOID,
                             DexKitZinstantFingerprint.expectedParamCount(anchor))));
         }
         DexKitPilotPolicy.ScanInputs inputs = zinstantInputs(host, codeDigest, zr,
-                previous == null ? 0 : previous.partialAttempts, started);
+                previous == null ? 0 : previous.partialAttempts(), started);
         boolean queryError = !inputs.adQueryError.isEmpty() || !inputs.feedQueryError.isEmpty();
         DexKitCache.Entry pilot = DexKitFamilyRetry.pilotResult(inputs, previous);
         String status = queryError ? "query_error"
@@ -878,9 +782,7 @@ final class DexKitFamilyResolver {
             DexKitBridgeRunner.QueryResult q = (route == DexKitVideoAdsFingerprint.Route.OUTSTREAM
                     || route == DexKitVideoAdsFingerprint.Route.TEMPLATE) ? allStrings.get(route.query())
                     : route.item() ? videoItemFuture.get()
-                    : scanSingleMethod(host.sourceDir, new DexKitBridgeRunner.MethodSpec(
-                            route.query(), null, route.returnType, route.parameters.size())
-                            .name(route.semanticMethod).pkg(VIDEO_ADS_PACKAGE));
+                    : scanSingleMethod(host.sourceDir(), videoAdsSpec(route));
             return DexKitAdsResolvers.resolveVideoAds(host, route,
                     Collections.singletonMap(route.query(), q), localStatus);
         }
@@ -891,10 +793,10 @@ final class DexKitFamilyResolver {
                                        DexKitCache.Entry previous, SymbolProfile exact,
                                        SymbolProfile fallback, Set<String> pending, long started) {
         ColdScanOutput out = executeColdScan(context, null, host, previous, exact, fallback, pending, started, true);
-        if (previous != null && out.entry() != null && !previous.codeDigest.equals(out.entry().codeDigest)) {
+        if (previous != null && out.entry() != null && !previous.codeDigest().equals(out.entry().codeDigest())) {
             pending = DexKitFamilyRetry.pending(null);
         }
-        XpLog.i(DexKitTrace.summary(host.versionCode, "scan",
+        XpLog.i(DexKitTrace.summary(host.versionCode(), "scan",
                 out.errorKind().isEmpty() ? "complete" : out.errorKind(), 1, out.durationMs()));
         if (!out.errorKind().isEmpty()) {
             DexKitScanTransport.recordFailure(context, host,
@@ -923,62 +825,6 @@ final class DexKitFamilyResolver {
         }
     }
 
-    static String queryFamily(String id) {
-        if (id.startsWith(DexKitTelemetryFingerprint.QUERY_TABLE_PREFIX)) return "telemetry";
-        return QUERY_FAMILY_MAP.getOrDefault(id, "");
-    }
-
-    static List<DexKitBridgeRunner.StringSpec> stringSpecs() {
-        List<DexKitBridgeRunner.StringSpec> specs = new ArrayList<>();
-        specs.add(ss(DexKitPasscodeFingerprint.QUERY_PASSCODE_CALLERS, DexKitPasscodeFingerprint.PASSCODE_KEY, true, false));
-        specs.add(ss(DexKitPasscodeFingerprint.QUERY_BACKUP_CALLERS, DexKitPasscodeFingerprint.BACKUP_KEY_PREFIX, true, false));
-        specs.add(ss(DexKitRemoteConfigFingerprint.QUERY_STORY_CALLERS, DexKitRemoteConfigFingerprint.STORY_KEY, true, true));
-        specs.add(ss(DexKitRemoteConfigFingerprint.QUERY_COMMUNITY_CALLERS, DexKitRemoteConfigFingerprint.COMMUNITY_KEY, true, true));
-        for (String table : DexKitTelemetryFingerprint.labelTables().values()) {
-            specs.add(ss(DexKitTelemetryFingerprint.QUERY_TABLE_PREFIX + table, "FROM " + table, true, false));
-        }
-        return specs;
-    }
-
-    static List<DexKitBridgeRunner.MethodSpec> familySpecs() { return familySpecs(null); }
-
-    private static DexKitBridgeRunner.MethodSpec ms(String id, String owner, String ret, Integer params) {
-        return new DexKitBridgeRunner.MethodSpec(id, owner, ret, params);
-    }
-
-    static List<DexKitBridgeRunner.MethodSpec> familySpecs(ClassLoader loader) {
-        String ad = DexKitZinstantFingerprint.ANCHOR_AD_BIND;
-        String feed = DexKitZinstantFingerprint.ANCHOR_FEED_BIND;
-        List<DexKitBridgeRunner.MethodSpec> specs = new ArrayList<>(Arrays.asList(
-                ms(DexKitStoryAdFingerprint.QUERY_BIND, null, "void", null).strings(DexKitStoryAdFingerprint.MARKERS),
-                ms(DexKitNotificationFingerprint.QUERY_INPUT_HOLDER, null, "java.lang.String", 0).name("toString").strings(DexKitNotificationFingerprint.MARKERS),
-                ms(ad, DexKitZinstantFingerprint.expectedOwner(ad), DexKitZinstantFingerprint.RETURN_VOID, DexKitZinstantFingerprint.expectedParamCount(ad)),
-                ms(feed, DexKitZinstantFingerprint.expectedOwner(feed), DexKitZinstantFingerprint.RETURN_VOID, DexKitZinstantFingerprint.expectedParamCount(feed)),
-                ms(DexKitWebviewFingerprint.ANCHOR_REDIRECT, DexKitWebviewFingerprint.OWNER_WEB_VIEW, DexKitWebviewFingerprint.TYPE_URI, 1),
-                ms(DexKitWebviewFingerprint.ANCHOR_DISPATCH, null, DexKitWebviewFingerprint.TYPE_VOID, 6),
-                ms(DexKitTelemetryFingerprint.QUERY_ACCESSORS, DexKitTelemetryFingerprint.OWNER_DB_IMPL, null, 0),
-                ms(DexKitMeFingerprint.QUERY_BUILDERS, DexKitMeFingerprint.OWNER_TAB_ME, null, 1),
-                ms(DexKitMeFingerprint.QUERY_FULL_ZINSTANT_PREDICATE, DexKitMeFingerprint.OWNER_TAB_ME, "boolean", 0).string(DexKitMeFingerprint.FULL_ZINSTANT_CONFIG_KEY),
-                ms(DexKitStoryFingerprint.QUERY_SEEN, null, "void", 2).details(true).number(DexKitStoryFingerprint.SEEN_COMMAND),
-                ms(DexKitStoryFingerprint.QUERY_SUGGESTED, null, "void", 3).details(true).number(DexKitStoryFingerprint.SUGGESTED_COMMAND),
-                ms(DexKitChatFingerprint.QUERY_SEND_SHAPES, null, "void", 4),
-                ms(DexKitChatFingerprint.QUERY_ACK_METHODS, null, "void", 4).strings(Arrays.asList(DexKitChatFingerprint.ACK_LOG_MARKER, DexKitChatFingerprint.REPOSITORY_TAG)),
-                ms(DexKitChatFingerprint.QUERY_TYPING_USE_CASE, null, "void", 2).string(DexKitChatFingerprint.TYPING_USE_CASE_TAG),
-                ms(DexKitAdtimaFingerprint.QUERY_OFFLINE_WINDOW, null, "boolean", 0).string(DexKitAdtimaFingerprint.OFFLINE_WINDOW_LITERAL),
-                ms(DexKitAdtimaFingerprint.QUERY_ADTIMA_CALL, null, "boolean", 0).invokeOwner(DexKitAdtimaFingerprint.ADTIMA_OWNER),
-                ms(DexKitAdtimaFingerprint.QUERY_CURRENT_TIME, null, "boolean", 0).invoke(DexKitAdtimaFingerprint.CURRENT_TIME_DESCRIPTOR),
-                ms(DexKitAdtimaFingerprint.QUERY_LONG_VALUE, null, "boolean", 0).invoke(DexKitAdtimaFingerprint.LONG_VALUE_DESCRIPTOR)));
-        for (DexKitVideoAdsFingerprint.Route r : DexKitVideoAdsFingerprint.Route.values()) {
-            specs.add(ms(r.query(), null, r.returnType, r.parameters.size())
-                    .name(r.semanticMethod).strings(DexKitVideoAdsFingerprint.strings(r)));
-        }
-        String reactionListener = DexKitReactionSendFingerprint.listenerClassOf(loader);
-        if (!reactionListener.isEmpty()) {
-            specs.add(ms(DexKitReactionSendFingerprint.QUERY_LISTENER_CALLBACK, reactionListener, "void", 2));
-        }
-        return specs;
-    }
-
     private static DexKitPilotPolicy.ScanInputs zinstantInputs(
             DexKitScanTransport.HostIdentity host, String codeDigest,
             Map<String, DexKitBridgeRunner.QueryResult> results,
@@ -986,26 +832,21 @@ final class DexKitFamilyResolver {
         DexKitBridgeRunner.QueryResult missing = new DexKitBridgeRunner.QueryResult(0, "not run");
         DexKitBridgeRunner.QueryResult ad = results.getOrDefault(DexKitZinstantFingerprint.ANCHOR_AD_BIND, missing);
         DexKitBridgeRunner.QueryResult feed = results.getOrDefault(DexKitZinstantFingerprint.ANCHOR_FEED_BIND, missing);
-        boolean retained = DexKitZinstantFingerprint.isRetainedVersion(host.versionCode);
-        FingerprintResolver.Resolution adRes = DexKitZinstantFingerprint.evaluate(
-                DexKitZinstantFingerprint.ANCHOR_AD_BIND,
-                DexKitScanTransport.withViewFlags(host.loader, DexKitZinstantFingerprint.ANCHOR_AD_BIND, ad),
-                codeDigest, codeDigest, retained);
-        FingerprintResolver.Resolution feedRes = DexKitZinstantFingerprint.evaluate(
-                DexKitZinstantFingerprint.ANCHOR_FEED_BIND,
-                DexKitScanTransport.withViewFlags(host.loader, DexKitZinstantFingerprint.ANCHOR_FEED_BIND, feed),
-                codeDigest, codeDigest, retained);
+        DexMatch<String> adMatch = DexKitScanTransport.zinstantBinder(
+                host.loader(), DexKitZinstantFingerprint.ANCHOR_AD_BIND, ad);
+        DexMatch<String> feedMatch = DexKitScanTransport.zinstantBinder(
+                host.loader(), DexKitZinstantFingerprint.ANCHOR_FEED_BIND, feed);
         DexKitPilotPolicy.ScanInputs inputs = new DexKitPilotPolicy.ScanInputs();
-        inputs.adStatus = adRes.status; inputs.adSymbol = adRes.symbol;
-        inputs.feedStatus = feedRes.status; inputs.feedSymbol = feedRes.symbol;
+        inputs.adStatus = adMatch.status(); inputs.adSymbol = adMatch.value();
+        inputs.feedStatus = feedMatch.status(); inputs.feedSymbol = feedMatch.value();
         inputs.adQueryError = ad.error; inputs.feedQueryError = feed.error;
         inputs.matchAd = ad.matchCount; inputs.matchFeed = feed.matchCount;
-        inputs.versionCode = host.versionCode; inputs.codeDigest = codeDigest;
-        inputs.headerDigest = !host.headerDigest.isEmpty()
-                ? host.headerDigest : DexKitScanTransport.computeHeaderDigest(host.sourceDir);
-        inputs.lastUpdateTime = host.lastUpdateTime;
-        inputs.apkSize = host.apkSize > 0L
-                ? host.apkSize : DexKitScanTransport.fileLength(host.sourceDir);
+        inputs.versionCode = host.versionCode(); inputs.codeDigest = codeDigest;
+        inputs.headerDigest = !host.headerDigest().isEmpty()
+                ? host.headerDigest() : DexKitScanTransport.computeHeaderDigest(host.sourceDir());
+        inputs.lastUpdateTime = host.lastUpdateTime();
+        inputs.apkSize = host.apkSize() > 0L
+                ? host.apkSize() : DexKitScanTransport.fileLength(host.sourceDir());
         inputs.queryRevision = DexKitZinstantFingerprint.QUERY_REVISION;
         inputs.resolverFormat = DexKitCache.RESOLVER_FORMAT;
         inputs.moduleVersion = BuildConfig.VERSION_CODE;
@@ -1018,7 +859,7 @@ final class DexKitFamilyResolver {
     private static String describe(DexKitCache.Entry entry,
                                      Map<String, DexKitBridgeRunner.QueryResult> stringResults,
                                      Map<String, String> anchorStatus) {
-        int extended = entry.extended.size();
+        int extended = entry.extended().size();
         java.util.StringJoiner statuses = new java.util.StringJoiner(" ");
         if (anchorStatus != null) {
             for (Map.Entry<String, String> item : anchorStatus.entrySet()) {
@@ -1026,9 +867,9 @@ final class DexKitFamilyResolver {
             }
         }
         String failures = statuses.length() == 0 ? "all resolved" : statuses.toString();
-        return (entry.negative ? "confirmed miss " : "cache ready ")
-                + "rev " + entry.queryRevision + " · ad " + entry.matchAd
-                + " feed " + entry.matchFeed + " · +" + extended + " family anchors · "
+        return (entry.negative() ? "confirmed miss " : "cache ready ")
+                + "rev " + entry.queryRevision() + " · ad " + entry.matchAd()
+                + " feed " + entry.matchFeed() + " · +" + extended + " family anchors · "
                 + matchSummary(stringResults) + " · " + failures;
     }
 

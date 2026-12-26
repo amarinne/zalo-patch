@@ -56,9 +56,9 @@ public final class DexKitChatErgonomicsFingerprintTest {
         ClassLoader loader = getClass().getClassLoader();
         Map<String, String> valid = validCallConfirmMap();
         DexKitCallConfirmFingerprint.Binding binding = DexKitCallConfirmFingerprint.bind(valid, loader);
-        assertEquals("e4", binding.makeCall.getName());
-        assertEquals("p4", binding.groupCall.getName());
-        assertEquals("R0", binding.joinGroupCall.getName());
+        assertEquals("e4", binding.makeCall().getName());
+        assertEquals("p4", binding.groupCall().getName());
+        assertEquals("R0", binding.joinGroupCall().getName());
 
         Map<String, String> nonEnum = validCallConfirmMap();
         nonEnum.put(DexKitCallConfirmFingerprint.PREFIX + "call_type_enum_class", String.class.getName());
@@ -90,7 +90,7 @@ public final class DexKitChatErgonomicsFingerprintTest {
         valid.put(DexKitConversationProtectionFingerprint.ANCHOR_GUARD_METHOD, "a");
         DexKitConversationProtectionFingerprint.Binding binding =
                 DexKitConversationProtectionFingerprint.bind(valid, loader);
-        assertEquals("a", binding.guardMethod.getName());
+        assertEquals("a", binding.guardMethod().getName());
 
         valid.put(DexKitConversationProtectionFingerprint.ANCHOR_GUARD_METHOD, "staticGuard");
         assertThrows(IllegalArgumentException.class,
@@ -106,8 +106,8 @@ public final class DexKitChatErgonomicsFingerprintTest {
         ClassLoader loader = getClass().getClassLoader();
         Map<String, String> valid = validChatLimitsMap();
         DexKitChatLimitsFingerprint.Binding binding = DexKitChatLimitsFingerprint.bind(valid, loader);
-        assertEquals("c", binding.capMethod.getName());
-        assertEquals("a", binding.limitMethod.getName());
+        assertEquals("c", binding.capMethod().getName());
+        assertEquals("a", binding.limitMethod().getName());
 
         Map<String, String> staticCap = validChatLimitsMap();
         staticCap.put(DexKitChatLimitsFingerprint.ANCHOR_QM_CAP_METHOD, "staticCap");
@@ -147,7 +147,7 @@ public final class DexKitChatErgonomicsFingerprintTest {
         String json = Files.readString(
                 Path.of("src/main/assets/symbol-schema.json"), StandardCharsets.UTF_8);
         SymbolProfile dec = SymbolSchema.select(json, "Test", 261201901L);
-        assertTrue(dec.valid);
+        assertTrue(dec.valid());
         assertEquals("rd4", dec.string("symbols.call_confirm.presenter_class", ""));
         assertEquals("wq4", dec.string("symbols.call_confirm.call_type_enum_class", ""));
         assertEquals("e4", dec.string("symbols.call_confirm.make_call_method", ""));

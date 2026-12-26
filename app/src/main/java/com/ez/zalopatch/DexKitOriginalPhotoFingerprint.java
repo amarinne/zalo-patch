@@ -46,43 +46,17 @@ public final class DexKitOriginalPhotoFingerprint {
 
     private DexKitOriginalPhotoFingerprint() { }
 
-    /** Small, dependency-free shape model shared by discovery and regression tests. */
-    public static final class MethodShape {
-        public final String owner, name, returns;
-        public final List<String> parameters, fields, calls;
-        public final boolean isStatic;
-
-        public MethodShape(String owner, String name, String returns, boolean isStatic,
-                List<String> parameters, List<String> fields, List<String> calls) {
-            this.owner = owner;
-            this.name = name;
-            this.returns = returns;
-            this.isStatic = isStatic;
-            this.parameters = new ArrayList<>(parameters);
-            this.fields = new ArrayList<>(fields);
-            this.calls = new ArrayList<>(calls);
-        }
-        public String id() { return owner + "#" + name; }
+    public static boolean isApply(DexMethod method, String enumClass) {
+        return MEDIA_ITEM.equals(method.owner()) && method.hasShape(false, "void", "int")
+                && method.usedFields().contains(enumClass + "#ORIGINAL")
+                && method.usedFields().contains(enumClass + "#HD");
     }
 
-    /** Ambiguity is unavailable, including duplicate qualifying input rows. */
-    public static MethodShape unique(List<MethodShape> candidates) {
-        return candidates.size() == 1 ? candidates.get(0) : null;
-    }
-
-    public static boolean isApply(MethodShape method, String enumClass) {
-        return MEDIA_ITEM.equals(method.owner) && !method.isStatic
-                && "void".equals(method.returns)
-                && method.parameters.equals(Arrays.asList("int"))
-                && method.fields.contains(enumClass + "#ORIGINAL")
-                && method.fields.contains(enumClass + "#HD");
-    }
-
-    public static boolean isEligibility(MethodShape method, String policy, String gate) {
-        return policy.equals(method.owner) && method.isStatic
-                && "boolean".equals(method.returns) && method.parameters.isEmpty()
-                && method.calls.size() == 2 && method.calls.contains(policy + "#" + gate)
-                && method.calls.stream().allMatch(call -> call.startsWith(policy + "#"));
+    public static boolean isEligibility(DexMethod method, String policy, String gate) {
+        return policy.equals(method.owner()) && method.hasShape(true, "boolean")
+                && method.invoked().size() == 2
+                && method.invoked().stream().allMatch(call -> policy.equals(call.owner()))
+                && method.invoked().stream().anyMatch(call -> gate.equals(call.name()));
     }
 
     /** The picker's own quality state is the default, so an empty selection still shows Original. */
@@ -132,12 +106,11 @@ public final class DexKitOriginalPhotoFingerprint {
     }
 
     /** The outgoing photo conversion is the runnable that reads both native quality flags. */
-    public static boolean isOutgoing(MethodShape method, String mediaItem,
+    public static boolean isOutgoing(DexMethod method, String mediaItem,
             String flagOne, String flagTwo) {
-        return "run".equals(method.name) && !method.isStatic
-                && "void".equals(method.returns) && method.parameters.isEmpty()
-                && method.fields.contains(mediaItem + "#" + flagOne)
-                && method.fields.contains(mediaItem + "#" + flagTwo);
+        return "run".equals(method.name()) && method.hasShape(false, "void")
+                && method.usedFields().contains(mediaItem + "#" + flagOne)
+                && method.usedFields().contains(mediaItem + "#" + flagTwo);
     }
 
     /**

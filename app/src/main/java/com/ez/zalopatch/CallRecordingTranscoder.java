@@ -49,10 +49,6 @@ final class CallRecordingTranscoder {
     private CallRecordingTranscoder() {
     }
 
-    static void wavToM4a(File wavFile, File outputFile) throws IOException {
-        wavToM4a(wavFile, outputFile, () -> {});
-    }
-
     static void wavToM4a(File wavFile, File outputFile, Runnable progress) throws IOException {
         WavInfo wav = readWav(wavFile);
         MediaCodec codec = null;
@@ -342,17 +338,5 @@ final class CallRecordingTranscoder {
         output.write(bytes);
     }
 
-    private static final class WavInfo {
-        final int channels;
-        final int sampleRate;
-        final long dataOffset;
-        final long dataLength;
-
-        WavInfo(int channels, int sampleRate, long dataOffset, long dataLength) {
-            this.channels = channels;
-            this.sampleRate = sampleRate;
-            this.dataOffset = dataOffset;
-            this.dataLength = dataLength;
-        }
-    }
+    private record WavInfo(int channels, int sampleRate, long dataOffset, long dataLength) {}
 }

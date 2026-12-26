@@ -39,8 +39,8 @@ public final class DexKitFamilyRetryTest {
         assertEquals(2, DexKitFamilyRetry.pending(read).size());
         assertTrue(DexKitFamilyRetry.pending(read).contains("webview"));
         assertTrue(DexKitFamilyRetry.pending(read).contains("chat"));
-        assertEquals("a", read.extended.get(ME));
-        assertEquals("ambiguous", read.families.get("inbox").status);
+        assertEquals("a", read.extended().get(ME));
+        assertEquals("ambiguous", read.families().get("inbox").status());
     }
 
     @Test public void newlyAddedRemoteConfigFamilyIsPendingInOlderCacheEntries() {
@@ -66,7 +66,7 @@ public final class DexKitFamilyRetryTest {
             DexKitCache.Entry reloaded = DexKitCache.parse(DexKitCache.serialize(entry(null, states)));
             assertEquals(attempt < DexKitFamilyRetry.MAX_ATTEMPTS,
                     DexKitFamilyRetry.pending(reloaded).contains("me"));
-            state = reloaded.families.get("me");
+            state = reloaded.families().get("me");
         }
     }
 
@@ -81,12 +81,12 @@ public final class DexKitFamilyRetryTest {
         DexKitCache.Entry checked = DexKitFamilyRetry.preflight(entry(descriptors, states),
                 Collections.singletonMap(ME, "a"));
         DexKitCache.Entry reloaded = DexKitCache.parse(DexKitCache.serialize(checked));
-        assertEquals(Collections.singletonMap(ME, "a"), reloaded.extended);
-        assertEquals("resolved", reloaded.families.get("me").status);
-        assertEquals("preflight_rejected", reloaded.families.get("inbox").status);
-        assertEquals(2, reloaded.families.get("inbox").attempts);
+        assertEquals(Collections.singletonMap(ME, "a"), reloaded.extended());
+        assertEquals("resolved", reloaded.families().get("me").status());
+        assertEquals("preflight_rejected", reloaded.families().get("inbox").status());
+        assertEquals(2, reloaded.families().get("inbox").attempts());
         assertEquals(Collections.singleton("inbox"), DexKitFamilyRetry.pending(reloaded));
-        states = new LinkedHashMap<>(reloaded.families);
+        states = new LinkedHashMap<>(reloaded.families());
         states.put("inbox", DexKitFamilyRetry.scanned(states.get("inbox"), "preflight_rejected"));
         assertTrue(DexKitFamilyRetry.pending(DexKitFamilyRetry.withStates(reloaded, states)).isEmpty());
     }
@@ -174,21 +174,21 @@ public final class DexKitFamilyRetryTest {
         inputs.feedStatus = "resolved";
         inputs.feedSymbol = "newFeed";
         DexKitCache.Entry recovered = DexKitFamilyRetry.pilotResult(inputs, old);
-        assertEquals("ad", recovered.adBind);
-        assertEquals("newFeed", recovered.feedBind);
+        assertEquals("ad", recovered.adBind());
+        assertEquals("newFeed", recovered.feedBind());
         inputs = new DexKitPilotPolicy.ScanInputs();
         inputs.adStatus = "no_candidates";
         inputs.feedQueryError = "bridge_failed";
         recovered = DexKitFamilyRetry.pilotResult(inputs, old);
-        assertEquals("", recovered.adBind);
-        assertEquals("feed", recovered.feedBind);
+        assertEquals("", recovered.adBind());
+        assertEquals("feed", recovered.feedBind());
         inputs = new DexKitPilotPolicy.ScanInputs();
         inputs.adQueryError = "bridge_failed";
         inputs.feedQueryError = "bridge_failed";
         recovered = DexKitFamilyRetry.pilotResult(inputs, null);
-        assertTrue(recovered.negative);
-        assertEquals("", recovered.adBind);
-        assertEquals("", recovered.feedBind);
+        assertTrue(recovered.negative());
+        assertEquals("", recovered.adBind());
+        assertEquals("", recovered.feedBind());
     }
 
     @Test public void descriptorReplacementPreservesRecoveryState() {
@@ -196,7 +196,7 @@ public final class DexKitFamilyRetryTest {
         states.put("me", new DexKitFamilyState.State("query_error", 2));
         DexKitCache.Entry replaced = DexKitCache.replaceExtended(entry(null, states),
                 Collections.singletonMap(ME, "a"));
-        assertEquals("query_error", replaced.families.get("me").status);
-        assertEquals(2, replaced.families.get("me").attempts);
+        assertEquals("query_error", replaced.families().get("me").status());
+        assertEquals(2, replaced.families().get("me").attempts());
     }
 }

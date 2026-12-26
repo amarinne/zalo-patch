@@ -54,13 +54,5 @@ public final class DexKitConversationProtectionFingerprint {
         return new Binding(guardClass, guardMethod);
     }
 
-    public static final class Binding {
-        public final Class<?> guardClass;
-        public final Method guardMethod;
-
-        Binding(Class<?> guardClass, Method guardMethod) {
-            this.guardClass = guardClass;
-            this.guardMethod = guardMethod;
-        }
-    }
+    public record Binding(Class<?> guardClass, Method guardMethod) {}
 }

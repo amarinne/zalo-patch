@@ -151,7 +151,7 @@ public final class OriginalPhotoFeature extends Feature {
                     SelfCheckRegistry.markFailed(SHARE, "native photo share", error);
                 }
             }));
-            SelfCheckRegistry.markInstalled(SEND, "source=" + schema.source + " "
+            SelfCheckRegistry.markInstalled(SEND, "source=" + schema.source() + " "
                     + binding.outgoingRun, 5);
             SelfCheckRegistry.markInstalled(PICKER, binding.getter.toString(), 2);
             SelfCheckRegistry.markInstalled(SHARE, binding.share.toString(), 1);

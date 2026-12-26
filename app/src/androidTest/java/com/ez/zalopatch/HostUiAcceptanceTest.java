@@ -204,11 +204,11 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
             PackageInfo host = context.getPackageManager().getPackageInfo("com.zing.zalo", 0);
             String digest = TweakStore.preferences(context).getString(ZaloArtifactState.KEY_BASE_SHA256, "");
             String headerDigest = HashUtils.apkHeaderDigest(new File(host.applicationInfo.sourceDir));
-            if (entry.moduleVersion >= BuildConfig.VERSION_CODE || entry.moduleVersion <= 0
+            if (entry.moduleVersion() >= BuildConfig.VERSION_CODE || entry.moduleVersion() <= 0
                     || !DexKitCache.bindsTo(entry, host.getLongVersionCode(), digest, headerDigest,
                     host.lastUpdateTime, new File(host.applicationInfo.sourceDir).length(),
                     DexKitZinstantFingerprint.QUERY_REVISION,
-                    DexKitCache.RESOLVER_FORMAT, entry.moduleVersion)) {
+                    DexKitCache.RESOLVER_FORMAT, entry.moduleVersion())) {
                 throw new Blocked("prior_build_cache_does_not_bind_current_host");
             }
         }
@@ -913,9 +913,9 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
             startup.put("cache", cache == null ? JSONObject.NULL : cache);
             startup.put("budget", startupBudget());
             startup.put("published", new JSONObject(DexKitMirror.snapshot(context)));
-            String mirror = SettingsPropertyMirror.readBlob(DexKitMirror.MIRROR_CACHE_KEY);
+            String mirror = SettingsPropertyMirror.readBlob(null, DexKitMirror.MIRROR_CACHE_KEY);
             startup.put("cache_mirror", mirror == null ? JSONObject.NULL : mirror);
-            mirror = SettingsPropertyMirror.readBlob(DexKitMirror.MIRROR_BUDGET_KEY);
+            mirror = SettingsPropertyMirror.readBlob(null, DexKitMirror.MIRROR_BUDGET_KEY);
             startup.put("budget_mirror", mirror == null ? JSONObject.NULL : mirror);
             snapshot.put("startup", startup);
         }
@@ -1011,7 +1011,7 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
                 require(published != null, "startup_snapshot_restore_missing");
                 JSONObject expected = startup.getJSONObject("published");
                 for (String key : new String[]{DexKitMirror.MIRROR_CACHE_KEY, DexKitMirror.MIRROR_BUDGET_KEY}) {
-                    require(expected.getString(key).equals(published.values.get(key)),
+                    require(expected.getString(key).equals(published.values().get(key)),
                             "startup_snapshot_restore_mismatch:" + key);
                 }
             }
@@ -1048,9 +1048,9 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
     }
     private void restoreStartupMirror(JSONObject snapshot, String field, String key) throws Exception {
         String expected = snapshot.isNull(field) ? null : snapshot.getString(field);
-        require(SettingsPropertyMirror.writeBlob(key, expected == null ? "" : expected),
+        require(SettingsPropertyMirror.writeBlob(null, key, expected == null ? "" : expected),
                 "startup_mirror_restore_failed");
-        require(java.util.Objects.equals(expected, SettingsPropertyMirror.readBlob(key)), "startup_mirror_restore_mismatch");
+        require(java.util.Objects.equals(expected, SettingsPropertyMirror.readBlob(null, key)), "startup_mirror_restore_mismatch");
     }
     private String shell(String command) throws Exception {
         try (ParcelFileDescriptor descriptor = ui.executeShellCommand(command);
@@ -1075,7 +1075,7 @@ public final class HostUiAcceptanceTest extends InstrumentationTestCase {
     private String rootOutput(String command) throws Exception {
         DiagnosticRootProcessRunner.Result result = new DiagnosticRootProcessRunner().run(command, 15000);
         if (!result.successful()) throw new Blocked("root_command_failed");
-        return result.output;
+        return result.output();
     }
     private void onMain(Runnable action) throws Exception {
         Throwable[] failure = new Throwable[1];

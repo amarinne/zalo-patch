@@ -27,16 +27,40 @@ public final class ZaloRestartScopedTest {
     private static final String CLONE = "vn.example.zalo2";
 
     @Test
+    public void multiUserProbeRunsForCanonicalZaloAndSkipsRenamedClones() {
+        assertTrue(SettingsRestart.shouldProbeMultiUser(null));
+        assertTrue(SettingsRestart.shouldProbeMultiUser(HostPackages.ZALO));
+        assertFalse(SettingsRestart.shouldProbeMultiUser(CLONE));
+        assertFalse(SettingsRestart.shouldProbeMultiUser("com.zing.zalo.clone"));
+    }
+
+    @Test
+    public void singleRunningSecondaryUserRoutesToExplicitTarget() {
+        ZaloInstance dualApp = new ZaloInstance(999, "Dual App", Collections.singletonList(9001), true);
+        ZaloInstance primary = new ZaloInstance(0, "Owner", Collections.singletonList(7001), true);
+
+        ZaloRestart.Target secondaryTarget = SettingsRestart.singleInstanceTarget(
+                Collections.singletonList(dualApp), 0);
+        assertTrue(secondaryTarget.isSingle());
+        assertEquals(999, secondaryTarget.singleUserId());
+
+        assertEquals(null, SettingsRestart.singleInstanceTarget(
+                Collections.singletonList(primary), 0));
+        assertEquals(null, SettingsRestart.singleInstanceTarget(
+                Collections.emptyList(), 0));
+    }
+
+    @Test
     public void capturedTargetDoesNotFollowLaterSelectionOrRecreation() {
         ZaloRestart.SelectedTarget captured = new ZaloRestart.SelectedTarget(CLONE, 10);
         String laterUiSelection = HostPackages.ZALO;
 
-        assertEquals(CLONE, captured.packageName);
-        assertEquals(10, captured.androidUserId);
+        assertEquals(CLONE, captured.packageName());
+        assertEquals(10, captured.androidUserId());
         assertTrue(captured.valid(Collections.singleton(CLONE), 10, null));
         assertFalse(captured.valid(Collections.singleton(CLONE), 10, laterUiSelection));
         assertEquals(captured, new ZaloRestart.SelectedTarget(
-                captured.packageName, captured.androidUserId));
+                captured.packageName(), captured.androidUserId()));
     }
 
     @Test

@@ -38,15 +38,7 @@ final class ReactionEmojiCatalog {
     /** Longest accepted emoji sequence (ZWJ family / tag flag are the longest in the file). */
     static final int MAX_EMOJI_LENGTH = 16;
 
-    static final class Category {
-        final String title;
-        final List<String> emojis;
-
-        Category(String title, List<String> emojis) {
-            this.title = title;
-            this.emojis = emojis;
-        }
-    }
+    record Category(String title, List<String> emojis) {}
 
     private ReactionEmojiCatalog() {
     }
@@ -63,11 +55,6 @@ final class ReactionEmojiCatalog {
             return Collections.emptyList();
         }
         return parse(json, language, failure);
-    }
-
-    /** Bounded UTF-8 read; null when the stream is missing, empty or larger than the bound. */
-    static String readBounded(InputStream stream) {
-        return readBounded(stream, null);
     }
 
     private static String readBounded(InputStream stream, BiConsumer<String, Throwable> failure) {

@@ -119,15 +119,5 @@ final class ZaloArtifactIdentity {
         return value.toString();
     }
 
-    static final class Split {
-        final String name;
-        final String path;
-        final String sha256;
-
-        Split(String name, String path, String sha256) {
-            this.name = name;
-            this.path = path;
-            this.sha256 = sha256;
-        }
-    }
+    record Split(String name, String path, String sha256) {}
 }

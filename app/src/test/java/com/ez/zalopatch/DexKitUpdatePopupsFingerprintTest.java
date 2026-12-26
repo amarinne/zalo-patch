@@ -34,49 +34,49 @@ public final class DexKitUpdatePopupsFingerprintTest {
 
     @Test
     public void resolvesUniqueStaticGatesAcrossAllThreeAnchors() {
-        DexKitUpdatePopupsFingerprint.Resolution review =
+        DexMatch<DexMethod> review =
                 DexKitUpdatePopupsFingerprint.resolveReviewGate(Collections.singletonList(
-                        new DexKitUpdatePopupsFingerprint.MethodHit(
+                        new DexMethod(
                                 "f8d", "c", "boolean",
                                 Collections.singletonList("java.lang.String"), true)));
         assertTrue(review.resolved());
-        assertEquals("f8d", review.owner());
-        assertEquals("c", review.method());
+        assertEquals("f8d", review.get().owner());
+        assertEquals("c", review.get().name());
 
-        DexKitUpdatePopupsFingerprint.Resolution push =
+        DexMatch<DexMethod> push =
                 DexKitUpdatePopupsFingerprint.resolveUpdatePush(Collections.singletonList(
-                        new DexKitUpdatePopupsFingerprint.MethodHit(
+                        new DexMethod(
                                 "zyn", "c", "void",
                                 Collections.singletonList("org.json.JSONObject"), true)));
         assertTrue(push.resolved());
-        assertEquals("zyn", push.owner());
-        assertEquals("c", push.method());
+        assertEquals("zyn", push.get().owner());
+        assertEquals("c", push.get().name());
 
-        DexKitUpdatePopupsFingerprint.Resolution badge =
+        DexMatch<DexMethod> badge =
                 DexKitUpdatePopupsFingerprint.resolveUpdateBadge(Collections.singletonList(
-                        new DexKitUpdatePopupsFingerprint.MethodHit(
+                        new DexMethod(
                                 "azn", "b", "boolean", Collections.emptyList(), true)));
         assertTrue(badge.resolved());
-        assertEquals("azn", badge.owner());
-        assertEquals("b", badge.method());
+        assertEquals("azn", badge.get().owner());
+        assertEquals("b", badge.get().name());
     }
 
     @Test
     public void rejectsAmbiguousOrNonStaticHits() {
-        DexKitUpdatePopupsFingerprint.Resolution ambiguous =
+        DexMatch<DexMethod> ambiguous =
                 DexKitUpdatePopupsFingerprint.resolveReviewGate(Arrays.asList(
-                        new DexKitUpdatePopupsFingerprint.MethodHit(
+                        new DexMethod(
                                 "a", "c", "boolean",
                                 Collections.singletonList("java.lang.String"), true),
-                        new DexKitUpdatePopupsFingerprint.MethodHit(
+                        new DexMethod(
                                 "b", "c", "boolean",
                                 Collections.singletonList("java.lang.String"), true)));
         assertFalse(ambiguous.resolved());
         assertEquals("ambiguous_review_gate", ambiguous.status());
 
-        DexKitUpdatePopupsFingerprint.Resolution nonStatic =
+        DexMatch<DexMethod> nonStatic =
                 DexKitUpdatePopupsFingerprint.resolveUpdateBadge(Collections.singletonList(
-                        new DexKitUpdatePopupsFingerprint.MethodHit(
+                        new DexMethod(
                                 "azn", "b", "boolean", Collections.emptyList(), false)));
         assertFalse(nonStatic.resolved());
         assertEquals("no_update_badge", nonStatic.status());

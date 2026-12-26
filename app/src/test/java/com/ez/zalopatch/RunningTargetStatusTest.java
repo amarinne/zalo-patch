@@ -16,7 +16,7 @@ public final class RunningTargetStatusTest {
     public void evaluateHandlesUnavailableAndNotRunning() {
         RunningTargetStatus.Summary unavailable = RunningTargetStatus.evaluate(
                 RunningTargetStatus.QueryResult.unavailable(), HostPackages.ZALO, 433);
-        assertEquals(RunningTargetStatus.SummaryState.UNAVAILABLE, unavailable.state);
+        assertEquals(RunningTargetStatus.SummaryState.UNAVAILABLE, unavailable.state());
         assertTrue(RunningTargetStatus.requiresManualForceStop(unavailable));
 
         RunningTargetStatus.Target unrelated = new RunningTargetStatus.Target(
@@ -24,8 +24,8 @@ public final class RunningTargetStatusTest {
         RunningTargetStatus.Summary notRunning = RunningTargetStatus.evaluate(
                 RunningTargetStatus.QueryResult.available(Collections.singletonList(unrelated)),
                 HostPackages.ZALO, 433);
-        assertEquals(RunningTargetStatus.SummaryState.NOT_RUNNING, notRunning.state);
-        assertTrue(notRunning.matchingTargets.isEmpty());
+        assertEquals(RunningTargetStatus.SummaryState.NOT_RUNNING, notRunning.state());
+        assertTrue(notRunning.matchingTargets().isEmpty());
         assertFalse(RunningTargetStatus.requiresManualForceStop(notRunning));
     }
 
@@ -43,24 +43,24 @@ public final class RunningTargetStatusTest {
                 RunningTargetStatus.QueryResult.available(
                         Arrays.asList(user0Main, user999Push, cloneProc)),
                 HostPackages.ZALO, 433);
-        assertEquals(RunningTargetStatus.SummaryState.UP_TO_DATE, zalo.state);
-        assertEquals(2, zalo.matchingTargets.size());
-        assertEquals(Arrays.asList(0, 999), zalo.androidUserIds);
-        assertFalse(zalo.versionMismatch);
+        assertEquals(RunningTargetStatus.SummaryState.UP_TO_DATE, zalo.state());
+        assertEquals(2, zalo.matchingTargets().size());
+        assertEquals(Arrays.asList(0, 999), zalo.androidUserIds());
+        assertFalse(zalo.versionMismatch());
         assertTrue(RunningTargetStatus.requiresManualForceStop(zalo));
 
         RunningTargetStatus.Summary staleByVersion = RunningTargetStatus.evaluate(
                 RunningTargetStatus.QueryResult.available(Collections.singletonList(user0Main)),
                 HostPackages.ZALO, 434);
-        assertEquals(RunningTargetStatus.SummaryState.STALE, staleByVersion.state);
-        assertTrue(staleByVersion.versionMismatch);
+        assertEquals(RunningTargetStatus.SummaryState.STALE, staleByVersion.state());
+        assertTrue(staleByVersion.versionMismatch());
 
         RunningTargetStatus.Summary cloneSummary = RunningTargetStatus.evaluate(
                 RunningTargetStatus.QueryResult.available(
                         Arrays.asList(user0Main, user999Push, cloneProc)),
                 CLONE, 433);
-        assertEquals(RunningTargetStatus.SummaryState.FAILED, cloneSummary.state);
-        assertEquals(Collections.singletonList(0), cloneSummary.androidUserIds);
+        assertEquals(RunningTargetStatus.SummaryState.FAILED, cloneSummary.state());
+        assertEquals(Collections.singletonList(0), cloneSummary.androidUserIds());
     }
 
     @Test
@@ -78,16 +78,16 @@ public final class RunningTargetStatusTest {
                 RunningTargetStatus.evaluate(
                         RunningTargetStatus.QueryResult.available(
                                 Arrays.asList(ok, stale, reloading, failed)),
-                        HostPackages.ZALO, 433).state);
+                        HostPackages.ZALO, 433).state());
         assertEquals(RunningTargetStatus.SummaryState.RELOADING,
                 RunningTargetStatus.evaluate(
                         RunningTargetStatus.QueryResult.available(
                                 Arrays.asList(ok, stale, reloading)),
-                        HostPackages.ZALO, 433).state);
+                        HostPackages.ZALO, 433).state());
         assertEquals(RunningTargetStatus.SummaryState.STALE,
                 RunningTargetStatus.evaluate(
                         RunningTargetStatus.QueryResult.available(Arrays.asList(ok, stale)),
-                        HostPackages.ZALO, 433).state);
+                        HostPackages.ZALO, 433).state());
     }
 
     @Test

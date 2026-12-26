@@ -14,6 +14,7 @@ final class SettingsRoutes {
     static final String ROUTE_HISTORY = "notification_history";
     static final String ROUTE_RULES = "notification_rules";
     static final String ROUTE_RECORDINGS = "call_recordings";
+    static final String ROUTE_CALL_RELIABILITY = "call_reliability";
     static final String ROUTE_BACKUP = "settings_backup";
     static final String ROUTE_DIAGNOSTICS = "diagnostics";
     static final String ROUTE_UPDATES = "updates";

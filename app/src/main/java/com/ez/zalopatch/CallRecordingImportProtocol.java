@@ -27,15 +27,7 @@ public final class CallRecordingImportProtocol {
         void onComplete(boolean accepted);
     }
 
-    public static final class OpenedSource {
-        public final ParcelFileDescriptor descriptor;
-        public final int sourceUid;
-
-        OpenedSource(ParcelFileDescriptor descriptor, int sourceUid) {
-            this.descriptor = descriptor;
-            this.sourceUid = sourceUid;
-        }
-    }
+    public record OpenedSource(ParcelFileDescriptor descriptor, int sourceUid) {}
 
     private CallRecordingImportProtocol() {
     }

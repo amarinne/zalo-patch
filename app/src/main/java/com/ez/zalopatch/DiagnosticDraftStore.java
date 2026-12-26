@@ -18,10 +18,10 @@ final class DiagnosticDraftStore {
     }
 
     static boolean save(Context context, DiagnosticReportDraft draft) {
-        if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json)) return false;
+        if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json())) return false;
         File file = new File(context.getCacheDir(), FILE_NAME);
         try (FileOutputStream output = new FileOutputStream(file, false)) {
-            output.write(draft.json.getBytes(StandardCharsets.UTF_8));
+            output.write(draft.json().getBytes(StandardCharsets.UTF_8));
             output.getFD().sync();
         } catch (Exception ignored) {
             clear(context);
@@ -29,7 +29,7 @@ final class DiagnosticDraftStore {
         }
         return preferences(context).edit()
                 .putLong("created_at", System.currentTimeMillis())
-                .putString("report_id", draft.reportId)
+                .putString("report_id", draft.reportId())
                 .commit();
     }
 
@@ -52,7 +52,7 @@ final class DiagnosticDraftStore {
             String json = read(file);
             DiagnosticReportDraft draft = DiagnosticReportDraft.fromJson(json);
             if (draft == null
-                    || !draft.reportId.equals(prefs.getString("report_id", ""))) {
+                    || !draft.reportId().equals(prefs.getString("report_id", ""))) {
                 clear(context);
                 return null;
             }

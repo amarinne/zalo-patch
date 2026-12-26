@@ -73,7 +73,7 @@ public final class ZaloInstanceTest {
                         + "31007 u999_a266 com.zing.zalo\n"),
                 ZaloInstance.parseUsers(USERS), Collections.emptyMap());
         assertEquals(Collections.singletonList(999), ZaloInstance.userIds(instances));
-        assertEquals(Arrays.asList(31007, 31008), instances.get(0).pids);
+        assertEquals(Arrays.asList(31007, 31008), instances.get(0).pids());
         assertFalse(ZaloInstance.needsSelection(instances));
     }
 
@@ -104,12 +104,12 @@ public final class ZaloInstanceTest {
                 "20351 100\n31007 900\n31100 900\n");
         List<ZaloInstance> instances = ZaloInstance.combine(grouped, labels, oom);
         assertEquals(3, instances.size());
-        assertEquals(0, instances.get(0).userId);
-        assertTrue(instances.get(0).foreground);
-        assertEquals("x", instances.get(0).label);
+        assertEquals(0, instances.get(0).userId());
+        assertTrue(instances.get(0).foreground());
+        assertEquals("x", instances.get(0).label());
         assertEquals(20351, instances.get(0).mainPid());
-        assertFalse(instances.get(1).foreground);
-        assertFalse(instances.get(2).foreground);
+        assertFalse(instances.get(1).foreground());
+        assertFalse(instances.get(2).foreground());
         assertTrue(ZaloInstance.needsSelection(instances));
         assertEquals(Arrays.asList(0, 10, 999), ZaloInstance.userIds(instances));
     }
@@ -120,8 +120,8 @@ public final class ZaloInstanceTest {
         Map<Integer, Integer> oom = ZaloInstance.parseOomScores(
                 "20351 900\n31007 900\n31100 900\n");
         List<ZaloInstance> instances = ZaloInstance.combine(grouped, null, oom);
-        for (ZaloInstance instance : instances) assertFalse(instance.foreground);
-        assertNull(instances.get(0).label);
+        for (ZaloInstance instance : instances) assertFalse(instance.foreground());
+        assertNull(instances.get(0).label());
     }
 
     @Test
@@ -131,8 +131,8 @@ public final class ZaloInstanceTest {
         assertEquals(Arrays.asList(0, 10, 999), ZaloInstance.userIds(instances));
         assertTrue(ZaloInstance.needsSelection(instances));
         for (ZaloInstance instance : instances) {
-            assertFalse(instance.foreground);
-            assertNull(instance.label);
+            assertFalse(instance.foreground());
+            assertNull(instance.label());
         }
     }
 

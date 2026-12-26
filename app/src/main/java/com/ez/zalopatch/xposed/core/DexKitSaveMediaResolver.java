@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitSaveMediaFingerprint;
 
 import java.lang.reflect.Method;
@@ -25,13 +26,13 @@ final class DexKitSaveMediaResolver {
     static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
                                        Map<String, String> diagnostics) throws Exception {
         Map<String, String> resolved = new LinkedHashMap<>();
-        DexKitBridgeRunner.RawHit baseViewerArgs = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod baseViewerArgs = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.base_viewer_args", DexKitSaveMediaFingerprint.BASE_IMAGE_VIEWER, "void", 1)
                 .params(Collections.singletonList(BUNDLE))
                 .details(false)
                 .string(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD)), "base_viewer_args");
 
-        DexKitBridgeRunner.RawHit feedViewerRestore = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod feedViewerRestore = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.feed_viewer_restore", DexKitSaveMediaFingerprint.FEED_IMAGE_VIEWER, "void", 1)
                 .params(Collections.singletonList(BUNDLE))
                 .details(false)
@@ -40,29 +41,29 @@ final class DexKitSaveMediaResolver {
                         DexKitSaveMediaFingerprint.LITERAL_PUSH_FEED_AVATAR))
                 .invoke(BASE_BUNDLE_GET_BOOLEAN)), "feed_viewer_restore");
 
-        DexKitBridgeRunner.RawHit bottomSheetCreate = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod bottomSheetCreate = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.bottom_sheet_create", DexKitSaveMediaFingerprint.BOTTOM_SHEET_MENU_VIEW, "void", 1)
                 .params(Collections.singletonList(BUNDLE))
                 .details(true)
                 .string(DexKitSaveMediaFingerprint.LITERAL_BUNDLE_DATA)), "bottom_sheet_create");
 
-        Map<String, DexKitBridgeRunner.RawHit> factoryCandidates = new LinkedHashMap<>();
-        for (DexKitBridgeRunner.RawHit hit : bottomSheetCreate.invoked) {
-            if (hit.isStatic
-                    && DexKitSaveMediaFingerprint.isMenuItemFactoryParamNames(hit.paramTypeNames)
-                    && hit.className.equals(hit.paramTypeNames.get(0))) {
-                factoryCandidates.put(hit.className + "#" + hit.methodName, hit);
+        Map<String, DexMethod> factoryCandidates = new LinkedHashMap<>();
+        for (DexMethod hit : bottomSheetCreate.invoked()) {
+            if (hit.isStatic()
+                    && DexKitSaveMediaFingerprint.isMenuItemFactoryParamNames(hit.paramTypes())
+                    && hit.owner().equals(hit.paramTypes().get(0))) {
+                factoryCandidates.put(hit.owner() + "#" + hit.name(), hit);
             }
         }
-        DexKitBridgeRunner.RawHit menuItemFactory = only(
+        DexMethod menuItemFactory = only(
                 new ArrayList<>(factoryCandidates.values()), "menu_item_factory");
 
-        DexKitBridgeRunner.RawHit storySave = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod storySave = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.story_save", DexKitSaveMediaFingerprint.STORY_DETAILS_VIEW, "void", 1)
                 .details(false)
                 .string(DexKitSaveMediaFingerprint.LITERAL_ARCHIVE_STORY_DOWNLOAD)), "story_save");
 
-        ClassLoader loader = host.loader;
+        ClassLoader loader = host.loader();
         Class<?> photoViewfullClass = Class.forName(
                 DexKitSaveMediaFingerprint.PHOTO_VIEWFULL_DATA, false, loader);
         Class<?> itemAlbumClass = Class.forName(
@@ -73,7 +74,7 @@ final class DexKitSaveMediaResolver {
                         DexKitSaveMediaFingerprint.FEED_IMAGE_VIEWER, "void", 0)
                         .details(false)),
                 photoViewfullClass, int.class, "photo_mode_field");
-        DexKitBridgeRunner.RawHit videoMenuMethod = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod videoMenuMethod = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.photo_allow_video_download_field",
                 DexKitSaveMediaFingerprint.FEED_MINIMIZABLE_VIDEO_PLAYER_VIEW, "void", 0)
                 .strings(Arrays.asList(
@@ -83,7 +84,7 @@ final class DexKitSaveMediaResolver {
         String photoAllowVideoDownloadField = uniqueUsedField(
                 Collections.singletonList(videoMenuMethod),
                 photoViewfullClass, boolean.class, "photo_allow_video_download_field");
-        DexKitBridgeRunner.RawHit itemIsValid = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod itemIsValid = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.item_media_type_field",
                 DexKitSaveMediaFingerprint.ITEM_ALBUM_MOBILE, "boolean", 0)
                 .name("isValid")
@@ -100,19 +101,19 @@ final class DexKitSaveMediaResolver {
         Method storyCurrentViewMethod = only(findStoryCurrentViewMethods(storyViewClass, baseStoryItemViewClass),
                 "story_current_view");
 
-        DexKitBridgeRunner.RawHit storyDialogDismiss = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod storyDialogDismiss = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "save_media.story_dialog_dismiss", storyDialogMethod.getReturnType().getName(), "void", 0)
                 .details(false)
                 .invoke(LOOPER_MY_LOOPER, HANDLER_POST)), "story_dialog_dismiss");
 
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_BASE_VIEWER_ARGS, baseViewerArgs.methodName);
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_FEED_VIEWER_RESTORE, feedViewerRestore.methodName);
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_BOTTOM_SHEET_CREATE, bottomSheetCreate.methodName);
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_MENU_ITEM_FACTORY_CLASS, menuItemFactory.className);
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_MENU_ITEM_FACTORY_METHOD, menuItemFactory.methodName);
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_STORY_SAVE, storySave.methodName);
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_BASE_VIEWER_ARGS, baseViewerArgs.name());
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_FEED_VIEWER_RESTORE, feedViewerRestore.name());
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_BOTTOM_SHEET_CREATE, bottomSheetCreate.name());
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_MENU_ITEM_FACTORY_CLASS, menuItemFactory.owner());
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_MENU_ITEM_FACTORY_METHOD, menuItemFactory.name());
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_STORY_SAVE, storySave.name());
         resolved.put(DexKitSaveMediaFingerprint.ANCHOR_STORY_DIALOG, storyDialogMethod.getName());
-        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_STORY_DIALOG_DISMISS, storyDialogDismiss.methodName);
+        resolved.put(DexKitSaveMediaFingerprint.ANCHOR_STORY_DIALOG_DISMISS, storyDialogDismiss.name());
         resolved.put(DexKitSaveMediaFingerprint.ANCHOR_STORY_CURRENT_VIEW, storyCurrentViewMethod.getName());
         resolved.put(DexKitSaveMediaFingerprint.ANCHOR_PHOTO_MODE_FIELD, photoModeField);
         resolved.put(DexKitSaveMediaFingerprint.ANCHOR_PHOTO_ALLOW_VIDEO_DOWNLOAD_FIELD,
@@ -153,15 +154,15 @@ final class DexKitSaveMediaResolver {
         return matches;
     }
 
-    private static String uniqueUsedField(List<DexKitBridgeRunner.RawHit> hits,
+    private static String uniqueUsedField(List<DexMethod> hits,
                                           Class<?> owner, Class<?> expectedType, String label) {
         java.util.LinkedHashSet<String> matched = new java.util.LinkedHashSet<>();
         String ownerPrefix = owner.getName() + "#";
-        for (DexKitBridgeRunner.RawHit hit : hits) {
-            if (hit == null || hit.usedFields == null) {
+        for (DexMethod hit : hits) {
+            if (hit == null || hit.usedFields() == null) {
                 continue;
             }
-            for (String ref : hit.usedFields) {
+            for (String ref : hit.usedFields()) {
                 if (ref == null || !ref.startsWith(ownerPrefix)) {
                     continue;
                 }
@@ -178,10 +179,10 @@ final class DexKitSaveMediaResolver {
         return only(new ArrayList<>(matched), label);
     }
 
-    private static List<DexKitBridgeRunner.RawHit> query(DexKitScanTransport.HostIdentity host,
+    private static List<DexMethod> query(DexKitScanTransport.HostIdentity host,
                                                          DexKitBridgeRunner.MethodSpec spec) {
         DexKitBridgeRunner.QueryResult result = DexKitBridgeRunner.scanMethods(
-                host.sourceDir, Arrays.asList(spec)).get(spec.id);
+                host.sourceDir(), Arrays.asList(spec)).get(spec.id);
         if (result == null || !result.error.isEmpty() || result.matchCount != result.hits.size()) {
             throw new IllegalStateException("save_media_query_error");
         }

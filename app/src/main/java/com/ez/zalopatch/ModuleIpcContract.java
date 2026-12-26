@@ -25,8 +25,8 @@ public final class ModuleIpcContract {
     public static final String DEXKIT_CACHE_URI_STRING = PROVIDER_URI_STRING + "/dexkit_cache";
     public static final String CALL_RECORDINGS_URI_STRING =
             PROVIDER_URI_STRING + "/call_recordings";
-    public static final String MODULE_UPDATE_URI_STRING =
-            PROVIDER_URI_STRING + "/module_update";
+    public static final String CALL_RELIABILITY_URI_STRING =
+            PROVIDER_URI_STRING + "/call_reliability";
 
     public static final String METHOD_REPORT_CALL_FINALIZATION =
             "report_call_recording_finalization";
@@ -39,6 +39,8 @@ public final class ModuleIpcContract {
     public static final String METHOD_RECORD_RUNTIME_DISCOVERY_EVIDENCE =
             "record_runtime_discovery_evidence";
     public static final String METHOD_RECORD_RUNTIME_ENVIRONMENT = "record_runtime_environment";
+    public static final String METHOD_RECORD_CALL_RELIABILITY = "record_call_reliability";
+    public static final String METHOD_SET_CALL_FOCUS = "set_call_focus";
     public static final String METHOD_COMPLETE_RUNTIME_DISCOVERY = "complete_runtime_discovery";
     public static final String METHOD_RECORD_DEXKIT_CACHE = "record_dexkit_cache";
     public static final String METHOD_RECORD_DEXKIT_SCAN_FAILURE = "record_dexkit_scan_failure";
@@ -62,6 +64,8 @@ public final class ModuleIpcContract {
             "com.ez.zalopatch.RECORD_RUNTIME_DISCOVERY_EVIDENCE";
     public static final String ACTION_RECORD_RUNTIME_ENVIRONMENT =
             "com.ez.zalopatch.RECORD_RUNTIME_ENVIRONMENT";
+    public static final String ACTION_RECORD_CALL_RELIABILITY =
+            "com.ez.zalopatch.RECORD_CALL_RELIABILITY";
     public static final String ACTION_RECORD_DEXKIT_CACHE =
             "com.ez.zalopatch.RECORD_DEXKIT_CACHE";
     public static final String ACTION_RECORD_DEXKIT_FAILURE =
@@ -99,6 +103,10 @@ public final class ModuleIpcContract {
 
     public static Uri callRecordingsUri() {
         return Uri.parse(CALL_RECORDINGS_URI_STRING);
+    }
+
+    public static Uri callReliabilityUri() {
+        return Uri.parse(CALL_RELIABILITY_URI_STRING);
     }
 
     public static Intent moduleBroadcastIntent(String action) {

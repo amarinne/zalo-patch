@@ -12,77 +12,60 @@ public final class DexKitStoryFingerprintTest {
     private static final List<String> SEEN = Arrays.asList("int", "java.lang.String");
     private static final List<String> SUGGESTED = Arrays.asList("int", "int", "java.lang.String");
 
-    private static DexKitStoryFingerprint.MethodHit hit(String owner, String method,
-            List<String> parameters, String returnType, boolean isStatic, int command,
-            boolean parsesStoryId, boolean writesPayload) {
-        return new DexKitStoryFingerprint.MethodHit(owner, method, returnType, parameters,
-                isStatic, command, parsesStoryId, writesPayload);
+    private static DexMethod hit(String owner, String method, List<String> parameters,
+                                 String returnType, boolean isStatic) {
+        return new DexMethod(owner, method, returnType, parameters, isStatic);
     }
 
-    private static DexKitStoryFingerprint.MethodHit ordinary() {
-        // Exact 261102901 APK: command 1343, Long.parseLong, payload write. The
-        // "storyId" literal moved to the caller in this release.
-        return hit("ap.b", "r", SEEN, "void", false, 1343, true, true);
+    private static DexMethod ordinary() {
+        return hit("ap.b", "r", SEEN, "void", false);
     }
 
-    private static DexKitStoryFingerprint.MethodHit suggested() {
-        // Exact 261102901 APK: command 1356 with the extra suggested-story integer.
-        return hit("ap.b", "v", SUGGESTED, "void", false, 1356, true, true);
+    private static DexMethod suggested() {
+        return hit("ap.b", "v", SUGGESTED, "void", false);
     }
 
     @Test public void octoberGoldenRequestsResolveIndependently() {
-        List<DexKitStoryFingerprint.MethodHit> evidence = Arrays.asList(ordinary(), suggested());
-        DexKitStoryFingerprint.Resolution seen = DexKitStoryFingerprint.evaluate(false, evidence);
-        DexKitStoryFingerprint.Resolution suggested = DexKitStoryFingerprint.evaluate(true, evidence);
-        assertEquals("ap.b", seen.owner);
-        assertEquals("r", seen.method);
-        assertEquals("ap.b", suggested.owner);
-        assertEquals("v", suggested.method);
+        List<DexMethod> evidence = Arrays.asList(ordinary(), suggested());
+        DexMatch<DexMethod> seen = DexKitStoryFingerprint.evaluate(false, evidence);
+        DexMatch<DexMethod> suggested = DexKitStoryFingerprint.evaluate(true, evidence);
+        assertEquals("ap.b", seen.get().owner());
+        assertEquals("r", seen.get().name());
+        assertEquals("ap.b", suggested.get().owner());
+        assertEquals("v", suggested.get().name());
     }
 
     @Test public void aRenameNeedsNoPinnedOwnerOrMethod() {
-        DexKitStoryFingerprint.Resolution found = DexKitStoryFingerprint.evaluate(false,
-                Collections.singletonList(hit("rotated.Owner", "send", SEEN, "void", false,
-                        1343, true, true)));
+        DexMatch<DexMethod> found = DexKitStoryFingerprint.evaluate(false,
+                Collections.singletonList(hit("rotated.Owner", "send", SEEN, "void", false)));
         assertTrue(found.resolved());
-        assertEquals("rotated.Owner", found.owner);
+        assertEquals("rotated.Owner", found.get().owner());
     }
 
     @Test public void aMissingSuggestedRouteDoesNotClaimItResolved() {
-        List<DexKitStoryFingerprint.MethodHit> hits = Collections.singletonList(ordinary());
+        List<DexMethod> hits = Collections.singletonList(ordinary());
         assertTrue(DexKitStoryFingerprint.evaluate(false, hits).resolved());
-        assertEquals("no_request", DexKitStoryFingerprint.evaluate(true, hits).status);
+        assertEquals("no_request", DexKitStoryFingerprint.evaluate(true, hits).status());
     }
 
-    @Test public void commandAndPayloadProofAreBothRequired() {
-        assertFalse(DexKitStoryFingerprint.evaluate(false, Collections.singletonList(
-                hit("host.Request", "other", SEEN, "void", false, 1344, true, true))).resolved());
-        assertFalse(DexKitStoryFingerprint.evaluate(false, Collections.singletonList(
-                hit("host.Request", "other", SEEN, "void", false, 1343, false, true))).resolved());
-    }
-
-    @Test public void serializationAndExactInstanceShapeAreRequired() {
-        List<DexKitStoryFingerprint.MethodHit> decoys = Arrays.asList(
-                hit("host.Request", "a", SEEN, "void", false, 1343, false, true),
-                hit("host.Request", "b", SEEN, "void", false, 1343, true, false),
-                hit("host.Request", "c", SEEN, "boolean", false, 1343, true, true),
-                hit("host.Request", "d", SEEN, "void", true, 1343, true, true),
-                hit("host.Request", "e", SUGGESTED, "void", false, 1343, true, true));
-        assertEquals("no_request", DexKitStoryFingerprint.evaluate(false, decoys).status);
+    @Test public void exactInstanceShapeIsRequired() {
+        List<DexMethod> decoys = Arrays.asList(
+                hit("host.Request", "c", SEEN, "boolean", false),
+                hit("host.Request", "d", SEEN, "void", true),
+                hit("host.Request", "e", SUGGESTED, "void", false),
+                hit("", "f", SEEN, "void", false));
+        assertEquals("no_request", DexKitStoryFingerprint.evaluate(false, decoys).status());
     }
 
     @Test public void multipleQualifyingRequestsFailClosed() {
-        DexKitStoryFingerprint.Resolution ambiguous = DexKitStoryFingerprint.evaluate(false,
-                Arrays.asList(ordinary(), hit("other.Request", "r", SEEN, "void", false,
-                        1343, true, true)));
-        assertEquals("ambiguous_request", ambiguous.status);
-        assertEquals("", ambiguous.owner);
-        assertEquals("", ambiguous.method);
+        DexMatch<DexMethod> ambiguous = DexKitStoryFingerprint.evaluate(false,
+                Arrays.asList(ordinary(), hit("other.Request", "r", SEEN, "void", false)));
+        assertEquals("ambiguous_request", ambiguous.status());
+        assertFalse(ambiguous.resolved());
     }
 
-    @Test public void emptyAndNullEvidenceStayUnavailable() {
-        assertFalse(DexKitStoryFingerprint.evaluate(false, null).resolved());
-        assertFalse(DexKitStoryFingerprint.evaluate(true, Arrays.asList(null, ordinary())).resolved());
+    @Test public void emptyEvidenceStaysUnavailable() {
+        assertFalse(DexKitStoryFingerprint.evaluate(false, List.of()).resolved());
     }
 
     public static class Request {

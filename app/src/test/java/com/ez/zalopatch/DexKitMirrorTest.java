@@ -24,9 +24,9 @@ public final class DexKitMirrorTest {
         DexKitMirror.Budget parsed = DexKitMirror.decodeBudget(
                 DexKitMirror.encodeBudget(budget));
         assertNotNull(parsed);
-        assertEquals("260901903:1:1:3:210", parsed.scope);
-        assertEquals(2, parsed.failures);
-        assertEquals(99L, parsed.lastAttemptMs);
+        assertEquals("260901903:1:1:3:210", parsed.scope());
+        assertEquals(2, parsed.failures());
+        assertEquals(99L, parsed.lastAttemptMs());
     }
 
     @Test
@@ -73,11 +73,11 @@ public final class DexKitMirrorTest {
                 DexKitMirror.encodeBudget(new DexKitMirror.Budget("scope-a", 1, 5L)));
         DexKitCache.Entry parsed = DexKitMirror.readCacheEntry(io);
         assertNotNull(parsed);
-        assertEquals("c", parsed.adBind);
+        assertEquals("c", parsed.adBind());
         DexKitMirror.Budget budget = DexKitMirror.readBudget(io);
         assertNotNull(budget);
-        assertEquals("scope-a", budget.scope);
-        assertEquals(1, budget.failures);
+        assertEquals("scope-a", budget.scope());
+        assertEquals(1, budget.failures());
     }
 
     @Test
@@ -96,15 +96,15 @@ public final class DexKitMirrorTest {
     @Test
     public void seedBudgetResetsOnScopeChange() {
         DexKitMirror.Budget kept = DexKitMirror.seedBudget("scope-a", 2, 50L, "scope-a");
-        assertEquals("scope-a", kept.scope);
-        assertEquals(2, kept.failures);
-        assertEquals(50L, kept.lastAttemptMs);
+        assertEquals("scope-a", kept.scope());
+        assertEquals(2, kept.failures());
+        assertEquals(50L, kept.lastAttemptMs());
         DexKitMirror.Budget reset = DexKitMirror.seedBudget("scope-a", 2, 50L, "scope-b");
-        assertEquals("scope-b", reset.scope);
-        assertEquals(0, reset.failures);
-        assertEquals(0L, reset.lastAttemptMs);
+        assertEquals("scope-b", reset.scope());
+        assertEquals(0, reset.failures());
+        assertEquals(0L, reset.lastAttemptMs());
         DexKitMirror.Budget first = DexKitMirror.seedBudget("", 0, 0L, "scope-b");
-        assertEquals("scope-b", first.scope);
+        assertEquals("scope-b", first.scope());
         assertEquals("", DexKitMirror.encodeBudget(
                 DexKitMirror.seedBudget("", 0, 0L, "")));
     }
@@ -113,14 +113,14 @@ public final class DexKitMirrorTest {
     public void mirrorClaimEnforcesBudgetWithoutSlot() {
         String scope = "260901903:7:1:3:210";
         DexKitMirror.Claim fresh = DexKitMirror.claimFromMirror(null, scope, 1000L);
-        assertTrue(fresh.allowed);
+        assertTrue(fresh.allowed());
         DexKitMirror.Claim exhausted = DexKitMirror.claimFromMirror(
                 new DexKitMirror.Budget(scope, 3, 999L), scope, 1000L);
-        assertFalse(exhausted.allowed);
-        assertEquals("retry budget exhausted", exhausted.reason);
+        assertFalse(exhausted.allowed());
+        assertEquals("retry budget exhausted", exhausted.reason());
         DexKitMirror.Claim moved = DexKitMirror.claimFromMirror(
                 new DexKitMirror.Budget("other-scope", 3, 999L), scope, 1000L);
-        assertTrue(moved.allowed);
+        assertTrue(moved.allowed());
     }
 
     private DexKitCache.Entry entry() {

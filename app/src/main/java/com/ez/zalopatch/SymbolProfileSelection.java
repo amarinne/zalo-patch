@@ -32,10 +32,10 @@ final class SymbolProfileSelection {
      * @return the selected profile; the bundled profile when no remote supersedes it
      */
     static SymbolProfile select(SymbolProfile bundled, SymbolProfile remote) {
-        if (remote == null || !remote.valid) {
+        if (remote == null || !remote.valid()) {
             return bundled;
         }
-        if (bundled == null || !bundled.valid) {
+        if (bundled == null || !bundled.valid()) {
             return remote;
         }
         return supersedes(bundled, remote) ? remote : bundled;
@@ -51,8 +51,8 @@ final class SymbolProfileSelection {
     static boolean supersedes(SymbolProfile bundled, SymbolProfile remote) {
         Integer named = supersedesRevision(remote);
         return named != null
-                && named.intValue() == bundled.schemaRevision
-                && remote.schemaRevision > bundled.schemaRevision;
+                && named.intValue() == bundled.schemaRevision()
+                && remote.schemaRevision() > bundled.schemaRevision();
     }
 
     /**
@@ -65,7 +65,7 @@ final class SymbolProfileSelection {
         if (remote == null) {
             return null;
         }
-        JSONObject root = remote.root;
+        JSONObject root = remote.root();
         if (root == null) {
             return null;
         }

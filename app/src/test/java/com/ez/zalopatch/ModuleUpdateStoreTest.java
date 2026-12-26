@@ -33,15 +33,15 @@ public final class ModuleUpdateStoreTest {
         ModuleUpdatePolicy.ModeInfo lsposed = ModuleUpdateStore.resolveCompanionMode(context, "LSPosed");
         ModuleUpdatePolicy.ModeInfo unobserved = ModuleUpdateStore.resolveCompanionMode(context, "");
         if (BuildConfig.LSPATCH) {
-            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, vector.mode);
-            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, lsposed.mode);
-            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, unobserved.mode);
+            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, vector.mode());
+            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, lsposed.mode());
+            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, unobserved.mode());
             return;
         }
-        assertEquals(ModuleUpdatePolicy.Mode.VECTOR, vector.mode);
-        assertEquals("Vector", vector.detectedFrameworkName);
-        assertEquals(ModuleUpdatePolicy.Mode.LSPOSED, lsposed.mode);
-        assertEquals(ModuleUpdatePolicy.Mode.UNOBSERVED, unobserved.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.VECTOR, vector.mode());
+        assertEquals("Vector", vector.detectedFrameworkName());
+        assertEquals(ModuleUpdatePolicy.Mode.LSPOSED, lsposed.mode());
+        assertEquals(ModuleUpdatePolicy.Mode.UNOBSERVED, unobserved.mode());
     }
 
     @Test
@@ -51,11 +51,11 @@ public final class ModuleUpdateStoreTest {
             RuntimeMode.setFrameworkEvidence("LSPatch", 102);
             RuntimeMode.Decision decision = RuntimeMode.classify(new RuntimeMode.Signals(
                     Boolean.FALSE, null, true, false, true, false, false, true, 102));
-            assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, decision.loader);
+            assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, decision.loader());
             ModuleUpdatePolicy.ModeInfo info = ModuleUpdatePolicy.classifyMode(
-                    false, true, decision.loader.wireValue, decision.owner.wireValue,
+                    false, true, decision.loader().wireValue, decision.owner().wireValue,
                     RuntimeMode.frameworkName(), "");
-            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, info.mode);
+            assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, info.mode());
             assertEquals(ModuleUpdatePolicy.InstallStrategy.REPATCH_HOST, info.installStrategy());
             assertTrue(ModuleUpdatePolicy.canDownloadForRepatch(info,
                     new ModuleUpdatePolicy.ReleaseInfo("0.6.0", 410, "v0.6.0",

@@ -16,17 +16,7 @@ final class ReactionEmojiGrid {
     static final int MIN_COLUMNS = 1;
     static final int MAX_COLUMNS = 8;
 
-    static final class Metrics {
-        final int columns;
-        final int cellWidthPx;
-        final int rowHeightPx;
-
-        Metrics(int columns, int cellWidthPx, int rowHeightPx) {
-            this.columns = columns;
-            this.cellWidthPx = cellWidthPx;
-            this.rowHeightPx = rowHeightPx;
-        }
-    }
+    record Metrics(int columns, int cellWidthPx, int rowHeightPx) {}
 
     private ReactionEmojiGrid() {
     }

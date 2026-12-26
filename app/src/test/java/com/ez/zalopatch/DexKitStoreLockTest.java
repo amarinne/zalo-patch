@@ -28,7 +28,7 @@ public final class DexKitStoreLockTest {
                 new java.util.concurrent.FutureTask<>(() -> DexKitStore.loadLocked(io));
         synchronized (DexKitStore.class) {
             new Thread(read).start();
-            assertEquals("ad", read.get(2, TimeUnit.SECONDS).adBind);
+            assertEquals("ad", read.get(2, TimeUnit.SECONDS).adBind());
         }
     }
 

@@ -11,11 +11,16 @@ public final class NotificationPromoClassifier {
     }
 
     public static boolean isPromoNotification(Notification notification) {
+        return isPromoNotification(notification, HookConfig.notificationRules());
+    }
+
+    public static boolean isPromoNotification(Notification notification,
+                                              NotificationRuleStore.RuleSet rules) {
         if (notification == null || isProtectedNotification(notification)) {
             return false;
         }
         return isPromo(channelId(notification), notificationTitle(notification),
-                notificationText(notification), HookConfig.notificationRules());
+                notificationText(notification), rules);
     }
 
     /**
@@ -110,14 +115,6 @@ public final class NotificationPromoClassifier {
             return true;
         }
         return hasStrongPromoPattern(text);
-    }
-
-    public static String notificationSummary(Notification notification) {
-        String summary = notificationText(notification).replace('\n', ' ').trim();
-        if (summary.length() > 160) {
-            return summary.substring(0, 160);
-        }
-        return summary;
     }
 
     public static String notificationMetadata(Notification notification) {

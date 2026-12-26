@@ -184,7 +184,7 @@ public final class TranslationFeature extends Feature implements TranslationComp
         TranslationPolicy policy = policyRef.get();
         String targetLang = nonEmpty(chatState.bubbleOverride(meta.threadId, meta.key, text), resolveTargetLang(meta.threadId));
         Set<String> readLangs = cache.effectiveReadLanguages(policy.readLangs());
-        if (!manual && verdict.isKnown() && TranslationModes.isReadableLanguage(verdict.code, targetLang, readLangs)) { setInjectedVisibility(message, false); return; }
+        if (!manual && verdict.isKnown() && TranslationModes.isReadableLanguage(verdict.code(), targetLang, readLangs)) { setInjectedVisibility(message, false); return; }
 
         boolean longPressOnly = policy.triggerMode() == TranslationModes.TRIGGER_LONG_PRESS_ONLY;
         boolean translating = !longPressOnly && cache.isChatTranslating(meta.threadId, policy.triggerMode());
@@ -193,7 +193,7 @@ public final class TranslationFeature extends Feature implements TranslationComp
         Optional.ofNullable(cached).map(c -> c.detectedLang).filter(s -> !s.isEmpty()).ifPresent(d -> chatState.refineWithProvider(meta.threadId, meta.key, d));
 
         TranslationChatState.ChatVerdict cv = chatState.evaluate(meta.threadId, targetLang, policy.readLangs());
-        String barDet = nonEmpty(cv.foreignCode, cv.offerCode);
+        String barDet = nonEmpty(cv.foreignCode(), cv.offerCode());
         if (!barDet.isEmpty()) cache.setChatDetectedLang(meta.threadId, barDet);
         if (chatFrame != null) updateBarForThread(meta.threadId);
         else row.post(() -> Optional.ofNullable(resolveChatFrame(row, meta.threadId)).ifPresent(f -> { registerChatFrame(f, meta.threadId); updateBarForThread(meta.threadId); }));
@@ -358,13 +358,13 @@ public final class TranslationFeature extends Feature implements TranslationComp
         String tid = frameThread(chatFrame);
         TranslationPolicy p = policyRef.get();
         TranslationChatState.ChatVerdict v = chatState.evaluate(tid, resolveTargetLang(tid), cache.effectiveReadLanguages(p.readLangs()));
-        return TranslationChatState.resolveOutgoingCode(outgoingChoice(chatFrame), p.outgoingLangChoice(), v.kind, v.foreignCode);
+        return TranslationChatState.resolveOutgoingCode(outgoingChoice(chatFrame), p.outgoingLangChoice(), v.kind(), v.foreignCode());
     }
 
     @Override public String incomingTarget(ViewGroup f) { return resolveTargetLang(frameThread(f)); }
     @Override public TranslationChatState.Kind chatKind(ViewGroup f) {
         String tid = frameThread(f);
-        return chatState.evaluate(tid, resolveTargetLang(tid), cache.effectiveReadLanguages(policyRef.get().readLangs())).kind;
+        return chatState.evaluate(tid, resolveTargetLang(tid), cache.effectiveReadLanguages(policyRef.get().readLangs())).kind();
     }
     /** Per-chat reply pick; a chat without bound messages yet keeps it on the frame until its thread id is known. */
     @Override public String outgoingChoice(ViewGroup f) { String tid = frameThread(f); return tid.isEmpty() ? frameOutgoing.getOrDefault(f, "") : chatState.outgoingChoice(tid); }
@@ -396,9 +396,9 @@ public final class TranslationFeature extends Feature implements TranslationComp
             boolean translating = cache.isChatTranslating(tid, p.triggerMode());
             String target = resolveTargetLang(tid);
             TranslationChatState.ChatVerdict v = chatState.evaluate(tid, target, cache.effectiveReadLanguages(p.readLangs())), raw = chatState.evaluate(tid, target, p.readLangs());
-            String src = nonEmpty(nonEmpty(raw.foreignCode, raw.offerCode), cache.chatDetectedLang(tid));
+            String src = nonEmpty(nonEmpty(raw.foreignCode(), raw.offerCode()), cache.chatDetectedLang(tid));
             boolean skipping = !translating && !src.isEmpty() && cache.isLanguageExcluded(src);
-            boolean visible = p.triggerMode() != TranslationModes.TRIGGER_LONG_PRESS_ONLY && !chatState.isBarHidden(tid) && (translating || v.canOfferIncoming || skipping);
+            boolean visible = p.triggerMode() != TranslationModes.TRIGGER_LONG_PRESS_ONLY && !chatState.isBarHidden(tid) && (translating || v.canOfferIncoming() || skipping);
             int display = Optional.of(chatState.displayOverride(tid)).filter(d -> d >= 0).orElse(p.displayMode());
             Optional.ofNullable(TranslationChatBar.attachOrGet(frame, barCallbacks)).ifPresent(b -> b.update(new TranslationChatBar.Model(
                     tid, src, target, translating, requests.hasPending(tid), visible, skipping, display == TranslationModes.DISPLAY_BILINGUAL, lastStatus)));

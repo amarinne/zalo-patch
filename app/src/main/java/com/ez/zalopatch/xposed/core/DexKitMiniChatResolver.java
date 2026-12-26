@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitMiniChatFingerprint;
 
 import java.lang.reflect.Constructor;
@@ -20,11 +21,6 @@ final class DexKitMiniChatResolver {
     private DexKitMiniChatResolver() { }
 
     static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
-            Map<String, String> diagnostics) throws Exception {
-        return resolve(host, null, diagnostics);
-    }
-
-    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
             Map<String, DexKitBridgeRunner.QueryResult> precomputedStrings,
             Map<String, String> diagnostics) throws Exception {
         Map<String, String> result = new LinkedHashMap<>();
@@ -36,15 +32,15 @@ final class DexKitMiniChatResolver {
                 ? null : precomputedStrings.get("mini_chat.task");
         if (taskHint != null && taskHint.error.isEmpty()) {
             taskOwners = new LinkedHashSet<>();
-            for (DexKitBridgeRunner.RawHit hit : taskHint.hits) {
-                if (hit != null && !hit.className.isEmpty()) taskOwners.add(hit.className);
+            for (DexMethod hit : taskHint.hits) {
+                if (hit != null && !hit.owner().isEmpty()) taskOwners.add(hit.owner());
             }
         }
-        DexKitBridgeRunner.RawHit run = only(
+        DexMethod run = only(
                 taskOwners != null ? queryInClasses(host, taskOwners, taskSpec) : query(host, taskSpec),
                 "native_task");
-        Class<?> task = Class.forName(run.className, false, host.loader);
-        if (!Runnable.class.isAssignableFrom(task) || !"run".equals(run.methodName)) {
+        Class<?> task = Class.forName(run.owner(), false, host.loader());
+        if (!Runnable.class.isAssignableFrom(task) || !"run".equals(run.name())) {
             throw new IllegalArgumentException("no_native_task");
         }
         List<Class<?>> controllers = new ArrayList<>();
@@ -54,60 +50,60 @@ final class DexKitMiniChatResolver {
             }
         }
         Class<?> controller = only(controllers, "controller");
-        DexKitBridgeRunner.RawHit eligible = only(query(host, new DexKitBridgeRunner.MethodSpec(
+        DexMethod eligible = only(query(host, new DexKitBridgeRunner.MethodSpec(
                 "eligible", controller.getName(), "boolean", 0).details(false)
                 .invoke("Landroid/provider/Settings;->canDrawOverlays(Landroid/content/Context;)Z")),
                 "eligibility");
-        Set<String> common = flags(run.usedFields, host.loader);
-        common.retainAll(flags(eligible.usedFields, host.loader));
+        Set<String> common = flags(run.usedFields(), host.loader());
+        common.retainAll(flags(eligible.usedFields(), host.loader()));
         String legacy = only(new ArrayList<>(common), "legacy_flag");
         String capability = owner(legacy);
-        Set<String> configFlags = flags(eligible.usedFields, host.loader);
+        Set<String> configFlags = flags(eligible.usedFields(), host.loader());
         configFlags.removeIf(field -> owner(field).equals(capability)
                 || owner(field).equals(controller.getName()));
         String configFlag = only(new ArrayList<>(configFlags), "configuration_flag");
-        DexKitBridgeRunner.RawHit reload = only(query(host,
+        DexMethod reload = only(query(host,
                 new DexKitBridgeRunner.MethodSpec("config", owner(configFlag), "void", 0)
                         .details(false).string("ENABLE_CHAT_BUBBLES_ANDROID_11")), "configuration_reload");
-        if (!reload.isStatic || !reload.usedFields.contains(configFlag)) {
+        if (!reload.isStatic() || !reload.usedFields().contains(configFlag)) {
             throw new IllegalArgumentException("no_configuration_reload_link");
         }
-        List<DexKitBridgeRunner.RawHit> init = query(host,
+        List<DexMethod> init = query(host,
                 new DexKitBridgeRunner.MethodSpec("capability", capability, "void", 0)
                         .details(false));
         boolean sdk = false;
-        for (DexKitBridgeRunner.RawHit method : init) {
-            if ("<clinit>".equals(method.methodName)
-                    && method.usedFields.contains("android.os.Build$VERSION#SDK_INT")) sdk = true;
+        for (DexMethod method : init) {
+            if ("<clinit>".equals(method.name())
+                    && method.usedFields().contains("android.os.Build$VERSION#SDK_INT")) sdk = true;
         }
         if (!sdk) throw new IllegalArgumentException("no_sdk_capability_link");
-        result.put(PREFIX + "task_class", run.className);
+        result.put(PREFIX + "task_class", run.owner());
         result.put(PREFIX + "controller_class", controller.getName());
-        result.put(PREFIX + "eligible_method", eligible.methodName);
+        result.put(PREFIX + "eligible_method", eligible.name());
         result.put(PREFIX + "capability_class", capability);
         result.put(PREFIX + "legacy_field", name(legacy));
         result.put(PREFIX + "config_class", owner(configFlag));
         result.put(PREFIX + "config_field", name(configFlag));
-        result.put(PREFIX + "reload_method", reload.methodName);
-        DexKitMiniChatFingerprint.bind(result, host.loader);
+        result.put(PREFIX + "reload_method", reload.name());
+        DexKitMiniChatFingerprint.bind(result, host.loader());
         diagnostics.put(PREFIX + "state", "resolved");
         return result;
     }
 
-    private static List<DexKitBridgeRunner.RawHit> query(DexKitScanTransport.HostIdentity host,
+    private static List<DexMethod> query(DexKitScanTransport.HostIdentity host,
             DexKitBridgeRunner.MethodSpec spec) {
-        return unwrap(DexKitBridgeRunner.scanMethods(host.sourceDir,
+        return unwrap(DexKitBridgeRunner.scanMethods(host.sourceDir(),
                 Collections.singletonList(spec)).get(spec.id), spec.id);
     }
 
-    private static List<DexKitBridgeRunner.RawHit> queryInClasses(
+    private static List<DexMethod> queryInClasses(
             DexKitScanTransport.HostIdentity host, Set<String> owners,
             DexKitBridgeRunner.MethodSpec spec) {
-        return unwrap(DexKitBridgeRunner.scanMethodsInClasses(host.sourceDir, owners,
+        return unwrap(DexKitBridgeRunner.scanMethodsInClasses(host.sourceDir(), owners,
                 Collections.singletonList(spec)).get(spec.id), spec.id);
     }
 
-    private static List<DexKitBridgeRunner.RawHit> unwrap(
+    private static List<DexMethod> unwrap(
             DexKitBridgeRunner.QueryResult result, String id) {
         if (result == null || !result.error.isEmpty() || result.matchCount != result.hits.size()) {
             throw new IllegalStateException("mini_chat_query_error");

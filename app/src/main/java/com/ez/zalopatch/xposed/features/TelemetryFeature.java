@@ -77,30 +77,19 @@ public final class TelemetryFeature extends Feature {
             Class<?> infoClass = XpReflect.findClass(AD_ID_INFO_CLASS, classLoader);
 
             XpHooks.findAndHookMethod(FEATURE_AD_ID, advertisingClientClass, "getAdvertisingIdInfo",
-                    new Class<?>[]{android.content.Context.class}, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) throws Throwable {
+                    new Class<?>[]{android.content.Context.class}, param -> {
                     param.setResult(newAdInfo(infoClass));
                     SelfCheckRegistry.markSuppressed(FEATURE_AD_ID, "getAdvertisingIdInfo", FAKE_AD_ID);
-                }
-            }, null);
+                    }, null);
 
             XpHooks.findAndHookMethod(FEATURE_AD_ID, advertisingClientClass, "getInfo",
-                    new Class<?>[0], new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) throws Throwable {
+                    new Class<?>[0], param -> {
                     param.setResult(newAdInfo(infoClass));
                     SelfCheckRegistry.markSuppressed(FEATURE_AD_ID, "getInfo", FAKE_AD_ID);
-                }
-            }, null);
+                    }, null);
 
             XpHooks.findAndHookMethod(FEATURE_AD_ID, advertisingClientClass, "getIsAdIdFakeForDebugLogging",
-                    new Class<?>[]{android.content.Context.class}, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    param.setResult(Boolean.TRUE);
-                }
-            }, null);
+                    new Class<?>[]{android.content.Context.class}, param -> param.setResult(Boolean.TRUE), null);
 
             SelfCheckRegistry.markInstalled(FEATURE_AD_ID, "AdvertisingIdClient", 3);
             log("Advertising ID suppression installed");
@@ -133,13 +122,10 @@ public final class TelemetryFeature extends Feature {
                     Class<?>[] types = method.getParameterTypes();
                     if (types.length == 2 && types[0] == String.class && types[1] == Bundle.class) {
                         method.setAccessible(true);
-                        XpHooks.hookMethod(FEATURE_FIREBASE, method, new XpHooks.Before() {
-                            @Override
-                            public void before(XpHooks.HookParam param) {
-                                if (enabled) {
-                                    param.setResult(null);
-                                    SelfCheckRegistry.markSuppressed(FEATURE_FIREBASE, "FirebaseAnalytics", String.valueOf(param.args[0]));
-                                }
+                        XpHooks.hookMethod(FEATURE_FIREBASE, method, (XpHooks.Before) param -> {
+                            if (enabled) {
+                                param.setResult(null);
+                                SelfCheckRegistry.markSuppressed(FEATURE_FIREBASE, "FirebaseAnalytics", String.valueOf(param.args[0]));
                             }
                         });
                         firebaseHooked++;
@@ -195,11 +181,8 @@ public final class TelemetryFeature extends Feature {
                 if (expectedEnabled.contains(method.getName())) {
                     foundEnabled.add(method.getName());
                 }
-                XpHooks.hookMethod(FEATURE_ANALYTICS_DB, method, new XpHooks.After() {
-                    @Override
-                    public void after(XpHooks.HookParam param) {
-                        hookDaoObject(param.getResult(), method.getName());
-                    }
+                XpHooks.hookMethod(FEATURE_ANALYTICS_DB, method, (XpHooks.After) param -> {
+                    hookDaoObject(param.getResult(), method.getName());
                 });
                 hooked++;
             }
@@ -231,17 +214,14 @@ public final class TelemetryFeature extends Feature {
                 continue;
             }
             method.setAccessible(true);
-            XpHooks.hookMethod(FEATURE_MEASUREMENT_BIND, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    Intent intent = firstIntentArg(param);
-                    if (!enabled || !isMeasurementBrokerIntent(intent)) {
-                        return;
-                    }
-                    param.setResult(serviceFallbackFor(method.getReturnType()));
-                    SelfCheckRegistry.markSuppressed(FEATURE_MEASUREMENT_BIND, label + "#" + method.getName(), measurementComponentName(intent));
-                    log("Blocked " + label + "#" + method.getName() + " -> " + measurementComponentName(intent));
+            XpHooks.hookMethod(FEATURE_MEASUREMENT_BIND, method, (XpHooks.Before) param -> {
+                Intent intent = firstIntentArg(param);
+                if (!enabled || !isMeasurementBrokerIntent(intent)) {
+                    return;
                 }
+                param.setResult(serviceFallbackFor(method.getReturnType()));
+                SelfCheckRegistry.markSuppressed(FEATURE_MEASUREMENT_BIND, label + "#" + method.getName(), measurementComponentName(intent));
+                log("Blocked " + label + "#" + method.getName() + " -> " + measurementComponentName(intent));
             });
             hooked++;
         }
@@ -327,15 +307,12 @@ public final class TelemetryFeature extends Feature {
                 continue;
             }
             method.setAccessible(true);
-            XpHooks.hookMethod(FEATURE_MEASUREMENT_BIND, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!enabled || firstArgIsList(param)) {
-                        return;
-                    }
-                    param.setResult(fallbackFor(method.getReturnType()));
-                    SelfCheckRegistry.markSuppressed(FEATURE_ANALYTICS_DB, dao.getClass().getName() + "#" + method.getName(), label == null ? accessorName : label);
+            XpHooks.hookMethod(FEATURE_MEASUREMENT_BIND, method, (XpHooks.Before) param -> {
+                if (!enabled || firstArgIsList(param)) {
+                    return;
                 }
+                param.setResult(fallbackFor(method.getReturnType()));
+                SelfCheckRegistry.markSuppressed(FEATURE_ANALYTICS_DB, dao.getClass().getName() + "#" + method.getName(), label == null ? accessorName : label);
             });
             newlyHooked++;
         }
@@ -476,12 +453,9 @@ public final class TelemetryFeature extends Feature {
                     continue;
                 }
                 method.setAccessible(true);
-                XpHooks.hookMethod(feature, method, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        param.setResult(null);
-                        SelfCheckRegistry.markSuppressed(feature, className + "#" + method.getName(), label);
-                    }
+                XpHooks.hookMethod(feature, method, (XpHooks.Before) param -> {
+                    param.setResult(null);
+                    SelfCheckRegistry.markSuppressed(feature, className + "#" + method.getName(), label);
                 });
                 hooked++;
             }

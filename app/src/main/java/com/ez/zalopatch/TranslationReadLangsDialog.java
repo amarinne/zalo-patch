@@ -12,7 +12,7 @@ public final class TranslationReadLangsDialog {
         Set<String> selected = new LinkedHashSet<>(TranslationModes.parseReadLangs(currentCsv));
         List<String> bases = new ArrayList<>(), labels = new ArrayList<>();
         for (TranslationModes.Language lang : TranslationModes.LANGUAGES) {
-            String base = TranslationModes.baseLang(lang.code);
+            String base = TranslationModes.baseLang(lang.code());
             if (!bases.contains(base)) { bases.add(base); labels.add(TranslationModes.labelForCode(base)); }
         }
         TranslationLanguagePicker.showMulti(

@@ -2,11 +2,14 @@ package com.ez.zalopatch;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Collects only fixed, filtered diagnostic sources after explicit user action. */
@@ -17,24 +20,26 @@ final class DiagnosticCaptureCollector {
         this.runner = runner;
     }
 
-    CapturedData collect(long startedAtWallMs) {
-        return collect(startedAtWallMs, RootAccess.probe(runner));
+    CapturedData collect(long startedAtWallMs, RootAccess.State rootState) {
+        return collect(startedAtWallMs, rootState, Collections.emptySet());
     }
 
-    CapturedData collect(long startedAtWallMs, RootAccess.State rootState) {
+    CapturedData collect(long startedAtWallMs, RootAccess.State rootState,
+                         Set<String> registeredPackages) {
         String rootStatus = rootState.reportValue();
         if (rootState != RootAccess.State.GRANTED) {
             return new CapturedData("metadata_only_root_denied", rootStatus, "", "", "",
-                    java.util.Collections.singletonList("root_access"),
-                    java.util.Collections.emptyMap());
+                    Collections.singletonList("root_access"),
+                    Collections.emptyMap());
         }
 
+        Set<String> extraPackages = validExtraPackages(registeredPackages);
         String timestamp = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
                 .format(new Date(startedAtWallMs));
         LinkedHashMap<String, String> commands = new LinkedHashMap<>();
         commands.put("logs", "logcat -d -b main -b system -v threadtime -t 4000 "
                 + "-s ZaloPatch:V '*:S'");
-        commands.put("zalo_processes", PROCESS_COMMAND);
+        commands.put("zalo_processes", buildProcessCommand(extraPackages));
         commands.put("framework", FRAMEWORK_EVIDENCE_COMMAND);
         commands.put("crash", "logcat -d -b crash -v threadtime -T '" + timestamp + "'");
         commands.put("lsposed", LSPOSED_COMMAND);
@@ -51,23 +56,23 @@ final class DiagnosticCaptureCollector {
 
         StringBuilder rawLogs = new StringBuilder();
         DiagnosticRootProcessRunner.Result processResult = results.get("zalo_processes");
-        String processes = filterProcessLines(processResult.output);
-        rawLogs.append("zalo_processes=").append(readProcessStatus(processResult)).append('\n');
+        String processes = filterProcessLines(processResult.output(), extraPackages);
+        rawLogs.append("zalo_processes=").append(readProcessStatus(processResult, extraPackages)).append('\n');
         if (!processes.isEmpty()) {
             rawLogs.append("Zalo process snapshot:\n").append(processes).append('\n');
         }
         String framework = DiagnosticReportContract.sanitizeLines(
-                results.get("framework").output);
+                results.get("framework").output());
         if (!framework.trim().isEmpty()) {
             rawLogs.append("Xposed framework evidence:\n").append(framework).append('\n');
         }
         rawLogs.append(DiagnosticReportContract.sanitizeLines(
-                filterSafeModuleLines(results.get("logs").output)));
+                filterSafeModuleLines(results.get("logs").output())));
 
-        String rawCrash = filterAllowedCrashBlocks(results.get("crash").output);
-        String lsposedOutput = results.get("lsposed").output;
+        String rawCrash = filterAllowedCrashBlocks(results.get("crash").output(), extraPackages);
+        String lsposedOutput = results.get("lsposed").output();
         String rawLsposed = "lsposed_log=" + readLsposedStatus(lsposedOutput) + '\n'
-                + DiagnosticReportContract.sanitizeLines(filterModuleLines(lsposedOutput));
+                + DiagnosticReportContract.sanitizeLines(filterLsposedLines(lsposedOutput));
 
         DiagnosticReportContract.BoundedText logs = DiagnosticReportContract.truncateLines(
                 rawLogs.toString(), DiagnosticReportContract.LOGCAT_BYTES);
@@ -77,17 +82,13 @@ final class DiagnosticCaptureCollector {
                 rawLsposed, DiagnosticReportContract.LSPOSED_BYTES);
         LinkedHashMap<String, Boolean> truncation = new LinkedHashMap<>();
         truncation.put("diagnosticEventsAndLogs",
-                logs.truncated || results.get("logs").outputTruncated);
+                logs.truncated() || results.get("logs").outputTruncated());
         truncation.put("crashExcerpt",
-                crash.truncated || results.get("crash").outputTruncated);
+                crash.truncated() || results.get("crash").outputTruncated());
         truncation.put("lsposedModuleLines",
-                lsposed.truncated || results.get("lsposed").outputTruncated);
+                lsposed.truncated() || results.get("lsposed").outputTruncated());
         return new CapturedData(failures.isEmpty() ? "captured" : "partial_capture",
-                "granted", logs.text, crash.text, lsposed.text, failures, truncation);
-    }
-
-    static String checkRootAccess(DiagnosticRootProcessRunner runner) {
-        return RootAccess.probe(runner).reportValue();
+                "granted", logs.text(), crash.text(), lsposed.text(), failures, truncation);
     }
 
     static String filterModuleLines(String output) {
@@ -95,6 +96,20 @@ final class DiagnosticCaptureCollector {
         for (String line : lines(output)) {
             if ((line.contains("ZaloPatch") || line.contains("com.ez.zalopatch"))
                     && safeModuleLine(line)) {
+                appendLine(filtered, line);
+            }
+        }
+        return filtered.toString();
+    }
+
+    static String filterLsposedLines(String output) {
+        StringBuilder filtered = new StringBuilder();
+        for (String line : lines(output)) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("lsposed_log_bytes=")
+                    || trimmed.startsWith("lsposed_all_log_bytes=")
+                    || ((line.contains("ZaloPatch") || line.contains("com.ez.zalopatch"))
+                    && safeModuleLine(line))) {
                 appendLine(filtered, line);
             }
         }
@@ -127,19 +142,32 @@ final class DiagnosticCaptureCollector {
     }
 
     static String filterProcessLines(String output) {
+        return filterProcessLines(output, Collections.emptySet());
+    }
+
+    static String filterProcessLines(String output, Set<String> extraPackages) {
+        Set<String> allowed = allowedPackages(extraPackages);
         StringBuilder filtered = new StringBuilder();
         for (String line : lines(output)) {
             String trimmed = line.trim();
-            if (PROCESS_LINE.matcher(trimmed).find()) appendLine(filtered, trimmed);
+            String[] fields = trimmed.split("\\s+");
+            if (fields.length >= 5 && matchesAllowedProcess(fields[4], allowed)) {
+                appendLine(filtered, trimmed);
+            }
         }
         return filtered.toString();
     }
 
     static String readProcessStatus(DiagnosticRootProcessRunner.Result result) {
-        if (!result.successful() || result.output.contains("zalo_processes_unavailable")) {
+        return readProcessStatus(result, Collections.emptySet());
+    }
+
+    static String readProcessStatus(DiagnosticRootProcessRunner.Result result,
+                                    Set<String> extraPackages) {
+        if (!result.successful() || result.output().contains("zalo_processes_unavailable")) {
             return "unavailable";
         }
-        return filterProcessLines(result.output).isEmpty() ? "empty" : "matched";
+        return filterProcessLines(result.output(), extraPackages).isEmpty() ? "empty" : "matched";
     }
 
     static String readLsposedStatus(String output) {
@@ -149,7 +177,12 @@ final class DiagnosticCaptureCollector {
     }
 
     static String filterAllowedCrashBlocks(String output) {
+        return filterAllowedCrashBlocks(output, Collections.emptySet());
+    }
+
+    static String filterAllowedCrashBlocks(String output, Set<String> extraPackages) {
         if (output == null || output.trim().isEmpty()) return "";
+        Set<String> allowed = allowedPackages(extraPackages);
         ArrayList<List<String>> blocks = new ArrayList<>();
         ArrayList<String> current = new ArrayList<>();
         for (String line : lines(output)) {
@@ -162,20 +195,63 @@ final class DiagnosticCaptureCollector {
         if (!current.isEmpty()) blocks.add(current);
         StringBuilder filtered = new StringBuilder();
         for (List<String> block : blocks) {
-            boolean allowed = false;
+            boolean allowedBlock = false;
             for (String line : block) {
-                if (ALLOWED_CRASH_PROCESS.matcher(line).find()) {
-                    allowed = true;
+                if (matchesCrashProcess(line, allowed)) {
+                    allowedBlock = true;
                     break;
                 }
             }
-            if (!allowed) continue;
+            if (!allowedBlock) continue;
             for (String line : block) {
                 String sanitized = sanitizeCrashLine(line);
                 if (sanitized != null) appendLine(filtered, sanitized);
             }
         }
         return filtered.toString();
+    }
+
+    static String buildProcessCommand(Set<String> extraPackages) {
+        StringBuilder pattern = new StringBuilder("com\\.zing\\.zalo|com\\.ez\\.zalopatch");
+        for (String pkg : validExtraPackages(extraPackages)) {
+            pattern.append('|').append(pkg.replace(".", "\\."));
+        }
+        return "ps -A -o USER,UID,PID,ETIME,NAME >/dev/null 2>&1 || "
+                + "{ echo zalo_processes_unavailable; exit 0; }; "
+                + "ps -A -o USER,UID,PID,ETIME,NAME 2>/dev/null | "
+                + "grep -E '" + pattern + "' || true";
+    }
+
+    private static Set<String> validExtraPackages(Set<String> extraPackages) {
+        if (extraPackages == null || extraPackages.isEmpty()) return Collections.emptySet();
+        LinkedHashSet<String> valid = new LinkedHashSet<>();
+        for (String pkg : extraPackages) {
+            if (valid.size() >= 16) break;
+            if (ZaloInstance.validPackage(pkg) && !HostPackages.ZALO.equals(pkg)) valid.add(pkg);
+        }
+        return valid;
+    }
+
+    private static Set<String> allowedPackages(Set<String> extraPackages) {
+        LinkedHashSet<String> allowed = new LinkedHashSet<>();
+        allowed.add(HostPackages.ZALO);
+        allowed.add(ModuleIpcContract.MODULE_PACKAGE);
+        allowed.addAll(validExtraPackages(extraPackages));
+        return allowed;
+    }
+
+    private static boolean matchesAllowedProcess(String name, Set<String> allowed) {
+        int colon = name.indexOf(':');
+        String pkg = colon < 0 ? name : name.substring(0, colon);
+        if (!allowed.contains(pkg)) return false;
+        if (colon < 0) return true;
+        String suffix = name.substring(colon + 1);
+        return !suffix.isEmpty() && SUBPROCESS_SUFFIX.matcher(suffix).matches();
+    }
+
+    private static boolean matchesCrashProcess(String line, Set<String> allowed) {
+        java.util.regex.Matcher m = CRASH_PROCESS_HEADER.matcher(line);
+        return m.find() && allowed.contains(m.group(1));
     }
 
     private static String sanitizeCrashLine(String line) {
@@ -211,39 +287,23 @@ final class DiagnosticCaptureCollector {
         builder.append(line);
     }
 
-    static final class CapturedData {
-        final String outcome;
-        final String rootAccessStatus;
-        final String logs;
-        final String crashExcerpt;
-        final String lsposedLines;
-        final List<String> commandFailures;
-        final Map<String, Boolean> truncationFlags;
-
-        CapturedData(String outcome, String rootAccessStatus, String logs, String crashExcerpt,
-                     String lsposedLines, List<String> commandFailures,
-                     Map<String, Boolean> truncationFlags) {
-            this.outcome = outcome;
-            this.rootAccessStatus = rootAccessStatus;
-            this.logs = logs;
-            this.crashExcerpt = crashExcerpt;
-            this.lsposedLines = lsposedLines;
-            this.commandFailures = commandFailures;
-            this.truncationFlags = truncationFlags;
-        }
-    }
+    record CapturedData(String outcome, String rootAccessStatus, String logs, String crashExcerpt,
+            String lsposedLines, List<String> commandFailures, Map<String, Boolean> truncationFlags) {}
 
     private static final String LSPOSED_COMMAND =
             "f=$(ls -1t /data/adb/lspd/log/modules_*.log "
-                    + "/data/adb/lspd/log/verbose/modules_*.log 2>/dev/null | head -n 1); "
-                    + "if [ -z \"$f\" ]; then echo lsposed_log=absent; exit 0; fi; "
-                    + "echo lsposed_log=present; tail -c 524288 \"$f\" | "
-                    + "grep -E 'ZaloPatch|com\\.ez\\.zalopatch' || true";
-    private static final String PROCESS_COMMAND =
-            "ps -A -o USER,UID,PID,ETIME,NAME >/dev/null 2>&1 || "
-                    + "{ echo zalo_processes_unavailable; exit 0; }; "
-                    + "ps -A -o USER,UID,PID,ETIME,NAME 2>/dev/null | "
-                    + "grep -E 'com\\.zing\\.zalo|com\\.ez\\.zalopatch' || true";
+                    + "/data/adb/lspd/log/verbose/modules_*.log "
+                    + "/data/adb/lspd/log.old/modules_*.log 2>/dev/null | head -n 1); "
+                    + "a=$(ls -1t /data/adb/lspd/log/all_*.log "
+                    + "/data/adb/lspd/log/verbose/all_*.log 2>/dev/null | head -n 1); "
+                    + "if [ -z \"$f\" ] && [ -z \"$a\" ]; then echo lsposed_log=absent; exit 0; fi; "
+                    + "echo lsposed_log=present; "
+                    + "if [ -n \"$f\" ]; then "
+                    + "echo \"lsposed_log_bytes=$(wc -c < \"$f\" 2>/dev/null | tr -cd '0-9')\"; "
+                    + "tail -c 524288 \"$f\" | grep -E 'ZaloPatch|com\\.ez\\.zalopatch' || true; fi; "
+                    + "if [ -n \"$a\" ]; then "
+                    + "echo \"lsposed_all_log_bytes=$(wc -c < \"$a\" 2>/dev/null | tr -cd '0-9')\"; "
+                    + "tail -c 524288 \"$a\" | grep -E 'ZaloPatch|com\\.ez\\.zalopatch' || true; fi";
     private static final String FRAMEWORK_EVIDENCE_COMMAND =
             "if [ -d /data/adb/lspd ]; then echo lspd_dir=present; "
                     + "else echo lspd_dir=absent; fi; "
@@ -254,18 +314,41 @@ final class DiagnosticCaptureCollector {
                     + "if [ -d /data/adb/ap ]; then echo root_solution=ap; found_root=1; fi; "
                     + "if [ -d /data/adb/magisk ]; then echo root_solution=magisk; found_root=1; fi; "
                     + "if [ \"$found_root\" -eq 0 ]; then echo root_solution=none_detected; fi; "
+                    + "users=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\\([0-9][0-9]*\\):.*/\\1/p' "
+                    + "| tr '\\n' ',' | sed 's/,$//'); "
+                    + "echo \"android_users=${users:-unknown}\"; "
+                    + "z_users=''; zp_users=''; "
+                    + "for u in $(echo \"$users\" | tr ',' ' '); do "
+                    + "if pm path --user \"$u\" com.zing.zalo >/dev/null 2>&1; then z_users=\"${z_users:+$z_users,}$u\"; fi; "
+                    + "if pm path --user \"$u\" com.ez.zalopatch >/dev/null 2>&1; then zp_users=\"${zp_users:+$zp_users,}$u\"; fi; "
+                    + "done; "
+                    + "echo \"zalo_users=${z_users:-none}\"; "
+                    + "echo \"zalo_patch_users=${zp_users:-none}\"; "
+                    + "zygisk=''; "
+                    + "for m in zygisksu rezygisk neozygisk zygisk_lsposed; do "
+                    + "if [ -d \"/data/adb/modules/$m\" ] && [ ! -f \"/data/adb/modules/$m/disable\" ] "
+                    + "&& [ ! -f \"/data/adb/modules/$m/remove\" ]; then zygisk=\"${zygisk:+$zygisk,}$m\"; fi; "
+                    + "done; "
+                    + "echo \"zygisk_modules=${zygisk:-none}\"; "
+                    + "hiders=''; "
+                    + "for m in shamiko nohello treat_wheel zygisk_assistant tricky_store; do "
+                    + "if [ -d \"/data/adb/modules/$m\" ] && [ ! -f \"/data/adb/modules/$m/disable\" ] "
+                    + "&& [ ! -f \"/data/adb/modules/$m/remove\" ]; then hiders=\"${hiders:+$hiders,}$m\"; fi; "
+                    + "done; "
+                    + "echo \"root_hiders=${hiders:-none}\"; "
+                    + "if [ -f /data/adb/zygisksu/denylist_enforce ]; then "
+                    + "echo \"zygisksu_denylist_enforce=$(head -c 8 /data/adb/zygisksu/denylist_enforce 2>/dev/null | tr -cd '0-9')\"; fi; "
+                    + "if command -v magisk >/dev/null 2>&1; then "
+                    + "if magisk --denylist ls 2>/dev/null | grep -Fq 'com.zing.zalo'; then "
+                    + "echo magisk_denylist_zalo=present; else echo magisk_denylist_zalo=absent; fi; fi; "
                     + "echo manager_packages=listed; pm list packages 2>/dev/null | "
                     + "grep -Ei 'package:(org\\.lsposed|io\\.github\\.lsposed|"
                     + "org\\.meowcat\\.edxposed|de\\.robv\\.android\\.xposed|"
                     + "org\\.lsposed\\.lspatch|top\\.nkbe\\.npatch|com\\.android\\.shell\\.lsposed)' || true";
-    private static final Pattern ALLOWED_CRASH_PROCESS = Pattern.compile(
-            "(?:Process:|Cmdline:|>>>)\\s*(?:com\\.ez\\.zalopatch|com\\.zing\\.zalo)"
-                    + "(?=[:,\\s<]|$)");
+    private static final Pattern CRASH_PROCESS_HEADER = Pattern.compile(
+            "(?:Process:|Cmdline:|>>>)\\s*([A-Za-z][A-Za-z0-9_.]*)(?=[:,\\s<]|$)");
+    private static final Pattern SUBPROCESS_SUFFIX = Pattern.compile("[A-Za-z0-9_.-]+");
     private static final Pattern EXCEPTION_CLASS_LINE = Pattern.compile(
             "^(?:(?:[A-Za-z_][A-Za-z0-9_$]*\\.)*[A-Za-z0-9_$]+"
                     + "(?:Exception|Error))");
-    private static final Pattern PROCESS_LINE = Pattern.compile(
-            "\\S+\\s+\\S+\\s+\\S+\\s+\\S+\\s+"
-                    + "(?:com\\.zing\\.zalo|com\\.ez\\.zalopatch)(?::[A-Za-z0-9_.-]+)?"
-                    + "(?:\\s|$)");
 }

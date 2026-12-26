@@ -16,43 +16,43 @@ public final class TranslationLanguageDetectorTest {
                 "😂😂👍", "!!!...", "ok", "OKAY", "hahaha", "kkkk", "6666"}) {
             assertEquals("Expected NO_PROSE for: " + neutral,
                     TranslationLanguageDetector.VerdictKind.NO_PROSE,
-                    TranslationLanguageDetector.detect(neutral).kind);
+                    TranslationLanguageDetector.detect(neutral).kind());
         }
         TranslationLanguageDetector.Verdict withHandleAndPrice =
                 TranslationLanguageDetector.detect("@minh giao hang 100k");
         assertTrue(withHandleAndPrice.isKnown());
-        assertEquals("vi", withHandleAndPrice.code);
+        assertEquals("vi", withHandleAndPrice.code());
     }
 
     @Test
     public void conservativeScriptDetectionAndZeroFalseActivations() {
-        assertEquals("ja", TranslationLanguageDetector.detect("こんにちは世界").code);
-        assertEquals("ko", TranslationLanguageDetector.detect("안녕하세요").code);
-        assertEquals("zh-CN", TranslationLanguageDetector.detect("你好吗").code);
-        assertEquals("zh-TW", TranslationLanguageDetector.detect("請問這個多少錢").code);
-        assertEquals("ru", TranslationLanguageDetector.detect("Привет мир").code);
-        assertEquals("uk", TranslationLanguageDetector.detect("Привіт друже").code);
+        assertEquals("ja", TranslationLanguageDetector.detect("こんにちは世界").code());
+        assertEquals("ko", TranslationLanguageDetector.detect("안녕하세요").code());
+        assertEquals("zh-CN", TranslationLanguageDetector.detect("你好吗").code());
+        assertEquals("zh-TW", TranslationLanguageDetector.detect("請問這個多少錢").code());
+        assertEquals("ru", TranslationLanguageDetector.detect("Привет мир").code());
+        assertEquals("uk", TranslationLanguageDetector.detect("Привіт друже").code());
 
         // Standalone ambiguous words, bare Han, bare Cyrillic, and shared Latin diacritics MUST be UNKNOWN.
         for (String ambiguous : new String[]{"ko", "dc", "nha", "ban", "an", "em", "café", "東京", "漢字", "тест", "мир"}) {
             TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(ambiguous);
             assertEquals("Expected UNKNOWN for: " + ambiguous,
-                    TranslationLanguageDetector.VerdictKind.UNKNOWN, v.kind);
+                    TranslationLanguageDetector.VerdictKind.UNKNOWN, v.kind());
         }
     }
 
     @Test
     public void scoresNoDiacriticViAndEnAndDetectsMixedClauses() {
-        assertEquals("vi", TranslationLanguageDetector.detect("xin chao ban").code);
-        assertEquals("vi", TranslationLanguageDetector.detect("duoc khong nha").code);
-        assertEquals("vi", TranslationLanguageDetector.detect("minh chua biet").code);
-        assertEquals("en", TranslationLanguageDetector.detect("please send it").code);
-        assertEquals("en", TranslationLanguageDetector.detect("check your schedule today").code);
+        assertEquals("vi", TranslationLanguageDetector.detect("xin chao ban").code());
+        assertEquals("vi", TranslationLanguageDetector.detect("duoc khong nha").code());
+        assertEquals("vi", TranslationLanguageDetector.detect("minh chua biet").code());
+        assertEquals("en", TranslationLanguageDetector.detect("please send it").code());
+        assertEquals("en", TranslationLanguageDetector.detect("check your schedule today").code());
 
         TranslationLanguageDetector.Verdict mixed =
                 TranslationLanguageDetector.detect("giao hang nha / thank you");
         assertTrue(mixed.isMixed());
-        assertEquals(List.of("vi", "en"), mixed.codes);
+        assertEquals(List.of("vi", "en"), mixed.codes());
     }
 
     @Test
@@ -60,7 +60,7 @@ public final class TranslationLanguageDetectorTest {
         String longText = "please send ".repeat(300);
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(longText);
         assertTrue(v.isKnown());
-        assertEquals("en", v.code);
+        assertEquals("en", v.code());
         assertTrue(longText.length() > TranslationLanguageDetector.MAX_CODE_POINTS);
     }
 
@@ -75,11 +75,11 @@ public final class TranslationLanguageDetectorTest {
         assertTrue(TranslationLanguageDetector.resolveProviderEvidence(mixed, "en").isMixed());
 
         TranslationLanguageDetector.Verdict strongVi = TranslationLanguageDetector.detect("giao hang duoc khong");
-        assertEquals("vi", TranslationLanguageDetector.resolveProviderEvidence(strongVi, "vi").code);
+        assertEquals("vi", TranslationLanguageDetector.resolveProviderEvidence(strongVi, "vi").code());
         assertTrue(TranslationLanguageDetector.resolveProviderEvidence(strongVi, "en").isUnknown());
 
         TranslationLanguageDetector.Verdict unknown = TranslationLanguageDetector.detect("東京");
-        assertEquals("ja", TranslationLanguageDetector.resolveProviderEvidence(unknown, "ja").code);
+        assertEquals("ja", TranslationLanguageDetector.resolveProviderEvidence(unknown, "ja").code());
         assertTrue(TranslationLanguageDetector.resolveProviderEvidence(unknown, "und").isUnknown());
     }
 }

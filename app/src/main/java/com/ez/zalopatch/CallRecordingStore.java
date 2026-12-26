@@ -61,26 +61,8 @@ public final class CallRecordingStore {
     private static final CallRecordingTransfer TRANSFERS = new CallRecordingTransfer(
             Executors.newSingleThreadExecutor(), QUEUED, CallRecordingStore::syncDirectory);
 
-    public static final class Entry {
-        public final Uri uri;
-        public final String name;
-        public final long startedAt;
-        public final long size;
-        public final long durationMs;
-        public final boolean raw;
-        final File rawFile;
-
-        Entry(Uri uri, String name, long startedAt, long size, long durationMs,
-                boolean raw, File rawFile) {
-            this.uri = uri;
-            this.name = name;
-            this.startedAt = startedAt;
-            this.size = size;
-            this.durationMs = durationMs;
-            this.raw = raw;
-            this.rawFile = rawFile;
-        }
-    }
+    public record Entry(Uri uri, String name, long startedAt, long size, long durationMs, boolean raw,
+            File rawFile) {}
 
     private CallRecordingStore() {
     }
@@ -184,14 +166,6 @@ public final class CallRecordingStore {
         addRawEntries(new File(privateDirectory(context), CORRUPT_DIRECTORY), entries);
         entries.sort(Comparator.comparingLong((Entry entry) -> entry.startedAt).reversed());
         return Collections.unmodifiableList(entries);
-    }
-
-    public static long totalSize(Context context) {
-        long total = 0L;
-        for (Entry entry : list(context)) {
-            total += entry.size;
-        }
-        return total;
     }
 
     public static boolean delete(Context context, Entry entry) {
@@ -641,17 +615,8 @@ public final class CallRecordingStore {
         }
     }
 
-    private static final class Metadata {
-        final long startedAt;
-        final String direction;
-        final String displayName;
-        final String phoneNumber;
-
-        Metadata(long startedAt, String direction, String displayName, String phoneNumber) {
-            this.startedAt = startedAt;
-            this.direction = direction;
-            this.displayName = displayName;
-            this.phoneNumber = phoneNumber;
-        }
+    private record Metadata(long startedAt, String direction, String displayName, String phoneNumber) {
+        /** Never prints private content. */
+        @Override public String toString() { return "Metadata[startedAt=" + startedAt + "]"; }
     }
 }

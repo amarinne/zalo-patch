@@ -20,36 +20,36 @@ public final class DexKitBottomTabsFingerprintTest {
 
     @Test
     public void fullShapeResolvesEveryAnchor() {
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, stateMethods(), stateLayout());
         assertTrue(resolution.resolved());
-        assertEquals(STATE, resolution.anchors.get(
+        assertEquals(STATE, resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_STATE_CLASS));
-        assertEquals(ENUM, resolution.anchors.get(
+        assertEquals(ENUM, resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_ENUM_CLASS));
-        assertEquals("h", resolution.anchors.get(
+        assertEquals("h", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_SINGLETON));
-        assertEquals("g", resolution.anchors.get(
+        assertEquals("g", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_ICON));
-        assertEquals("p", resolution.anchors.get(
+        assertEquals("p", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_REBUILD));
-        assertEquals("q", resolution.anchors.get(
+        assertEquals("q", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_REFRESH));
-        assertEquals("a", resolution.anchors.get(
+        assertEquals("a", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_HIDE_DISCOVERY));
-        assertEquals("b", resolution.anchors.get(
+        assertEquals("b", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_GROUP_FLAG));
-        assertEquals("k", resolution.anchors.get(
+        assertEquals("k", resolution.get().anchors().get(
                 "symbols.bottom_tabs.message_index_method"));
-        assertEquals("m", resolution.anchors.get(
+        assertEquals("m", resolution.get().anchors().get(
                 "symbols.bottom_tabs.size_method"));
-        assertEquals("b", resolution.anchors.get(
+        assertEquals("b", resolution.get().anchors().get(
                 "symbols.bottom_tabs.message_index_field"));
-        assertEquals("j", resolution.anchors.get(
+        assertEquals("j", resolution.get().anchors().get(
                 "symbols.bottom_tabs.group_enabled_field"));
-        assertEquals("p", resolution.anchors.get("symbols.bottom_tabs.icons_field"));
-        assertEquals("o", resolution.anchors.get("symbols.bottom_tabs.preloaded_field"));
-        assertEquals(2 + 14 + 15, resolution.anchors.size());
+        assertEquals("p", resolution.get().anchors().get("symbols.bottom_tabs.icons_field"));
+        assertEquals("o", resolution.get().anchors().get("symbols.bottom_tabs.preloaded_field"));
+        assertEquals(2 + 14 + 16, resolution.get().anchors().size());
     }
 
     @Test
@@ -57,17 +57,17 @@ public final class DexKitBottomTabsFingerprintTest {
         DexKitBottomTabsFingerprint.FieldLayout withList = new DexKitBottomTabsFingerprint.FieldLayout(
                 Arrays.asList("b", "c", "d", "e", "f", "g", "h", "i"),
                 Arrays.asList("j", "k", "l", "m", "n", "q"), "p", "o", "a");
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, stateMethods(), withList);
-        assertTrue(resolution.status, resolution.resolved());
-        assertEquals("a", resolution.anchors.get(DexKitBottomTabsFingerprint.ANCHOR_LIST));
-        assertEquals("q", resolution.anchors.get(DexKitBottomTabsFingerprint.ANCHOR_REFRESH));
-        assertTrue(DexKitBottomTabsFingerprint.complete(resolution.anchors));
+        assertTrue(resolution.status(), resolution.resolved());
+        assertEquals("a", resolution.get().anchors().get(DexKitBottomTabsFingerprint.ANCHOR_LIST));
+        assertEquals("q", resolution.get().anchors().get(DexKitBottomTabsFingerprint.ANCHOR_REFRESH));
+        assertTrue(DexKitBottomTabsFingerprint.complete(resolution.get().anchors()));
     }
 
     @Test
     public void selectStateClassRequiresFullShape() {
-        Map<String, List<DexKitBottomTabsFingerprint.MethodHit>> dumps = new LinkedHashMap<>();
+        Map<String, List<DexMethod>> dumps = new LinkedHashMap<>();
         dumps.put("other.State", stateMethods(STATE));
         assertEquals("", DexKitBottomTabsFingerprint.selectStateClass(dumps));
         dumps.put(STATE, stateMethods(STATE));
@@ -80,13 +80,13 @@ public final class DexKitBottomTabsFingerprintTest {
     public void defaultPackageEnumAndStateResolve() {
         // 261102901: state scf and enum qcf both live in the default package, so an
         // enum check that requires a dot rejected the real release.
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(
                         "scf", stateMethods("scf", "qcf"), stateLayout());
-        assertTrue(resolution.status, resolution.resolved());
-        assertEquals("scf", resolution.anchors.get(
+        assertTrue(resolution.status(), resolution.resolved());
+        assertEquals("scf", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_STATE_CLASS));
-        assertEquals("qcf", resolution.anchors.get(
+        assertEquals("qcf", resolution.get().anchors().get(
                 DexKitBottomTabsFingerprint.ANCHOR_ENUM_CLASS));
     }
 
@@ -101,7 +101,7 @@ public final class DexKitBottomTabsFingerprintTest {
 
     @Test
     public void stableWidgetCorroborationBreaksShapeTie() {
-        Map<String, List<DexKitBottomTabsFingerprint.MethodHit>> dumps = new LinkedHashMap<>();
+        Map<String, List<DexMethod>> dumps = new LinkedHashMap<>();
         dumps.put("scf", stateMethods("scf", "qcf"));
         dumps.put("oz5", stateMethods("oz5"));
         assertEquals("", DexKitBottomTabsFingerprint.selectStateClass(dumps));
@@ -126,27 +126,25 @@ public final class DexKitBottomTabsFingerprintTest {
                                 "indexF", "indexG", "indexH"),
                         Arrays.asList("enabledA", "enabledB", "enabledC", "enabledD",
                                 "enabledE"),
-                        "iconArray", "preloadedArray", true);
-        List<DexKitBottomTabsFingerprint.MethodHit> methods = new ArrayList<>();
-        for (DexKitBottomTabsFingerprint.MethodHit method : stateMethods()) {
+                        "iconArray", "preloadedArray", "tabList");
+        List<DexMethod> methods = new ArrayList<>();
+        for (DexMethod method : stateMethods()) {
             List<String> fields = new ArrayList<>();
-            for (String usedField : method.usedFields) {
+            for (String usedField : method.usedFields()) {
                 String name = usedField.substring(usedField.indexOf('#') + 1);
-                int intIndex = stateLayout().intFields.indexOf(name);
-                int boolIndex = stateLayout().boolFields.indexOf(name);
-                fields.add(STATE + "#" + (intIndex >= 0 ? renamed.intFields.get(intIndex)
-                        : boolIndex >= 0 ? renamed.boolFields.get(boolIndex) : name));
+                int intIndex = stateLayout().intFields().indexOf(name);
+                int boolIndex = stateLayout().boolFields().indexOf(name);
+                fields.add(STATE + "#" + (intIndex >= 0 ? renamed.intFields().get(intIndex)
+                        : boolIndex >= 0 ? renamed.boolFields().get(boolIndex) : name));
             }
-            methods.add(new DexKitBottomTabsFingerprint.MethodHit(method.owner, method.name,
-                    method.returnType, method.paramTypes, method.isStatic, fields,
-                    method.invokedMethods));
+            methods.add(method.withUsedFields(fields));
         }
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, methods, renamed);
-        assertTrue(resolution.status, resolution.resolved());
-        assertEquals("indexA", resolution.anchors.get("symbols.bottom_tabs.message_index_field"));
-        assertEquals("enabledA", resolution.anchors.get("symbols.bottom_tabs.group_enabled_field"));
-        assertEquals("k", resolution.anchors.get("symbols.bottom_tabs.message_index_method"));
+        assertTrue(resolution.status(), resolution.resolved());
+        assertEquals("indexA", resolution.get().anchors().get("symbols.bottom_tabs.message_index_field"));
+        assertEquals("enabledA", resolution.get().anchors().get("symbols.bottom_tabs.group_enabled_field"));
+        assertEquals("k", resolution.get().anchors().get("symbols.bottom_tabs.message_index_method"));
     }
 
     @Test
@@ -154,52 +152,48 @@ public final class DexKitBottomTabsFingerprintTest {
         DexKitBottomTabsFingerprint.FieldLayout missing =
                 new DexKitBottomTabsFingerprint.FieldLayout(
                         Arrays.asList("b", "c", "d", "e", "f", "g", "h"),
-                        Arrays.asList("j", "k", "l", "m", "n"), "p", "o", true);
-        DexKitBottomTabsFingerprint.Resolution resolution =
+                        Arrays.asList("j", "k", "l", "m", "n"), "p", "o", "a");
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, stateMethods(), missing);
         assertFalse(resolution.resolved());
-        assertEquals("field_shape_changed", resolution.status);
+        assertEquals("field_shape_changed", resolution.status());
     }
 
     @Test
     public void voidPatternRejectsUnknownThirdMethod() {
-        List<DexKitBottomTabsFingerprint.MethodHit> hits = stateMethods();
-        List<DexKitBottomTabsFingerprint.MethodHit> extra = new ArrayList<>(hits);
-        extra.add(new DexKitBottomTabsFingerprint.MethodHit(STATE, "r", "void",
-                new ArrayList<String>(), false, new ArrayList<String>(),
-                new ArrayList<String>()));
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        List<DexMethod> hits = stateMethods();
+        List<DexMethod> extra = new ArrayList<>(hits);
+        extra.add(new DexMethod(STATE, "r", "void",
+                List.of(), false));
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, extra, stateLayout());
         assertFalse(resolution.resolved());
-        assertEquals("void_pattern_changed", resolution.status);
+        assertEquals("void_pattern_changed", resolution.status());
     }
 
     @Test
     public void ambiguousSingletonStaysUnavailable() {
-        List<DexKitBottomTabsFingerprint.MethodHit> hits = stateMethods();
-        List<DexKitBottomTabsFingerprint.MethodHit> doubled = new ArrayList<>(hits);
-        doubled.add(new DexKitBottomTabsFingerprint.MethodHit(STATE, "h2", STATE,
-                new ArrayList<String>(), true, new ArrayList<String>(),
-                new ArrayList<String>()));
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        List<DexMethod> hits = stateMethods();
+        List<DexMethod> doubled = new ArrayList<>(hits);
+        doubled.add(new DexMethod(STATE, "h2", STATE,
+                List.of(), true));
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, doubled, stateLayout());
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_singleton", resolution.status);
+        assertEquals("ambiguous_singleton", resolution.status());
     }
 
     @Test
     public void constructorsNeverCountAsFamilyMethods() {
-        List<DexKitBottomTabsFingerprint.MethodHit> hits = stateMethods();
-        hits.add(new DexKitBottomTabsFingerprint.MethodHit(STATE, "<init>", "void",
-                Arrays.asList("int", "java.lang.String"), false, new ArrayList<String>(),
-                new ArrayList<String>()));
-        hits.add(new DexKitBottomTabsFingerprint.MethodHit(STATE, "<init>", "void",
-                new ArrayList<String>(), false, new ArrayList<String>(),
-                new ArrayList<String>()));
-        DexKitBottomTabsFingerprint.Resolution resolution =
+        List<DexMethod> hits = stateMethods();
+        hits.add(new DexMethod(STATE, "<init>", "void",
+                Arrays.asList("int", "java.lang.String"), false));
+        hits.add(new DexMethod(STATE, "<init>", "void",
+                List.of(), false));
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> resolution =
                 DexKitBottomTabsFingerprint.resolve(STATE, hits, stateLayout());
         assertTrue(resolution.resolved());
-        Map<String, List<DexKitBottomTabsFingerprint.MethodHit>> dumps = new LinkedHashMap<>();
+        Map<String, List<DexMethod>> dumps = new LinkedHashMap<>();
         dumps.put(STATE, hits);
         assertEquals(STATE, DexKitBottomTabsFingerprint.selectStateClass(dumps));
         assertEquals("8i/4b/3v/1s/1e",
@@ -309,43 +303,42 @@ public final class DexKitBottomTabsFingerprintTest {
 
     @Test
     public void octoberRemovedMethodsUseCompleteFieldRoute() {
-        Map<String, List<DexKitBottomTabsFingerprint.MethodHit>> dumps = new LinkedHashMap<>();
+        Map<String, List<DexMethod>> dumps = new LinkedHashMap<>();
         dumps.put("zh1.b0", octoberMethods("zh1.b0"));
         assertEquals("zh1.b0", DexKitBottomTabsFingerprint.selectStateClass(dumps));
-        DexKitBottomTabsFingerprint.Resolution result = DexKitBottomTabsFingerprint.resolve(
+        DexMatch<DexKitBottomTabsFingerprint.StateBinding> result = DexKitBottomTabsFingerprint.resolve(
                 "zh1.b0", octoberMethods("zh1.b0"), octoberLayout());
-        assertTrue(result.status, result.resolved());
-        assertTrue(DexKitBottomTabsFingerprint.complete(result.anchors));
-        assertEquals("h", result.anchors.get(DexKitBottomTabsFingerprint.ANCHOR_REBUILD));
-        assertFalse(result.anchors.containsKey(DexKitBottomTabsFingerprint.ANCHOR_REFRESH));
-        assertFalse(result.anchors.containsKey(DexKitBottomTabsFingerprint.ANCHOR_GROUP_FLAG));
-        assertFalse(result.anchors.containsKey(DexKitBottomTabsFingerprint.ANCHOR_SIZE));
-        assertFalse(result.anchors.containsKey("symbols.bottom_tabs.phonebook_index_method"));
+        assertTrue(result.status(), result.resolved());
+        assertTrue(DexKitBottomTabsFingerprint.complete(result.get().anchors()));
+        assertEquals("h", result.get().anchors().get(DexKitBottomTabsFingerprint.ANCHOR_REBUILD));
+        assertFalse(result.get().anchors().containsKey(DexKitBottomTabsFingerprint.ANCHOR_REFRESH));
+        assertFalse(result.get().anchors().containsKey(DexKitBottomTabsFingerprint.ANCHOR_GROUP_FLAG));
+        assertFalse(result.get().anchors().containsKey(DexKitBottomTabsFingerprint.ANCHOR_SIZE));
+        assertFalse(result.get().anchors().containsKey("symbols.bottom_tabs.phonebook_index_method"));
         dumps.put("other.State", octoberMethods("other.State"));
         assertEquals("", DexKitBottomTabsFingerprint.selectStateClass(dumps));
     }
 
     @Test
     public void compactRebuildRequiresAllEnumAndStateFields() {
-        List<DexKitBottomTabsFingerprint.MethodHit> methods = octoberMethods("zh1.b0");
-        DexKitBottomTabsFingerprint.MethodHit rebuild = methods.get(methods.size() - 1);
-        rebuild.usedFields.remove("zh1.z#GROUP");
+        List<DexMethod> methods = octoberMethods("zh1.b0");
+        dropFieldFromRebuild(methods, "zh1.z#GROUP");
         assertEquals("void_pattern_changed", DexKitBottomTabsFingerprint.resolve(
-                "zh1.b0", methods, octoberLayout()).status);
+                "zh1.b0", methods, octoberLayout()).status());
         methods = octoberMethods("zh1.b0");
-        methods.get(methods.size() - 1).usedFields.remove("zh1.b0#i");
+        dropFieldFromRebuild(methods, "zh1.b0#i");
         assertFalse(DexKitBottomTabsFingerprint.resolve("zh1.b0", methods,
                 octoberLayout()).resolved());
     }
 
     @Test
     public void compactGetterAmbiguityAndMixedOldLeavesFailClosed() {
-        List<DexKitBottomTabsFingerprint.MethodHit> methods = octoberMethods("zh1.b0");
+        List<DexMethod> methods = octoberMethods("zh1.b0");
         methods.add(getter("zh1.b0", "extra", "int", "zh1.b0#b"));
         assertFalse(DexKitBottomTabsFingerprint.resolve("zh1.b0", methods,
                 octoberLayout()).resolved());
         Map<String, String> leaves = DexKitBottomTabsFingerprint.resolve(
-                "zh1.b0", octoberMethods("zh1.b0"), octoberLayout()).anchors;
+                "zh1.b0", octoberMethods("zh1.b0"), octoberLayout()).get().anchors();
         leaves.put(DexKitBottomTabsFingerprint.ANCHOR_REFRESH, "q");
         assertFalse(DexKitBottomTabsFingerprint.complete(leaves));
     }
@@ -371,17 +364,24 @@ public final class DexKitBottomTabsFingerprintTest {
         assertEquals("contradicted", DexKitBottomTabsFingerprint.calibrateFields(tabs, indexes));
     }
 
+    private static void dropFieldFromRebuild(List<DexMethod> methods, String field) {
+        DexMethod rebuild = methods.get(methods.size() - 1);
+        List<String> fields = new ArrayList<>(rebuild.usedFields());
+        assertTrue(fields.remove(field));
+        methods.set(methods.size() - 1, rebuild.withUsedFields(fields));
+    }
+
     private DexKitBottomTabsFingerprint.FieldLayout octoberLayout() {
         return new DexKitBottomTabsFingerprint.FieldLayout(
                 Arrays.asList("b", "c", "d", "e", "f", "g", "h", "i"),
                 Arrays.asList("j", "k", "l", "m", "n", "q"), "p", "o", "a");
     }
 
-    private List<DexKitBottomTabsFingerprint.MethodHit> octoberMethods(String owner) {
-        List<DexKitBottomTabsFingerprint.MethodHit> hits = new ArrayList<>();
+    private List<DexMethod> octoberMethods(String owner) {
+        List<DexMethod> hits = new ArrayList<>();
         hits.add(staticMethod(owner, "e", owner));
-        hits.add(new DexKitBottomTabsFingerprint.MethodHit(owner, "d", "int",
-                Arrays.asList("zh1.z"), true, new ArrayList<String>(), new ArrayList<String>()));
+        hits.add(new DexMethod(owner, "d", "int",
+                Arrays.asList("zh1.z"), true));
         hits.add(getter(owner, "a", "boolean", owner + "#l"));
         hits.add(getter(owner, "b", "int", owner + "#e"));
         hits.add(getter(owner, "c", "int", owner + "#d"));
@@ -392,25 +392,25 @@ public final class DexKitBottomTabsFingerprintTest {
                 "j", "k", "l", "m", "n", "o", "p", "q")) fields.add(owner + "#" + field);
         for (String name : Arrays.asList("MESSAGE", "PHONEBOOK", "GROUP", "DISCOVERY",
                 "TIMELINE", "MORE", "ME")) fields.add("zh1.z#" + name);
-        hits.add(new DexKitBottomTabsFingerprint.MethodHit(owner, "h", "void",
-                new ArrayList<String>(), false, fields, new ArrayList<String>()));
+        hits.add(new DexMethod(owner, "h", "void",
+                List.of(), false).withUsedFields(fields));
         return hits;
     }
 
-    private List<DexKitBottomTabsFingerprint.MethodHit> stateMethods() {
+    private List<DexMethod> stateMethods() {
         return stateMethods(STATE);
     }
 
-    private List<DexKitBottomTabsFingerprint.MethodHit> stateMethods(String owner) {
+    private List<DexMethod> stateMethods(String owner) {
         return stateMethods(owner, ENUM);
     }
 
-    private List<DexKitBottomTabsFingerprint.MethodHit> stateMethods(String owner,
+    private List<DexMethod> stateMethods(String owner,
                                                                      String enumType) {
-        List<DexKitBottomTabsFingerprint.MethodHit> hits = new ArrayList<>();
+        List<DexMethod> hits = new ArrayList<>();
         hits.add(staticMethod(owner, "h", owner));
-        hits.add(new DexKitBottomTabsFingerprint.MethodHit(owner, "g", "int",
-                Arrays.asList(enumType), true, new ArrayList<String>(), new ArrayList<String>()));
+        hits.add(new DexMethod(owner, "g", "int",
+                Arrays.asList(enumType), true));
         hits.add(voidMethod(owner, "o"));
         hits.add(voidMethod(owner, "p"));
         hits.add(voidMethod(owner, "q", owner + "#p"));
@@ -429,24 +429,23 @@ public final class DexKitBottomTabsFingerprintTest {
         return hits;
     }
 
-    private DexKitBottomTabsFingerprint.MethodHit staticMethod(String owner, String name,
+    private DexMethod staticMethod(String owner, String name,
                                                                  String returns) {
-        return new DexKitBottomTabsFingerprint.MethodHit(owner, name, returns,
-                new ArrayList<String>(), true, new ArrayList<String>(), new ArrayList<String>());
+        return new DexMethod(owner, name, returns,
+                List.of(), true);
     }
 
-    private DexKitBottomTabsFingerprint.MethodHit voidMethod(String owner, String name,
+    private DexMethod voidMethod(String owner, String name,
                                                              String... invokes) {
-        return new DexKitBottomTabsFingerprint.MethodHit(owner, name, "void",
-                new ArrayList<String>(), false, new ArrayList<String>(),
-                new ArrayList<>(Arrays.asList(invokes)));
+        return new DexMethod(owner, name, "void", List.of(), false).withInvoked(
+                Arrays.stream(invokes).map(id -> id.split("#"))
+                        .map(id -> new DexMethod(id[0], id[1], "void", List.of(), false)).toList());
     }
 
-    private DexKitBottomTabsFingerprint.MethodHit getter(String owner, String name,
+    private DexMethod getter(String owner, String name,
                                                          String returns, String field) {
-        return new DexKitBottomTabsFingerprint.MethodHit(owner, name, returns,
-                new ArrayList<String>(), false, new ArrayList<>(Arrays.asList(field)),
-                new ArrayList<String>());
+        return new DexMethod(owner, name, returns,
+                List.of(), false).withUsedFields(List.of(field));
     }
 
     @Test
@@ -475,6 +474,6 @@ public final class DexKitBottomTabsFingerprintTest {
     private DexKitBottomTabsFingerprint.FieldLayout stateLayout() {
         return new DexKitBottomTabsFingerprint.FieldLayout(
                 Arrays.asList("b", "c", "d", "e", "f", "g", "h", "i"),
-                Arrays.asList("j", "k", "l", "m", "n", "q"), "p", "o", true);
+                Arrays.asList("j", "k", "l", "m", "n", "q"), "p", "o", "a");
     }
 }

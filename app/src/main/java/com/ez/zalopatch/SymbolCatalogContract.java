@@ -67,7 +67,7 @@ final class SymbolCatalogContract {
             throw new IllegalArgumentException("catalog artifact mismatch");
         }
         String profileJson = profile.toString();
-        if (!SymbolProfile.select(profileJson, "Remote catalog " + sequence, versionCode).valid) {
+        if (!SymbolProfile.select(profileJson, "Remote catalog " + sequence, versionCode).valid()) {
             throw new IllegalArgumentException("catalog profile invalid");
         }
         return new Entry(sequence, digest, profileJson, envelopeBytes);
@@ -113,17 +113,5 @@ final class SymbolCatalogContract {
         throw new IllegalArgumentException("invalid base64");
     }
 
-    static final class Entry {
-        final int sequence;
-        final String digest;
-        final String profileJson;
-        final byte[] envelopeBytes;
-
-        Entry(int sequence, String digest, String profileJson, byte[] envelopeBytes) {
-            this.sequence = sequence;
-            this.digest = digest;
-            this.profileJson = profileJson;
-            this.envelopeBytes = envelopeBytes;
-        }
-    }
+    record Entry(int sequence, String digest, String profileJson, byte[] envelopeBytes) {}
 }

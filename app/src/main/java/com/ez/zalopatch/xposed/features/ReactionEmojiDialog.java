@@ -14,7 +14,6 @@ import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
-import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.GridLayout;
@@ -84,15 +83,6 @@ final class ReactionEmojiDialog {
     private static volatile String moduleContextUnavailableReason;
 
     private ReactionEmojiDialog() {
-    }
-
-    /**
-     * Shows the picker, or returns {@code false} without showing anything when the host
-     * catalogue is missing or malformed, when there is no host Activity to own the dialog,
-     * or when this module's resources cannot be used from the host process.
-     */
-    static boolean show(Context hostContext, Callback callback, Runnable onCancel) {
-        return showFailure(hostContext, callback, onCancel) == null;
     }
 
     /** Null means shown. Failures contain fixed stage codes and class metadata, never payloads. */
@@ -323,9 +313,9 @@ final class ReactionEmojiDialog {
                 themed, com.google.android.material.R.attr.colorPrimary);
 
         for (ReactionEmojiCatalog.Category category : categories) {
-            if (!category.title.isEmpty()) {
+            if (!category.title().isEmpty()) {
                 TextView label = new TextView(themed);
-                label.setText(category.title);
+                label.setText(category.title());
                 TextViewCompat.setTextAppearance(label,
                         com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
                 if (labelColor != null) {
@@ -338,7 +328,7 @@ final class ReactionEmojiDialog {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             GridLayout grid = new GridLayout(themed);
-            grid.setColumnCount(metrics.columns);
+            grid.setColumnCount(metrics.columns());
             grid.setUseDefaultMargins(false);
             grid.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
             // Full content width: the cells keep their fixed 48dp width and GridLayout
@@ -346,7 +336,7 @@ final class ReactionEmojiDialog {
             content.addView(grid, new LinearLayout.LayoutParams(
                     availableWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            for (String emoji : category.emojis) {
+            for (String emoji : category.emojis()) {
                 grid.addView(emojiCell(themed, emoji, cellState, metrics, selection, dialog),
                         cellParams(metrics));
             }
@@ -358,7 +348,7 @@ final class ReactionEmojiDialog {
                                       AlertDialog dialog) {
         TextView item = new TextView(themed);
         item.setText(emoji);
-        item.setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.cellWidthPx * GLYPH_CELL_RATIO);
+        item.setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.cellWidthPx() * GLYPH_CELL_RATIO);
         item.setGravity(Gravity.CENTER);
         item.setIncludeFontPadding(false);
         item.setFocusable(true);
@@ -382,8 +372,8 @@ final class ReactionEmojiDialog {
     private static GridLayout.LayoutParams cellParams(ReactionEmojiGrid.Metrics metrics) {
         GridLayout.LayoutParams params = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1), GridLayout.spec(GridLayout.UNDEFINED, 1));
-        params.width = metrics.cellWidthPx;
-        params.height = metrics.rowHeightPx;
+        params.width = metrics.cellWidthPx();
+        params.height = metrics.rowHeightPx();
         return params;
     }
 

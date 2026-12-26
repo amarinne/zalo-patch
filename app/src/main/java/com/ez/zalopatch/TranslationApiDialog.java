@@ -170,10 +170,10 @@ public final class TranslationApiDialog {
         };
         modelsBtn.setOnClickListener(v -> run.accept(v, cfg -> {
             TranslationEngine.ModelListOutcome res = TranslationEngine.listModels(cfg);
-            CharSequence[] items = res.models.toArray(new CharSequence[0]);
+            CharSequence[] items = res.models().toArray(new CharSequence[0]);
             activity.runOnUiThread(() -> Optional.of(items).filter(i -> res.ok() && dialog.isShowing()).ifPresent(i -> new MaterialAlertDialogBuilder(c)
                     .setTitle(R.string.zp_translate_api_model_hint).setItems(i, (d2, which) -> modelBox.getEditText().setText(i[which])).show()));
-            return new TranslationEngine.Outcome("", "", TranslationEngine.Route.AI, res.error, res.failureKind, 0L, TranslationEngine.FailureKind.NONE, "");
+            return new TranslationEngine.Outcome("", "", TranslationEngine.Route.AI, res.error(), res.failureKind(), 0L, TranslationEngine.FailureKind.NONE, "");
         }));
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

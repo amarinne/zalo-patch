@@ -44,6 +44,7 @@ public final class ArchitectureContractTest {
 
     private static final Set<String> UI_FRAGMENT_SCREENS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "com.ez.zalopatch.CallRecordingsActivity",
+            "com.ez.zalopatch.CallReliabilityActivity",
             "com.ez.zalopatch.CompatibilityCatalogActivity",
             "com.ez.zalopatch.DiagnosticReportActivity",
             "com.ez.zalopatch.ModuleUpdateActivity",
@@ -84,7 +85,9 @@ public final class ArchitectureContractTest {
             "com.ez.zalopatch.DiagnosticCaptureManager",
             "com.ez.zalopatch.SymbolCatalogClient",
             "com.ez.zalopatch.DiagnosticUploader",
-            "com.ez.zalopatch.SymbolResourceUploader"
+            "com.ez.zalopatch.SymbolResourceUploader",
+            "com.ez.zalopatch.CallReliabilityStore",
+            "com.ez.zalopatch.CallFocusAccess"
     )));
 
     private static final Set<String> HOOK_FORBIDDEN_NETWORK_REFS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(

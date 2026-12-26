@@ -4,9 +4,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * DexKit fingerprint for Zalo's in-app update and in-app review prompt gates:
@@ -49,57 +49,26 @@ public final class DexKitUpdatePopupsFingerprint {
     private DexKitUpdatePopupsFingerprint() {
     }
 
-    public record MethodHit(String owner, String name, String returnType,
-                            List<String> paramTypes, boolean isStatic) {}
-
-    public record Resolution(String owner, String method, String status) {
-        public boolean resolved() {
-            return "resolved".equals(status);
-        }
+    public static DexMatch<DexMethod> resolveReviewGate(List<DexMethod> hits) {
+        return uniqueStatic(hits, "no_review_gate", "ambiguous_review_gate", "boolean", "java.lang.String");
     }
 
-    public static Resolution resolveReviewGate(List<MethodHit> hits) {
-        return uniqueStatic(hits, "boolean", Collections.singletonList("java.lang.String"),
-                "no_review_gate", "ambiguous_review_gate");
+    public static DexMatch<DexMethod> resolveUpdatePush(List<DexMethod> hits) {
+        return uniqueStatic(hits, "no_update_push", "ambiguous_update_push", "void", "org.json.JSONObject");
     }
 
-    public static Resolution resolveUpdatePush(List<MethodHit> hits) {
-        return uniqueStatic(hits, "void", Collections.singletonList("org.json.JSONObject"),
-                "no_update_push", "ambiguous_update_push");
+    public static DexMatch<DexMethod> resolveUpdateBadge(List<DexMethod> hits) {
+        return uniqueStatic(hits, "no_update_badge", "ambiguous_update_badge", "boolean");
     }
 
-    public static Resolution resolveUpdateBadge(List<MethodHit> hits) {
-        return uniqueStatic(hits, "boolean", Collections.emptyList(),
-                "no_update_badge", "ambiguous_update_badge");
-    }
-
-    private static Resolution uniqueStatic(List<MethodHit> hits, String returnType,
-                                           List<String> paramTypes, String emptyStatus,
-                                           String ambiguousStatus) {
-        if (hits == null || hits.isEmpty()) {
-            return new Resolution("", "", emptyStatus);
+    private static DexMatch<DexMethod> uniqueStatic(List<DexMethod> hits, String emptyStatus,
+                                                    String ambiguousStatus, String returnType,
+                                                    String... paramTypes) {
+        Map<String, DexMethod> matched = new LinkedHashMap<>();
+        for (DexMethod hit : hits) {
+            if (hit.named() && hit.hasShape(true, returnType, paramTypes)) matched.put(hit.identity(), hit);
         }
-        Set<String> matched = new LinkedHashSet<>();
-        String owner = "";
-        String method = "";
-        for (MethodHit hit : hits) {
-            if (hit == null || !hit.isStatic()
-                    || hit.owner() == null || hit.owner().isEmpty()
-                    || hit.name() == null || hit.name().isEmpty()
-                    || !returnType.equals(hit.returnType())
-                    || !paramTypes.equals(hit.paramTypes())) {
-                continue;
-            }
-            String id = hit.owner() + "#" + hit.name();
-            if (matched.add(id)) {
-                owner = hit.owner();
-                method = hit.name();
-            }
-        }
-        if (matched.size() == 1) {
-            return new Resolution(owner, method, "resolved");
-        }
-        return new Resolution("", "", matched.isEmpty() ? emptyStatus : ambiguousStatus);
+        return DexMatch.unique(matched.values(), emptyStatus, ambiguousStatus);
     }
 
     public static Method reviewMethod(Class<?> owner, String name) {

@@ -46,7 +46,7 @@ public final class RecallMarkerStore {
     public static String key(RecallIdentity identity) {
         if (identity == null || !identity.complete()) return "";
         return HashUtils.sha256Framed(
-                identity.account, identity.owner, identity.sender, identity.client, identity.global);
+                identity.account(), identity.owner(), identity.sender(), identity.client(), identity.global());
     }
 
     public static String timeLabel(String nativeTime, String label) {

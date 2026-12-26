@@ -21,6 +21,8 @@ public final class ModuleIpcContractTest {
                 ModuleIpcContract.DEXKIT_CACHE_URI_STRING);
         assertEquals("content://com.ez.zalopatch.config/call_recordings",
                 ModuleIpcContract.CALL_RECORDINGS_URI_STRING);
+        assertEquals("content://com.ez.zalopatch.config/call_reliability",
+                ModuleIpcContract.CALL_RELIABILITY_URI_STRING);
         assertEquals("com.ez.zalopatch.SelfCheckReceiver",
                 ModuleIpcContract.SELF_CHECK_RECEIVER_CLASS);
     }
@@ -37,6 +39,8 @@ public final class ModuleIpcContractTest {
                 ModuleIpcContract.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE);
         assertEquals("com.ez.zalopatch.RECORD_RUNTIME_ENVIRONMENT",
                 ModuleIpcContract.ACTION_RECORD_RUNTIME_ENVIRONMENT);
+        assertEquals("com.ez.zalopatch.RECORD_CALL_RELIABILITY",
+                ModuleIpcContract.ACTION_RECORD_CALL_RELIABILITY);
         assertEquals("com.ez.zalopatch.RECORD_DEXKIT_CACHE",
                 ModuleIpcContract.ACTION_RECORD_DEXKIT_CACHE);
         assertEquals("com.ez.zalopatch.RECORD_DEXKIT_FAILURE",
@@ -55,6 +59,10 @@ public final class ModuleIpcContractTest {
                 ModuleIpcContract.METHOD_RECORD_RUNTIME_DISCOVERY_EVIDENCE);
         assertEquals("record_runtime_environment",
                 ModuleIpcContract.METHOD_RECORD_RUNTIME_ENVIRONMENT);
+        assertEquals("record_call_reliability",
+                ModuleIpcContract.METHOD_RECORD_CALL_RELIABILITY);
+        assertEquals("set_call_focus",
+                ModuleIpcContract.METHOD_SET_CALL_FOCUS);
         assertEquals("complete_runtime_discovery",
                 ModuleIpcContract.METHOD_COMPLETE_RUNTIME_DISCOVERY);
         assertEquals("record_dexkit_cache", ModuleIpcContract.METHOD_RECORD_DEXKIT_CACHE);

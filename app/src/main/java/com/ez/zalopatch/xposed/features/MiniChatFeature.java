@@ -67,13 +67,13 @@ public final class MiniChatFeature extends Feature {
             Map<String, String> symbols = new LinkedHashMap<>();
             for (String path : DexKitMiniChatFingerprint.paths()) symbols.put(path, schema.string(path, ""));
             binding = DexKitMiniChatFingerprint.bind(symbols, classLoader);
-            previous = new boolean[]{binding.legacy.getBoolean(null), binding.configured.getBoolean(null)};
+            previous = new boolean[]{binding.legacy().getBoolean(null), binding.configured().getBoolean(null)};
             final DexKitMiniChatFingerprint.Binding bound = binding;
-            hooks.add(XpHooks.hookMethod(FEATURE, bound.reload, null, param -> {
+            hooks.add(XpHooks.hookMethod(FEATURE, bound.reload(), null, param -> {
                 if (!param.hasThrowable()) enforce(bound);
             }));
-            hooks.add(XpHooks.hookMethod(FEATURE, bound.eligible, param -> enforce(bound), null));
-            hooks.add(XpHooks.hookMethod(FEATURE, bound.task.getDeclaredMethod("run"), param -> {
+            hooks.add(XpHooks.hookMethod(FEATURE, bound.eligible(), param -> enforce(bound), null));
+            hooks.add(XpHooks.hookMethod(FEATURE, bound.task().getDeclaredMethod("run"), param -> {
                 enforce(bound);
                 openingOverlay.set(true);
             }, param -> {
@@ -82,7 +82,7 @@ public final class MiniChatFeature extends Feature {
             }));
             installReceiverCompatibility(hooks);
             Class<?> host = Class.forName(DexKitMiniChatFingerprint.HOST, false, classLoader);
-            installOverlayContext(hooks, host, bound.eligible.getDeclaringClass());
+            installOverlayContext(hooks, host, bound.eligible().getDeclaringClass());
             installImeInsets(hooks, host);
             Method attached = View.class.getDeclaredMethod("onAttachedToWindow");
             hooks.add(XpHooks.hookMethod(WINDOW, attached, null, param -> {
@@ -101,8 +101,8 @@ public final class MiniChatFeature extends Feature {
             for (XpHooks.Handle hook : hooks) hook.unhook();
             if (binding != null && previous != null) {
                 try {
-                    binding.legacy.setBoolean(null, previous[0]);
-                    binding.configured.setBoolean(null, previous[1]);
+                    binding.legacy().setBoolean(null, previous[0]);
+                    binding.configured().setBoolean(null, previous[1]);
                 } catch (Throwable restoreError) { error.addSuppressed(restoreError); }
             }
             SelfCheckRegistry.markFailed(FEATURE, "native chat-head route", error);
@@ -150,8 +150,8 @@ public final class MiniChatFeature extends Feature {
 
     private void enforce(DexKitMiniChatFingerprint.Binding binding) throws IllegalAccessException {
         try {
-            binding.legacy.setBoolean(null, true);
-            binding.configured.setBoolean(null, false);
+            binding.legacy().setBoolean(null, true);
+            binding.configured().setBoolean(null, false);
         } catch (IllegalAccessException error) {
             if (failed.compareAndSet(false, true)) SelfCheckRegistry.markFailed(FEATURE, "capability flags", error);
             throw error;

@@ -11,6 +11,7 @@ import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.xposed.core.Feature;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
 import com.ez.zalopatch.xposed.core.XpHooks;
+import com.ez.zalopatch.xposed.core.XpReflect;
 import com.ez.zalopatch.xposed.core.XpLog;
 
 import java.lang.reflect.Field;
@@ -19,7 +20,6 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -40,8 +40,7 @@ public final class RecallGuardFeature extends Feature {
     /** Anchor-resolution row, independent of whether the tweak is enabled. */
     static final String FEATURE_ROUTE = "recall.route";
 
-    private static final Map<String, Field> WRAPPER_FIELDS = new ConcurrentHashMap<>();
-    private static final Map<String, Boolean> WRAPPER_MISSES = new ConcurrentHashMap<>();
+    private static final XpReflect.MemberCache<Field> WRAPPER_FIELDS = new XpReflect.MemberCache<>();
     private static final AtomicBoolean READ_FAILURE_LOGGED = new AtomicBoolean();
 
     private final boolean compatible;
@@ -60,37 +59,9 @@ public final class RecallGuardFeature extends Feature {
     }
 
     /** The runtime shape the coordinator gate needs, resolved once from the composed schema. */
-    private static final class Bindings {
-        final Method coordinator;
-        final Method undoHandler;
-        final Method identityJson;
-        final Field identity;
-        final Field text;
-        final Field type;
-        final Field sender;
-        final Field owner;
-        final Field account;
-        final Method pendingUndoAdd;
-        final Field pendingMessageId;
-        final Field[] pendingFlags;
-
-        Bindings(Method coordinator, Method undoHandler, Method identityJson, Field identity,
-                 Field text, Field type, Field sender, Field owner, Field account,
-                 Method pendingUndoAdd, Field pendingMessageId, Field[] pendingFlags) {
-            this.coordinator = coordinator;
-            this.undoHandler = undoHandler;
-            this.identityJson = identityJson;
-            this.identity = identity;
-            this.text = text;
-            this.type = type;
-            this.sender = sender;
-            this.owner = owner;
-            this.account = account;
-            this.pendingUndoAdd = pendingUndoAdd;
-            this.pendingMessageId = pendingMessageId;
-            this.pendingFlags = pendingFlags;
-        }
-    }
+    private record Bindings(Method coordinator, Method undoHandler, Method identityJson, Field identity,
+            Field text, Field type, Field sender, Field owner, Field account, Method pendingUndoAdd,
+            Field pendingMessageId, Field[] pendingFlags) {}
 
     @Override
     public void doHook() {
@@ -161,29 +132,21 @@ public final class RecallGuardFeature extends Feature {
         XpHooks.Handle deferredHook = null;
         try {
             scope = XpHooks.hookMethod(feature + ".undo", bindings.undoHandler,
-                    new XpHooks.Before() {
-                        @Override
-                        public void before(XpHooks.HookParam param) {
-                            String incomingSender = "";
-                            try {
-                                Object msg = param.args != null && param.args.length == 1
-                                        ? param.args[0] : null;
-                                if (msg != null
-                                        && bindings.identity.getDeclaringClass().isInstance(msg)) {
-                                    Object val = bindings.sender.get(msg);
-                                    if (val instanceof String s) incomingSender = s;
-                                }
-                            } catch (Throwable ignored) {
+                    param -> {
+                        String incomingSender = "";
+                        try {
+                            Object msg = param.args != null && param.args.length == 1
+                                    ? param.args[0] : null;
+                            if (msg != null
+                                    && bindings.identity.getDeclaringClass().isInstance(msg)) {
+                                Object val = bindings.sender.get(msg);
+                                if (val instanceof String s) incomingSender = s;
                             }
-                            RecallEventScope.enterUndo(incomingSender);
+                        } catch (Throwable ignored) {
                         }
+                        RecallEventScope.enterUndo(incomingSender);
                     },
-                    new XpHooks.After() {
-                        @Override
-                        public void after(XpHooks.HookParam param) {
-                            RecallEventScope.leaveUndo();
-                        }
-                    });
+                    param -> RecallEventScope.leaveUndo());
             if (bindings.pendingUndoAdd != null && bindings.pendingMessageId != null
                     && bindings.pendingFlags != null) {
                 deferredHook = XpHooks.hookMethod(feature + ".deferred", bindings.pendingUndoAdd,
@@ -198,17 +161,14 @@ public final class RecallGuardFeature extends Feature {
                             }
                         }, null);
             }
-            XpHooks.hookMethod(feature, bindings.coordinator, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    RecallIdentity identity = keptIdentity(
-                            param, bindings, allowGroups, allowMedia);
-                    if (identity != null) {
-                        param.setResult(null);
-                        if (marker != null) marker.remember(identity);
-                        SelfCheckRegistry.markSuppressed(feature, target,
-                                "kept content for a received recall");
-                    }
+            XpHooks.hookMethod(feature, bindings.coordinator, param -> {
+                RecallIdentity identity = keptIdentity(
+                        param, bindings, allowGroups, allowMedia);
+                if (identity != null) {
+                    param.setResult(null);
+                    if (marker != null) marker.remember(identity);
+                    SelfCheckRegistry.markSuppressed(feature, target,
+                            "kept content for a received recall");
                 }
             }, null);
             SelfCheckRegistry.markInstalled(feature, target, deferredHook != null ? 3 : 2);
@@ -398,8 +358,8 @@ public final class RecallGuardFeature extends Feature {
             Object serialized = bindings.identityJson.invoke(messageId);
             RecallIdentity identity = serialized instanceof String
                     ? RecallIdentity.parse(account, (String) serialized) : null;
-            return identity != null && identity.owner.equals(owner)
-                    && identity.sender.equals(sender) ? identity : null;
+            return identity != null && identity.owner().equals(owner)
+                    && identity.sender().equals(sender) ? identity : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -422,7 +382,7 @@ public final class RecallGuardFeature extends Feature {
         Object serialized = bindings.identityJson.invoke(messageId);
         RecallIdentity identity = serialized instanceof String
                 ? RecallIdentity.parse(account, (String) serialized) : null;
-        return identity != null && identity.owner.equals(owner) && identity.sender.equals(sender)
+        return identity != null && identity.owner().equals(owner) && identity.sender().equals(sender)
                 ? identity : null;
     }
 
@@ -436,32 +396,21 @@ public final class RecallGuardFeature extends Feature {
             return argument;
         }
         Class<?> holder = argument.getClass();
-        String key = holder.getName() + "|" + model.getName();
-        if (WRAPPER_MISSES.containsKey(key)) {
-            return null;
-        }
-        Field cached = WRAPPER_FIELDS.get(key);
-        if (cached == null) {
-            Field selected = null;
-            for (Field candidate : holder.getDeclaredFields()) {
-                if (Modifier.isStatic(candidate.getModifiers())
-                        || !model.isAssignableFrom(candidate.getType())) {
-                    continue;
-                }
-                if (selected != null) {
-                    WRAPPER_MISSES.put(key, Boolean.TRUE);
-                    return null;
-                }
-                selected = candidate;
+        Field wrapper = WRAPPER_FIELDS.get(holder.getName() + "|" + model.getName(),
+                () -> onlyFieldAssignableTo(holder, model));
+        return wrapper == null ? null : wrapper.get(argument);
+    }
+
+    private static Field onlyFieldAssignableTo(Class<?> holder, Class<?> model) {
+        Field selected = null;
+        for (Field candidate : holder.getDeclaredFields()) {
+            if (Modifier.isStatic(candidate.getModifiers())
+                    || !model.isAssignableFrom(candidate.getType())) {
+                continue;
             }
-            if (selected == null) {
-                WRAPPER_MISSES.put(key, Boolean.TRUE);
-                return null;
-            }
-            selected.setAccessible(true);
-            cached = selected;
-            WRAPPER_FIELDS.put(key, cached);
+            if (selected != null) return null;
+            selected = candidate;
         }
-        return cached.get(argument);
+        return selected;
     }
 }

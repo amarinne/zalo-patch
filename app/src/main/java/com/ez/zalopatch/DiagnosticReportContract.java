@@ -285,13 +285,5 @@ final class DiagnosticReportContract {
         return 4;
     }
 
-    static final class BoundedText {
-        final String text;
-        final boolean truncated;
-
-        BoundedText(String text, boolean truncated) {
-            this.text = text;
-            this.truncated = truncated;
-        }
-    }
+    record BoundedText(String text, boolean truncated) {}
 }

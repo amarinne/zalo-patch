@@ -66,15 +66,15 @@ public final class FrameworkConfigTest extends AndroidTestCase {
 
     public void testLegacyBlobRevocation() {
         String key = "internal.test_blob_revocation";
-        String original = SettingsPropertyMirror.readBlob(key);
+        String original = SettingsPropertyMirror.readBlob(null, key);
         try {
-            assertTrue(SettingsPropertyMirror.writeBlob(key, "fixture"));
-            assertEquals("fixture", SettingsPropertyMirror.readBlob(key));
-            assertTrue(SettingsPropertyMirror.writeBlob(key, ""));
-            assertNull(SettingsPropertyMirror.readBlob(key));
+            assertTrue(SettingsPropertyMirror.writeBlob(null, key, "fixture"));
+            assertEquals("fixture", SettingsPropertyMirror.readBlob(null, key));
+            assertTrue(SettingsPropertyMirror.writeBlob(null, key, ""));
+            assertNull(SettingsPropertyMirror.readBlob(null, key));
         } finally {
-            assertTrue(SettingsPropertyMirror.writeBlob(key, original));
-            assertEquals(original, SettingsPropertyMirror.readBlob(key));
+            assertTrue(SettingsPropertyMirror.writeBlob(null, key, original));
+            assertEquals(original, SettingsPropertyMirror.readBlob(null, key));
         }
     }
 
@@ -92,7 +92,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
         XposedService service = (XposedService) field.get(null);
         SharedPreferences remote = service == null ? null : service.getRemotePreferences(ConfigSnapshot.GROUP);
         String previousRemote = remote == null ? null : remote.getString(ConfigSnapshot.KEY, null);
-        String priorProperty = SettingsPropertyMirror.read(Tweaks.KEY_HIDE_DISCOVERY_TAB);
+        String priorProperty = SettingsPropertyMirror.read(null, Tweaks.KEY_HIDE_DISCOVERY_TAB);
         try {
             RootAccess.setForTest(context, RootAccess.State.DENIED);
             assertTrue(ui.edit().clear().commit());
@@ -105,36 +105,36 @@ public final class FrameworkConfigTest extends AndroidTestCase {
             ConfigSnapshot first = ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
                     BuildConfig.VERSION_CODE);
             assertNotNull(first);
-            assertEquals("true", first.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            assertEquals("true", first.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
             assertEquals(prefs.getString(ZaloArtifactState.KEY_STATUS, ""),
-                    first.values.get(ZaloArtifactState.KEY_STATUS));
-            assertNotNull(first.values.get(NotificationRuleStore.MIRROR_KEY));
-            assertNotNull(first.values.get(DexKitMirror.MIRROR_CACHE_KEY));
-            assertNotNull(first.values.get(DexKitMirror.MIRROR_BUDGET_KEY));
-            assertNotNull(first.values.get(SymbolCatalogMirror.MIRROR_KEY));
+                    first.values().get(ZaloArtifactState.KEY_STATUS));
+            assertNotNull(first.values().get(NotificationRuleStore.MIRROR_KEY));
+            assertNotNull(first.values().get(DexKitMirror.MIRROR_CACHE_KEY));
+            assertNotNull(first.values().get(DexKitMirror.MIRROR_BUDGET_KEY));
+            assertNotNull(first.values().get(SymbolCatalogMirror.MIRROR_KEY));
             assertTrue(SettingsChanges.pendingCount(context) > 0);
             prefs.edit().putBoolean(Tweaks.KEY_HIDE_DISCOVERY_TAB, false).commit();
             SettingsChanges.markChanged(context, Tweaks.KEY_HIDE_DISCOVERY_TAB);
             assertTrue(FrameworkConfig.refreshState(context));
             ConfigSnapshot stateOnly = ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
                     BuildConfig.VERSION_CODE);
-            assertEquals("true", stateOnly.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-            FrameworkConfig.acknowledge(context, first.id);
+            assertEquals("true", stateOnly.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            FrameworkConfig.acknowledge(context, first.id());
             assertTrue(SettingsChanges.pendingCount(context) > 0);
             assertTrue(FrameworkConfig.apply(context));
             ConfigSnapshot second = ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
                     BuildConfig.VERSION_CODE);
-            assertEquals("false", second.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-            assertFalse(first.id.equals(second.id));
-            FrameworkConfig.acknowledge(context, first.id);
+            assertEquals("false", second.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            assertFalse(first.id().equals(second.id()));
+            FrameworkConfig.acknowledge(context, first.id());
             assertTrue(SettingsChanges.pendingCount(context) > 0);
-            FrameworkConfig.acknowledge(context, second.id);
+            FrameworkConfig.acknowledge(context, second.id());
             assertEquals(0, SettingsChanges.pendingCount(context));
             assertEquals(RootAccess.State.DENIED, RootAccess.cached(context));
-            assertEquals(priorProperty, SettingsPropertyMirror.read(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            assertEquals(priorProperty, SettingsPropertyMirror.read(null, Tweaks.KEY_HIDE_DISCOVERY_TAB));
             if (remote != null) {
-                assertEquals(second.id, ConfigSnapshot.decode(remote.getString(ConfigSnapshot.KEY, null),
-                        BuildConfig.VERSION_CODE).id);
+                assertEquals(second.id(), ConfigSnapshot.decode(remote.getString(ConfigSnapshot.KEY, null),
+                        BuildConfig.VERSION_CODE).id());
             }
         } finally {
             restore(prefs, original);
@@ -178,24 +178,24 @@ public final class FrameworkConfigTest extends AndroidTestCase {
             assertTrue(FrameworkConfig.refreshState(context));
             ConfigSnapshot upgraded = ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
             assertNotNull(upgraded);
-            assertEquals("true", upgraded.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-            assertFalse(old.id.equals(upgraded.id));
-            assertEquals(0L, upgraded.generation);
-            FrameworkConfig.acknowledge(context, upgraded.id);
+            assertEquals("true", upgraded.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            assertFalse(old.id().equals(upgraded.id()));
+            assertEquals(0L, upgraded.generation());
+            FrameworkConfig.acknowledge(context, upgraded.id());
             assertEquals(1, SettingsChanges.pendingCount(context));
             assertTrue(DiagnosticsState.requestRuntimeDiscovery(context));
             assertEquals("true", ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
-                    BuildConfig.VERSION_CODE).values.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
+                    BuildConfig.VERSION_CODE).values().get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
             DiagnosticsState.completeRuntimeDiscovery(context, SymbolSchema.installedZaloVersionCode(context));
             assertEquals("false", ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
-                    BuildConfig.VERSION_CODE).values.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
+                    BuildConfig.VERSION_CODE).values().get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
             assertTrue(prefs.edit().putLong(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L).commit());
             assertTrue(DiagnosticsState.requestRuntimeDiscovery(context));
             DiagnosticsState.clearRuntimeDiscoveryRequest(context);
             ConfigSnapshot cleared = ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
-            assertEquals("false", cleared.values.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
-            assertEquals("true", cleared.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-            assertEquals(upgraded.id, cleared.id);
+            assertEquals("false", cleared.values().get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
+            assertEquals("true", cleared.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            assertEquals(upgraded.id(), cleared.id());
             assertEquals(1, SettingsChanges.pendingCount(context));
             if (remote != null) assertEquals(prefs.getString(ConfigSnapshot.KEY, null), remote.getString(ConfigSnapshot.KEY, null));
         } finally {
@@ -231,7 +231,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
                     .putBoolean(Tweaks.KEY_HIDE_DISCOVERY_TAB, true).commit());
             assertTrue(FrameworkConfig.refreshState(context));
             assertEquals("true", ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
-                    BuildConfig.VERSION_CODE).values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+                    BuildConfig.VERSION_CODE).values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
             assertTrue(prefs.edit().remove(ConfigSnapshot.KEY).putBoolean(Tweaks.KEY_HIDE_DISCOVERY_TAB, false).commit());
             SettingsChanges.markChanged(context, Tweaks.KEY_HIDE_DISCOVERY_TAB);
             assertFalse(FrameworkConfig.refreshState(context));
@@ -279,7 +279,7 @@ public final class FrameworkConfigTest extends AndroidTestCase {
             ConfigSnapshot applied = ConfigSnapshot.decode(prefs.getString(ConfigSnapshot.KEY, null),
                     BuildConfig.VERSION_CODE);
             assertNotNull(applied);
-            FrameworkConfig.acknowledge(context, applied.id);
+            FrameworkConfig.acknowledge(context, applied.id());
             assertTrue(prefs.edit().putBoolean(Tweaks.KEY_HIDE_DISCOVERY_TAB, false).commit());
             SettingsChanges.markChanged(context, Tweaks.KEY_HIDE_DISCOVERY_TAB);
             Bundle extras = new Bundle();
@@ -294,15 +294,15 @@ public final class FrameworkConfigTest extends AndroidTestCase {
                         BuildConfig.VERSION_CODE);
                 assertNotNull(refreshed);
                 DexKitMirror.Budget budget = DexKitMirror.decodeBudget(
-                        refreshed.values.get(DexKitMirror.MIRROR_BUDGET_KEY));
+                        refreshed.values().get(DexKitMirror.MIRROR_BUDGET_KEY));
                 assertNotNull(budget);
-                assertEquals(failures, budget.failures);
-                assertEquals(scope, budget.scope);
+                assertEquals(failures, budget.failures());
+                assertEquals(scope, budget.scope());
                 assertEquals(failures < DexKitPilotPolicy.MAX_FAILURES, DexKitMirror.claimFromMirror(
-                        budget, scope, System.currentTimeMillis()).allowed);
-                assertEquals(applied.id, refreshed.id);
-                assertEquals(applied.generation, refreshed.generation);
-                assertEquals("true", refreshed.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+                        budget, scope, System.currentTimeMillis()).allowed());
+                assertEquals(applied.id(), refreshed.id());
+                assertEquals(applied.generation(), refreshed.generation());
+                assertEquals("true", refreshed.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
                 assertTrue(SettingsChanges.pendingCount(context) > 0);
                 if (remote != null) {
                     assertEquals(prefs.getString(ConfigSnapshot.KEY, null),

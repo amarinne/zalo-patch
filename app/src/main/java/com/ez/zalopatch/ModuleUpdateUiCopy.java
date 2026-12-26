@@ -10,7 +10,7 @@ public final class ModuleUpdateUiCopy {
 
     public static String modeLabel(Resources res, ModuleUpdatePolicy.ModeInfo info) {
         if (info == null) return res.getString(R.string.zp_update_mode_unobserved);
-        switch (info.mode) {
+        switch (info.mode()) {
             case LSPOSED:
                 return res.getString(R.string.zp_update_mode_lsposed);
             case VECTOR:
@@ -24,9 +24,9 @@ public final class ModuleUpdateUiCopy {
             case LSPATCH_LEGACY:
                 return res.getString(R.string.zp_update_mode_lspatch_legacy);
             case OTHER:
-                return info.detectedFrameworkName.isEmpty()
+                return info.detectedFrameworkName().isEmpty()
                         ? res.getString(R.string.zp_update_mode_other)
-                        : info.detectedFrameworkName;
+                        : info.detectedFrameworkName();
             case UNOBSERVED:
             default:
                 return res.getString(R.string.zp_update_mode_unobserved);
@@ -34,10 +34,10 @@ public final class ModuleUpdateUiCopy {
     }
 
     public static String versionLabel(ModuleUpdatePolicy.ReleaseInfo release) {
-        if (release == null || release.versionName.isEmpty()) return "";
-        return release.versionCode > 0
-                ? release.versionName + " (B" + release.versionCode + ")"
-                : release.versionName;
+        if (release == null || release.versionName().isEmpty()) return "";
+        return release.versionCode() > 0
+                ? release.versionName() + " (B" + release.versionCode() + ")"
+                : release.versionName();
     }
 
     public static String errorMessage(Resources res, String error) {

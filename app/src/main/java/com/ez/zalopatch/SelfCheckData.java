@@ -3,15 +3,16 @@ package com.ez.zalopatch;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
-import android.text.format.DateFormat;
+
+import androidx.fragment.app.Fragment;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 final class SelfCheckData {
-    static final Uri URI = ModuleIpcContract.selfCheckUri();
     static final String HOST_PACKAGE = ModuleIpcContract.PARAM_HOST_PACKAGE;
 
     private SelfCheckData() {
@@ -28,7 +29,7 @@ final class SelfCheckData {
     }
 
     static Uri providerUri(Context context) {
-        Uri.Builder builder = URI.buildUpon();
+        Uri.Builder builder = ModuleIpcContract.selfCheckUri().buildUpon();
         String host = providerHost(context);
         if (!host.isEmpty()) builder.appendQueryParameter(HOST_PACKAGE, host);
         return builder.build();
@@ -82,20 +83,15 @@ final class SelfCheckData {
 
     static Counts counts(List<Row> rows) {
         Counts counts = new Counts();
-        for (Row row : rows) {
-            if ("failed".equals(row.status)) {
-                counts.failed++;
-            } else if ("stale".equals(row.status)) {
-                counts.stale++;
-            } else if ("installed_no_hits".equals(row.status)) {
-                counts.installedNoHits++;
-            } else if ("active".equals(row.status)) {
-                counts.active++;
-            } else if ("disabled".equals(row.status)) {
-                counts.disabled++;
-            } else {
-                counts.other++;
-            }
+        for (Row row : rows) counts.add(row);
+        return counts;
+    }
+
+    static Counts countsFor(Map<String, Row> rows, String[] features) {
+        Counts counts = new Counts();
+        for (String feature : features) {
+            Row row = rows.get(feature);
+            if (row != null) counts.add(row);
         }
         return counts;
     }
@@ -104,9 +100,7 @@ final class SelfCheckData {
         if (updatedAt <= 0L) {
             return context.getString(R.string.zp_never);
         }
-        return DateFormat.getMediumDateFormat(context).format(updatedAt)
-                + " "
-                + DateFormat.getTimeFormat(context).format(updatedAt);
+        return RelativeTime.mediumDateAndTime(context, updatedAt);
     }
 
     static long latestUpdatedAt(List<Row> rows) {
@@ -118,50 +112,10 @@ final class SelfCheckData {
         return latest;
     }
 
-    static String formatRelativeTime(Context context, long timeMs) {
-        if (timeMs <= 0L) return context.getString(R.string.zp_never);
-        long now = System.currentTimeMillis();
-        if (Math.abs(now - timeMs) < android.text.format.DateUtils.MINUTE_IN_MILLIS) {
-            return context.getString(R.string.zp_freshness_just_now);
-        }
-        CharSequence rel = android.text.format.DateUtils.getRelativeTimeSpanString(
-                timeMs, now, android.text.format.DateUtils.MINUTE_IN_MILLIS);
-        return rel.toString();
-    }
-
-    static String statusTitle(Context context, String status) {
-        if ("installed_no_hits".equals(status)) {
-            return context.getString(R.string.zp_state_installed_no_hits);
-        }
-        if ("failed".equals(status)) {
-            return context.getString(R.string.zp_state_failed);
-        }
-        if ("stale".equals(status)) {
-            return context.getString(R.string.zp_state_stale);
-        }
-        if ("active".equals(status)) {
-            return context.getString(R.string.zp_state_active);
-        }
-        if ("disabled".equals(status)) {
-            return context.getString(R.string.zp_state_disabled);
-        }
-        return context.getString(R.string.zp_state_unknown);
-    }
-
-    static String representativeStatus(
-            int failed, int stale, int active, int installedNoHits, int disabled) {
-        if (failed > 0) return "failed";
-        if (stale > 0) return "stale";
-        if (active > 0) return "active";
-        if (installedNoHits > 0) return "installed_no_hits";
-        if (disabled > 0) return "disabled";
-        return "";
-    }
-
-    static List<Row> rowsForStatus(List<Row> rows, String status) {
+    static List<Row> rowsForStatus(List<Row> rows, SelfCheckStatus status) {
         ArrayList<Row> result = new ArrayList<>();
         for (Row row : rows) {
-            if (status.equals(row.status)) {
+            if (status == SelfCheckStatus.of(row.status)) {
                 result.add(row);
             }
         }
@@ -183,49 +137,8 @@ final class SelfCheckData {
         return index < 0 || cursor.isNull(index) ? 0L : cursor.getLong(index);
     }
 
-    static final class Row {
-        final String feature;
-        final String status;
-        final int installCount;
-        final int hitCount;
-        final String target;
-        final String detail;
-        final String error;
-        final long updatedAt;
-        final String artifactGeneration;
-        final String runId;
-
-        Row(String feature, String status, int installCount, int hitCount, String target,
-            String detail, String error, long updatedAt, String artifactGeneration, String runId) {
-            this.feature = feature;
-            this.status = status;
-            this.installCount = installCount;
-            this.hitCount = hitCount;
-            this.target = target;
-            this.detail = detail;
-            this.error = error;
-            this.updatedAt = updatedAt;
-            this.artifactGeneration = artifactGeneration;
-            this.runId = runId;
-        }
-
-        String compactSummary(Context context) {
-            StringBuilder summary = new StringBuilder();
-            summary.append(statusTitle(context, status));
-            summary.append(" · ").append(context.getString(R.string.zp_hits_value, hitCount));
-            if (!target.isEmpty()) {
-                summary.append(" · ").append(target);
-            }
-            if (!detail.isEmpty()) {
-                summary.append("\n").append(detail);
-            }
-            if (!error.isEmpty()) {
-                summary.append("\n").append(error);
-            }
-            summary.append("\n").append(context.getString(
-                    R.string.zp_updated_value, formatUpdatedAt(context, updatedAt)));
-            return summary.toString();
-        }
+    record Row(String feature, String status, int installCount, int hitCount, String target, String detail,
+            String error, long updatedAt, String artifactGeneration, String runId) {
 
         String listSummary(Context context) {
             StringBuilder summary = new StringBuilder();
@@ -243,7 +156,7 @@ final class SelfCheckData {
             StringBuilder details = new StringBuilder();
             details.append(context.getString(R.string.zp_feature_value, feature));
             details.append("\n").append(context.getString(
-                    R.string.zp_status_value, statusTitle(context, status)));
+                    R.string.zp_status_value, context.getString(SelfCheckStatus.of(status).titleRes)));
             details.append("\n").append(context.getString(R.string.zp_installed_value, installCount));
             details.append("\n").append(context.getString(R.string.zp_hits_label_value, hitCount));
             if (!target.isEmpty()) {
@@ -272,15 +185,29 @@ final class SelfCheckData {
     }
 
     static final class Counts {
-        int failed;
-        int stale;
-        int installedNoHits;
-        int active;
-        int disabled;
-        int other;
+        private final int[] rows = new int[SelfCheckStatus.values().length];
+
+        void add(Row row) {
+            rows[SelfCheckStatus.of(row.status).ordinal()]++;
+        }
+
+        int of(SelfCheckStatus status) {
+            return rows[status.ordinal()];
+        }
 
         int total() {
-            return failed + stale + installedNoHits + active + disabled + other;
+            return Arrays.stream(rows).sum();
+        }
+
+        /** Worst status with a row, or {@code OTHER} when no row has a known status. */
+        SelfCheckStatus worst() {
+            for (SelfCheckStatus status : SelfCheckStatus.values()) if (of(status) > 0) return status;
+            return SelfCheckStatus.OTHER;
+        }
+
+        /** Takes the screen because the settings target's context keeps the language the process started with. */
+        ZpRowStyle.Chip chip(Fragment screen, SelfCheckStatus status) {
+            return new ZpRowStyle.Chip(screen.getString(status.countRes, of(status)), status.colorRes);
         }
     }
 }

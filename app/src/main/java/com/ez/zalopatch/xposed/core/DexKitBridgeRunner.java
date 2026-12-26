@@ -1,6 +1,7 @@
 package com.ez.zalopatch.xposed.core;
 
 import com.ez.zalopatch.DexKitZinstantFingerprint;
+import com.ez.zalopatch.DexMethod;
 
 import org.luckypray.dexkit.DexKitBridge;
 import org.luckypray.dexkit.query.BatchFindClassUsingStrings;
@@ -49,10 +50,6 @@ final class DexKitBridgeRunner {
     private static String loadError = "";
     private static final Object MISSING_CLASS = new Object();
     private static final ThreadLocal<Session> ACTIVE_SESSION = new ThreadLocal<>();
-    private static final Map<String, String> PRIMITIVES = Map.of(
-            "V", "void", "Z", "boolean", "B", "byte", "C", "char",
-            "S", "short", "I", "int", "J", "long", "F", "float", "D", "double");
-
     static final int MAX_DETAIL_HITS = 512;
 
     private DexKitBridgeRunner() { }
@@ -132,7 +129,7 @@ final class DexKitBridgeRunner {
     }
 
     static final class QueryResult {
-        final List<RawHit> hits = new ArrayList<>();
+        final List<DexMethod> hits = new ArrayList<>();
         final int matchCount;
         final String error;
 
@@ -140,33 +137,10 @@ final class DexKitBridgeRunner {
             this.matchCount = matchCount;
             this.error = nn(error);
         }
-    }
 
-    static final class RawHit {
-        final String className, methodName, returnTypeName;
-        final int paramCount;
-        final List<String> paramTypeNames, usedFields;
-        final boolean isStatic;
-        final List<RawHit> invoked;
-
-        RawHit(String className, String methodName, String returnTypeName, int paramCount,
-               List<String> paramTypeNames, boolean isStatic) {
-            this(className, methodName, returnTypeName, paramCount, paramTypeNames, isStatic, null, null);
-        }
-        RawHit(String className, String methodName, String returnTypeName, int paramCount,
-               List<String> paramTypeNames, boolean isStatic, List<RawHit> invoked) {
-            this(className, methodName, returnTypeName, paramCount, paramTypeNames, isStatic, invoked, null);
-        }
-        RawHit(String className, String methodName, String returnTypeName, int paramCount,
-               List<String> paramTypeNames, boolean isStatic, List<RawHit> invoked, List<String> usedFields) {
-            this.className = nn(className);
-            this.methodName = nn(methodName);
-            this.returnTypeName = nn(returnTypeName);
-            this.paramCount = paramCount;
-            this.paramTypeNames = copyList(paramTypeNames);
-            this.isStatic = isStatic;
-            this.invoked = copyList(invoked);
-            this.usedFields = copyList(usedFields);
+        /** No error, and every match was returned: the only state that can establish uniqueness. */
+        boolean complete() {
+            return error.isEmpty() && matchCount == hits.size();
         }
     }
 
@@ -206,7 +180,7 @@ final class DexKitBridgeRunner {
         Integer usingNumber;
         final List<String> exactStrings = new ArrayList<>();
         final List<String> invokeDescriptors = new ArrayList<>();
-        String exactString, invokeOwnerClass, invokeDescriptor, methodName, searchPackage;
+        String invokeOwnerClass, methodName, searchPackage;
         List<String> paramTypes;
         int requiredModifiers;
 
@@ -222,7 +196,6 @@ final class DexKitBridgeRunner {
         MethodSpec strings(List<String> values) {
             this.exactStrings.clear();
             if (values != null) this.exactStrings.addAll(values);
-            this.exactString = this.exactStrings.size() == 1 ? this.exactStrings.get(0) : null;
             return this;
         }
         MethodSpec invokeOwner(String owner) { this.invokeOwnerClass = owner; return this; }
@@ -230,7 +203,6 @@ final class DexKitBridgeRunner {
             for (String desc : descriptors) {
                 if (!isEmpty(desc)) this.invokeDescriptors.add(desc);
             }
-            this.invokeDescriptor = this.invokeDescriptors.size() == 1 ? this.invokeDescriptors.get(0) : null;
             return this;
         }
         MethodSpec name(String value) { this.methodName = value; return this; }
@@ -358,7 +330,7 @@ final class DexKitBridgeRunner {
         if (loader == null || isEmpty(owner)) return null;
         try {
             Class<?> clazz = Class.forName(owner, false, loader);
-            List<RawHit> hits = new ArrayList<>();
+            List<DexMethod> hits = new ArrayList<>();
             for (Method m : clazz.getDeclaredMethods()) {
                 Class<?>[] pTypes = m.getParameterTypes();
                 if (paramCount != null && pTypes.length != paramCount) continue;
@@ -366,8 +338,7 @@ final class DexKitBridgeRunner {
                 if (!isEmpty(returnType) && !returnType.equals(ret)) continue;
                 List<String> params = new ArrayList<>(pTypes.length);
                 for (Class<?> p : pTypes) params.add(reflectTypeName(p));
-                hits.add(new RawHit(owner, m.getName(), ret, pTypes.length, params,
-                        Modifier.isStatic(m.getModifiers())));
+                hits.add(new DexMethod(owner, m.getName(), ret, params, Modifier.isStatic(m.getModifiers())));
             }
             QueryResult out = new QueryResult(hits.size(), "");
             out.hits.addAll(hits);
@@ -404,7 +375,7 @@ final class DexKitBridgeRunner {
                 QueryResult result = new QueryResult(methods.size(), "");
                 for (MethodData method : methods) {
                     boolean isStatic = (method.getModifiers() & 0x0008) != 0;
-                    String ret = normalizeTypeName(method.getReturnTypeName());
+                    String ret = DexMethod.normalizeType(method.getReturnTypeName());
                     String name = method.getName();
                     boolean zeroArgInst = !"<init>".equals(name) && !"<clinit>".equals(name)
                             && !isStatic && method.getParamCount() == 0;
@@ -412,7 +383,7 @@ final class DexKitBridgeRunner {
                     boolean needsFields = zeroArgInst
                             && ("int".equals(ret) || "boolean".equals(ret) || "void".equals(ret));
                     result.hits.add((needsFields || needsInvokes)
-                            ? toRawHitWithDetails(method, needsInvokes) : plainHit(method));
+                            ? withDetails(method, needsInvokes) : plainHit(method));
                 }
                 return result;
             });
@@ -496,13 +467,13 @@ final class DexKitBridgeRunner {
                     for (Map.Entry<String, StringSpec> entry : specById.entrySet()) {
                         StringSpec spec = entry.getValue();
                         MethodDataList list = found.get(entry.getKey());
-                        List<RawHit> hits = new ArrayList<>();
+                        List<DexMethod> hits = new ArrayList<>();
                         if (list != null) {
                             for (MethodData method : list) {
                                 if (!matchesShape(method, spec.returnType, spec.paramCount,
                                         spec.methodName)) continue;
                                 hits.add(spec.withInvokes
-                                        ? toRawHitWithInvokes(method) : plainHit(method));
+                                        ? withInvokes(method) : plainHit(method));
                             }
                         }
                         QueryResult qr = new QueryResult(hits.size(), "");
@@ -517,20 +488,17 @@ final class DexKitBridgeRunner {
         return (paramCount == null || method.getParamCount() == paramCount)
                 && (isEmpty(methodName) || methodName.equals(method.getName()))
                 && (isEmpty(returnType)
-                        || returnType.equals(normalizeTypeName(method.getReturnTypeName())));
+                        || returnType.equals(DexMethod.normalizeType(method.getReturnTypeName())));
     }
 
-    private static RawHit toRawHitWithInvokes(MethodData method) {
-        List<RawHit> invoked = new ArrayList<>();
+    private static DexMethod withInvokes(MethodData method) {
+        List<DexMethod> invoked = new ArrayList<>();
         try {
             for (MethodData callee : method.getInvokes()) invoked.add(plainHit(callee));
         } catch (Throwable ignored) {
             // Native invoke extraction may fail on synthetic/external methods.
         }
-        return new RawHit(method.getClassName(), method.getName(),
-                method.getReturnTypeName(), method.getParamCount(),
-                normalizeParamTypes(method.getParamTypeNames()),
-                (method.getModifiers() & 0x0008) != 0, invoked);
+        return plainHit(method).withInvoked(invoked);
     }
 
     private static QueryResult query(DexKitBridge bridge, Session session, MethodSpec spec,
@@ -597,7 +565,7 @@ final class DexKitBridgeRunner {
         boolean withDetail = withDetails && found.size() <= MAX_DETAIL_HITS;
         for (MethodData method : found) {
             result.hits.add(withDetail
-                    ? toRawHitWithDetails(method, withInvokes) : plainHit(method));
+                    ? withDetails(method, withInvokes) : plainHit(method));
         }
         return result;
     }
@@ -621,15 +589,12 @@ final class DexKitBridgeRunner {
         }
     }
 
-    private static RawHit plainHit(MethodData method) {
-        return new RawHit(method.getClassName(), method.getName(),
-                method.getReturnTypeName(), method.getParamCount(),
-                normalizeParamTypes(method.getParamTypeNames()),
-                (method.getModifiers() & 0x0008) != 0);
+    private static DexMethod plainHit(MethodData method) {
+        return new DexMethod(method.getClassName(), method.getName(), method.getReturnTypeName(),
+                normalizeParamTypes(method.getParamTypeNames()), (method.getModifiers() & 0x0008) != 0);
     }
 
-    private static RawHit toRawHitWithDetails(MethodData method, boolean withInvokes) {
-        RawHit base = withInvokes ? toRawHitWithInvokes(method) : plainHit(method);
+    private static DexMethod withDetails(MethodData method, boolean withInvokes) {
         List<String> usedFields = new ArrayList<>();
         try {
             for (UsingFieldData used : method.getUsingFields()) {
@@ -641,8 +606,7 @@ final class DexKitBridgeRunner {
         } catch (Throwable ignored) {
             // Leave usedFields empty if native extraction fails.
         }
-        return new RawHit(base.className, base.methodName, base.returnTypeName,
-                base.paramCount, base.paramTypeNames, base.isStatic, base.invoked, usedFields);
+        return (withInvokes ? withInvokes(method) : plainHit(method)).withUsedFields(usedFields);
     }
 
     static Map<String, ClassQueryResult> scanClasses(String apkPath, List<ClassSpec> specs) {
@@ -655,15 +619,11 @@ final class DexKitBridgeRunner {
                 });
     }
 
-    static final class SubclassSpec {
-        final String id;
-        final String baseClass;
-        final String fieldType;
-
-        SubclassSpec(String id, String baseClass, String fieldType) {
-            this.id = nn(id);
-            this.baseClass = nn(baseClass);
-            this.fieldType = nn(fieldType);
+    record SubclassSpec(String id, String baseClass, String fieldType) {
+        SubclassSpec {
+            id = nn(id);
+            baseClass = nn(baseClass);
+            fieldType = nn(fieldType);
         }
     }
 
@@ -693,13 +653,10 @@ final class DexKitBridgeRunner {
                 FieldsMatcher.create().addForType(common))));
     }
 
-    static final class EnumSpec {
-        final String id;
-        final String[] usingStrings;
-
-        EnumSpec(String id, String... usingStrings) {
-            this.id = nn(id);
-            this.usingStrings = usingStrings == null ? new String[0] : usingStrings;
+    record EnumSpec(String id, String... usingStrings) {
+        EnumSpec {
+            id = nn(id);
+            usingStrings = usingStrings == null ? new String[0] : usingStrings;
         }
     }
 
@@ -743,32 +700,19 @@ final class DexKitBridgeRunner {
         return result;
     }
 
-    static final class InvokerSpec {
-        final String id;
-        final String targetOwner;
-        final String targetMethod;
-        final String callerOwner;
-        final String targetReturn;
-        final List<String> targetParams;
-        final String callerReturn;
-        final List<String> callerParams;
-
+    record InvokerSpec(String id, String targetOwner, String targetMethod, String callerOwner,
+            String targetReturn, List<String> targetParams, String callerReturn, List<String> callerParams) {
         InvokerSpec(String id, String targetOwner, String targetMethod) {
             this(id, targetOwner, targetMethod, null, null, null, null, null);
         }
-        InvokerSpec(String id, String targetOwner, String targetMethod, String callerOwner,
-                    String targetReturn, List<String> targetParams,
-                    String callerReturn, List<String> callerParams) {
-            this.callerOwner = callerOwner;
-            this.targetReturn = targetReturn;
-            this.targetParams = targetParams == null ? null
+        InvokerSpec {
+            targetParams = targetParams == null ? null
                     : Collections.unmodifiableList(new ArrayList<>(targetParams));
-            this.callerReturn = callerReturn;
-            this.callerParams = callerParams == null ? null
+            callerParams = callerParams == null ? null
                     : Collections.unmodifiableList(new ArrayList<>(callerParams));
-            this.id = nn(id);
-            this.targetOwner = nn(targetOwner);
-            this.targetMethod = nn(targetMethod);
+            id = nn(id);
+            targetOwner = nn(targetOwner);
+            targetMethod = nn(targetMethod);
         }
     }
 
@@ -796,7 +740,7 @@ final class DexKitBridgeRunner {
             MethodData caller = null;
             for (MethodData m : cd.getMethods()) {
                 if ((m.getModifiers() & 0x0008) == 0 && callerName.equals(m.getName())
-                        && "void".equals(normalizeTypeName(m.getReturnTypeName()))
+                        && "void".equals(DexMethod.normalizeType(m.getReturnTypeName()))
                         && callerParams.equals(normalizeParamTypes(m.getParamTypeNames()))) {
                     caller = m;
                     break;
@@ -855,7 +799,7 @@ final class DexKitBridgeRunner {
                 QueryResult result = new QueryResult(methods.size(), "");
                 if (methods.size() <= 8) {
                     for (MethodData method : methods) {
-                        result.hits.add(toRawHitWithDetails(method, false));
+                        result.hits.add(withDetails(method, false));
                     }
                 }
                 if (session != null) session.detailCache.putIfAbsent(key, result);
@@ -932,16 +876,8 @@ final class DexKitBridgeRunner {
     static List<String> normalizeParamTypes(List<String> raw) {
         List<String> normalized = new ArrayList<>();
         if (raw != null) {
-            for (String name : raw) normalized.add(normalizeTypeName(name));
+            for (String name : raw) normalized.add(DexMethod.normalizeType(name));
         }
         return normalized;
-    }
-
-    static String normalizeTypeName(String name) {
-        if (isEmpty(name)) return "";
-        if (name.charAt(0) == 'L' && name.endsWith(";")) {
-            return name.substring(1, name.length() - 1).replace('/', '.');
-        }
-        return PRIMITIVES.getOrDefault(name, name);
     }
 }

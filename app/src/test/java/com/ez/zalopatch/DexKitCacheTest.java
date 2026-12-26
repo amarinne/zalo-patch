@@ -89,26 +89,26 @@ public final class DexKitCacheTest {
         DexKitCache.Entry parsed = DexKitCache.parse(first);
         String second = DexKitCache.serialize(parsed);
         assertEquals(first, second);
-        assertEquals(entry.adBind, parsed.adBind);
-        assertEquals(entry.feedBind, parsed.feedBind);
-        assertEquals(entry.codeDigest, parsed.codeDigest);
-        assertEquals(entry.headerDigest, parsed.headerDigest);
-        assertEquals(entry.lastUpdateTime, parsed.lastUpdateTime);
-        assertEquals(entry.apkSize, parsed.apkSize);
-        assertEquals(entry.scanDurationMs, parsed.scanDurationMs);
-        assertEquals(entry.extended, parsed.extended);
+        assertEquals(entry.adBind(), parsed.adBind());
+        assertEquals(entry.feedBind(), parsed.feedBind());
+        assertEquals(entry.codeDigest(), parsed.codeDigest());
+        assertEquals(entry.headerDigest(), parsed.headerDigest());
+        assertEquals(entry.lastUpdateTime(), parsed.lastUpdateTime());
+        assertEquals(entry.apkSize(), parsed.apkSize());
+        assertEquals(entry.scanDurationMs(), parsed.scanDurationMs());
+        assertEquals(entry.extended(), parsed.extended());
         assertEquals("A8",
-                parsed.extended.get("symbols.webview.redirect_transform_method"));
+                parsed.extended().get("symbols.webview.redirect_transform_method"));
     }
 
     @Test
     public void completeFamilyVocabularyFitsThePersistentCache() throws Exception {
         java.util.Map<String, String> anchors = new java.util.LinkedHashMap<>();
         for (DexKitAnchors.Anchor anchor : DexKitAnchors.all()) {
-            String descriptor = anchor.kind == DexKitAnchors.Kind.CLASS
-                    || anchor.kind == DexKitAnchors.Kind.CLASS_LIST
+            String descriptor = anchor.kind() == DexKitAnchors.Kind.CLASS
+                    || anchor.kind() == DexKitAnchors.Kind.CLASS_LIST
                     ? "com.zing.zalo.fixture.RenamedOwner" : "renamedMember";
-            anchors.put(anchor.path, descriptor);
+            anchors.put(anchor.path(), descriptor);
         }
         java.util.Map<String, DexKitFamilyState.State> families = new java.util.LinkedHashMap<>();
         for (String family : DexKitFamilyRetry.FAMILIES) {
@@ -119,8 +119,8 @@ public final class DexKitCacheTest {
         String json = DexKitCache.serialize(original);
         assertTrue("fixture must cross the former pilot-only limit", json.length() > 8 * 1024);
         DexKitCache.Entry parsed = DexKitCache.parse(json);
-        assertEquals(anchors, parsed.extended);
-        assertEquals(families.keySet(), parsed.families.keySet());
+        assertEquals(anchors, parsed.extended());
+        assertEquals(families.keySet(), parsed.families().keySet());
         assertEquals(json, DexKitCache.serialize(parsed));
     }
 
@@ -173,16 +173,16 @@ public final class DexKitCacheTest {
     @Test
     public void replaceExtendedDropsRejectedKeysAndKeepsBinding() {
         DexKitCache.Entry entry = positive();
-        assertTrue(entry.extended.containsKey("symbols.webview.companion_class"));
+        assertTrue(entry.extended().containsKey("symbols.webview.companion_class"));
         java.util.LinkedHashMap<String, String> filtered = new java.util.LinkedHashMap<>();
         filtered.put("symbols.webview.redirect_transform_method", "A8");
         DexKitCache.Entry replaced = DexKitCache.replaceExtended(entry, filtered);
-        assertEquals(1, replaced.extended.size());
-        assertTrue(replaced.extended.containsKey("symbols.webview.redirect_transform_method"));
+        assertEquals(1, replaced.extended().size());
+        assertTrue(replaced.extended().containsKey("symbols.webview.redirect_transform_method"));
         assertFalse("rejected key must not survive",
-                replaced.extended.containsKey("symbols.webview.companion_class"));
+                replaced.extended().containsKey("symbols.webview.companion_class"));
         assertTrue(binds(replaced));
-        assertEquals(entry.adBind, replaced.adBind);
+        assertEquals(entry.adBind(), replaced.adBind());
     }
 
     @Test
@@ -193,13 +193,13 @@ public final class DexKitCacheTest {
         DexKitCache.Entry entry = positive();
         DexKitCache.Entry stamped = DexKitCache.restamp(entry, MODULE + 1,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT);
-        assertEquals(MODULE + 1, stamped.moduleVersion);
-        assertEquals(entry.versionCode, stamped.versionCode);
-        assertEquals(entry.codeDigest, stamped.codeDigest);
-        assertEquals(entry.apkSize, stamped.apkSize);
-        assertEquals(entry.adBind, stamped.adBind);
-        assertEquals(entry.matchAd, stamped.matchAd);
-        assertTrue(stamped.extended.containsKey("symbols.webview.companion_class"));
+        assertEquals(MODULE + 1, stamped.moduleVersion());
+        assertEquals(entry.versionCode(), stamped.versionCode());
+        assertEquals(entry.codeDigest(), stamped.codeDigest());
+        assertEquals(entry.apkSize(), stamped.apkSize());
+        assertEquals(entry.adBind(), stamped.adBind());
+        assertEquals(entry.matchAd(), stamped.matchAd());
+        assertTrue(stamped.extended().containsKey("symbols.webview.companion_class"));
         assertNull(DexKitCache.restamp(null, MODULE, 27, 7));
     }
 
@@ -210,7 +210,7 @@ public final class DexKitCacheTest {
         filtered.put("symbols.webview.redirect_transform_method", "");
         filtered.put("symbols.webview.companion_class", null);
         DexKitCache.Entry replaced = DexKitCache.replaceExtended(entry, filtered);
-        assertTrue(replaced.extended.isEmpty());
+        assertTrue(replaced.extended().isEmpty());
     }
 
     @Test
@@ -223,11 +223,11 @@ public final class DexKitCacheTest {
                 "", "", true, "ad:no_match feed:no_match", 0, 0, 812L, 1726051200000L, 0,
                 extended);
         assertFalse(DexKitCache.fullyResolved(negative));
-        assertTrue(negative.extended.containsKey("symbols.passcode.prefs_int_reader_class"));
+        assertTrue(negative.extended().containsKey("symbols.passcode.prefs_int_reader_class"));
         DexKitCache.Entry parsed = DexKitCache.parse(DexKitCache.serialize(negative));
-        assertTrue(parsed.negative);
-        assertEquals("l60.p0", parsed.extended.get("symbols.passcode.prefs_int_reader_class"));
-        assertEquals("H", parsed.extended.get("symbols.passcode.prefs_int_reader_method"));
+        assertTrue(parsed.negative());
+        assertEquals("l60.p0", parsed.extended().get("symbols.passcode.prefs_int_reader_class"));
+        assertEquals("H", parsed.extended().get("symbols.passcode.prefs_int_reader_method"));
     }
 
     private boolean binds(DexKitCache.Entry entry) {
@@ -241,7 +241,7 @@ public final class DexKitCacheTest {
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT, MODULE,
                 "c", "", false, "ad only; feed ambiguous_margin", 1, 2, 41L, 9L, 2, null);
         DexKitCache.Entry parsed = DexKitCache.parse(DexKitCache.serialize(entry));
-        assertEquals(2, parsed.partialAttempts);
+        assertEquals(2, parsed.partialAttempts());
         try {
             DexKitCache.parse(DexKitCache.serialize(entry).replace(
                     "\"partial_attempts\":2", "\"partial_attempts\":-1"));

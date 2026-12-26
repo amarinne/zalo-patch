@@ -59,16 +59,11 @@ final class ZaloRestart {
      * Pure captured target identity: one installed package plus the module process's Android
      * user. Immutable, so a later UI selection cannot retarget an in-flight action.
      */
-    static final class SelectedTarget {
-        final String packageName;
-        final int androidUserId;
-
-        SelectedTarget(String packageName, int androidUserId) {
+    record SelectedTarget(String packageName, int androidUserId) {
+        SelectedTarget {
             if (!ZaloInstance.validPackage(packageName) || androidUserId < 0) {
                 throw new IllegalArgumentException("Invalid Zalo restart target");
             }
-            this.packageName = packageName;
-            this.androidUserId = androidUserId;
         }
 
         /**
@@ -82,16 +77,6 @@ final class ZaloRestart {
                 return false;
             }
             return scopedPackage == null || packageName.equals(scopedPackage);
-        }
-
-        @Override public boolean equals(Object other) {
-            if (!(other instanceof SelectedTarget)) return false;
-            SelectedTarget target = (SelectedTarget) other;
-            return androidUserId == target.androidUserId && packageName.equals(target.packageName);
-        }
-
-        @Override public int hashCode() {
-            return 31 * packageName.hashCode() + androidUserId;
         }
 
         @Override public String toString() {
@@ -139,10 +124,6 @@ final class ZaloRestart {
     private ZaloRestart() {
     }
 
-    static void run(Context context, Callback callback) {
-        run(context, null, callback);
-    }
-
     static void run(Context context, Target target, Callback callback) {
         Context appContext = context.getApplicationContext();
         if (!running.compareAndSet(false, true)) {
@@ -185,16 +166,6 @@ final class ZaloRestart {
         }
     }
 
-    /** Package-aware restart for a selected same-user target. */
-    static void runScoped(Context moduleContext, String packageName, Callback callback) {
-        InstanceTarget target = captureTarget(moduleContext, packageName);
-        if (target == null) {
-            post(callback, Result.FAILED);
-            return;
-        }
-        runScoped(target, callback);
-    }
-
     static void runScoped(InstanceTarget target, Callback callback) {
         if (target == null) {
             post(callback, Result.FAILED);
@@ -221,8 +192,8 @@ final class ZaloRestart {
     static List<ZaloInstance> probeInstances(DiagnosticRootProcessRunner runner) {
         DiagnosticRootProcessRunner.Result first =
                 runner.run(ZaloInstance.probeCommand(), DiagnosticReportContract.COMMAND_TIMEOUT_MS);
-        if (first.timedOut || first.exitCode != 0) return Collections.emptyList();
-        String output = first.output;
+        if (first.timedOut() || first.exitCode() != 0) return Collections.emptyList();
+        String output = first.output();
         int marker = output.indexOf(ZaloInstance.USERS_MARKER);
         String psOutput = marker < 0 ? output : output.substring(0, marker);
         String usersOutput = marker < 0 ? "" : output.substring(marker);
@@ -238,49 +209,73 @@ final class ZaloRestart {
             DiagnosticRootProcessRunner.Result oom = runner.run(
                     ZaloInstance.oomCommand(mainPids),
                     DiagnosticReportContract.COMMAND_TIMEOUT_MS);
-            if (!oom.timedOut && oom.exitCode == 0) {
-                oomScores = ZaloInstance.parseOomScores(oom.output);
+            if (!oom.timedOut() && oom.exitCode() == 0) {
+                oomScores = ZaloInstance.parseOomScores(oom.output());
             }
         }
         return ZaloInstance.combine(grouped, labels, oomScores);
     }
 
     private static Result restartBlocking(Context context, Target target) {
+        String label = target == null ? HostPackages.ZALO + "@legacy"
+                : HostPackages.ZALO + "@users" + target.userIds();
         try {
-            if (!FrameworkConfig.syncProperties(context)) return Result.FAILED;
+            if (!FrameworkConfig.syncProperties(context)) {
+                logRestart("Restart sync failed target=" + label);
+                return Result.FAILED;
+            }
             String command = target == null ? legacyCommand()
                     : target.isSingle() ? ZaloInstance.commandForUser(target.singleUserId())
                     : ZaloInstance.commandForAll(target.userIds());
-            return execute(command);
-        } catch (Exception ignored) {
+            return execute(command, label);
+        } catch (Exception failure) {
+            logRestart("Restart failed target=" + label + " error=" + failure.getClass().getSimpleName());
             return Result.FAILED;
         }
     }
 
     private static Result restartScopedBlocking(InstanceTarget target) {
+        String label = target.selection.toString();
         try {
             if (!target.valid()) return Result.FAILED;
-            if (!FrameworkConfig.syncProperties(target.context())) return Result.FAILED;
+            if (!FrameworkConfig.syncProperties(target.context())) {
+                logRestart("Restart sync failed target=" + label);
+                return Result.FAILED;
+            }
             // Registration or the process user may change while publication runs. Never build
             // the shell command from the earlier check alone.
             if (!target.valid()) return Result.FAILED;
             return execute(ZaloInstance.commandForPackage(
-                    target.selection.packageName, target.selection.androidUserId));
-        } catch (Exception ignored) {
+                    target.selection.packageName, target.selection.androidUserId), label);
+        } catch (Exception failure) {
+            logRestart("Restart failed target=" + label + " error=" + failure.getClass().getSimpleName());
             return Result.FAILED;
         }
     }
 
-    private static Result execute(String command) {
+    private static Result execute(String command, String targetLabel) {
         DiagnosticRootProcessRunner.Result commandResult = new DiagnosticRootProcessRunner().run(
                 command, DiagnosticReportContract.COMMAND_TIMEOUT_MS);
-        if (commandResult.successful()) return Result.SENT;
-        String message = commandResult.output.toLowerCase(Locale.US);
-        if (message.contains("denied") || message.contains("not allowed")
-                || message.contains("permission")) {
-            return Result.ROOT_DENIED;
+        Result result;
+        if (commandResult.successful()) {
+            result = Result.SENT;
+        } else {
+            String message = commandResult.output().toLowerCase(Locale.US);
+            result = message.contains("denied") || message.contains("not allowed")
+                    || message.contains("permission")
+                    ? Result.ROOT_DENIED : Result.FAILED;
         }
-        return Result.FAILED;
+        logRestart("Restart target=" + targetLabel + " result=" + result.name().toLowerCase(Locale.US)
+                + " exit=" + commandResult.exitCode() + " timedOut=" + commandResult.timedOut());
+        return result;
+    }
+
+    private static void logRestart(String message) {
+        try {
+            android.util.Log.i("ZaloPatch", message);
+        } catch (Throwable unavailable) {
+            // Host JVM tests stub android.util.Log.
+        }
     }
 
     private static void post(Callback callback, Result result) {

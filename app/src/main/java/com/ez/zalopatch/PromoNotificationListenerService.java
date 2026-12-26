@@ -34,7 +34,8 @@ public final class PromoNotificationListenerService extends NotificationListener
         if (!SettingsStore.getBoolean(this, Tweaks.KEY_HIDE_PROMO_NOTIFICATIONS)) {
             return;
         }
-        boolean promo = NotificationPromoClassifier.isPromoNotification(sbn.getNotification());
+        boolean promo = NotificationPromoClassifier.isPromoNotification(
+                sbn.getNotification(), NotificationRuleStore.load(this));
         if (!promo) {
             observedCount++;
             mirror(OBSERVER_FEATURE, "active", "NotificationListenerService#onNotificationPosted",

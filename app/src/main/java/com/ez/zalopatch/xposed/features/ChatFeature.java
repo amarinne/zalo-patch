@@ -29,7 +29,6 @@ import com.ez.zalopatch.xposed.core.XpReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class ChatFeature extends Feature {
     private static final String FEATURE_REACTION_ROW = "messages.reaction_row";
@@ -66,48 +65,6 @@ public final class ChatFeature extends Feature {
     private static final String FEATURE_REACTION_SYMBOLS = "messages.reaction_symbols";
     private boolean longPressCompatible = true;
     private String longPressCompatibilityError = "";
-
-    /**
-     * Cached armed fields per row runtime class. Same match rule as
-     * {@code XpReflect.getBooleanField}: first declared field with this name walking up
-     * the hierarchy, resolved once instead of scanned on every long press.
-     */
-    private static final Map<String, Field> ARMED_FIELDS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> ARMED_FIELD_MISSES =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-
-    private static Field armedFieldFor(Class<?> owner, String name) {
-        if (owner == null || name == null || name.isEmpty()) {
-            return null;
-        }
-        String key = owner.getName() + "#" + name;
-        Field hit = ARMED_FIELDS.get(key);
-        if (hit != null) {
-            return hit;
-        }
-        if (ARMED_FIELD_MISSES.contains(key)) {
-            return null;
-        }
-        Field found = null;
-        for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
-            for (Field candidate : current.getDeclaredFields()) {
-                if (name.equals(candidate.getName())) {
-                    found = candidate;
-                    break;
-                }
-            }
-            if (found != null) {
-                break;
-            }
-        }
-        if (found == null) {
-            ARMED_FIELD_MISSES.add(key);
-            return null;
-        }
-        found.setAccessible(true);
-        ARMED_FIELDS.put(key, found);
-        return found;
-    }
 
     public ChatFeature(ClassLoader classLoader) {
         this(classLoader, true, "");
@@ -193,36 +150,27 @@ public final class ChatFeature extends Feature {
                     Context.class, Boolean.TYPE, String.class, bindings.listenerType,
                     String.class);
             handles.add(XpHooks.hookConstructor(FEATURE_CUSTOM_REACTION_BUTTON, constructor, null,
-                    new XpHooks.After() {
-                        @Override
-                        public void after(XpHooks.HookParam param) {
-                            if (param.thisObject instanceof ViewGroup) {
-                                attachEmojiButton((ViewGroup) param.thisObject,
-                                        constructorEntryPoint(param));
-                            }
+                    param -> {
+                        if (param.thisObject instanceof ViewGroup) {
+                            attachEmojiButton((ViewGroup) param.thisObject,
+                                    constructorEntryPoint(param));
                         }
                     }));
             Method onMeasure = base.getDeclaredMethod("onMeasure", Integer.TYPE, Integer.TYPE);
             onMeasure.setAccessible(true);
             handles.add(XpHooks.hookMethod(FEATURE_CUSTOM_REACTION_BUTTON, onMeasure,
-                    new XpHooks.After() {
-                        @Override
-                        public void after(XpHooks.HookParam param) {
-                            if (param.thisObject instanceof ViewGroup) {
-                                reserveEmojiRow((ViewGroup) param.thisObject);
-                            }
+                    (XpHooks.After) param -> {
+                        if (param.thisObject instanceof ViewGroup) {
+                            reserveEmojiRow((ViewGroup) param.thisObject);
                         }
                     }));
             Method onLayout = base.getDeclaredMethod("onLayout", Boolean.TYPE, Integer.TYPE,
                     Integer.TYPE, Integer.TYPE, Integer.TYPE);
             onLayout.setAccessible(true);
             handles.add(XpHooks.hookMethod(FEATURE_CUSTOM_REACTION_BUTTON, onLayout,
-                    new XpHooks.After() {
-                        @Override
-                        public void after(XpHooks.HookParam param) {
-                            if (param.thisObject instanceof ViewGroup) {
-                                layoutEmojiButton((ViewGroup) param.thisObject);
-                            }
+                    (XpHooks.After) param -> {
+                        if (param.thisObject instanceof ViewGroup) {
+                            layoutEmojiButton((ViewGroup) param.thisObject);
                         }
                     }));
             SelfCheckRegistry.markInstalled(FEATURE_CUSTOM_REACTION_BUTTON,
@@ -308,25 +256,22 @@ public final class ChatFeature extends Feature {
         try {
             Method expand = listenerClass.getMethod(bindings.expand.getName(), String.class);
             expand.setAccessible(true);
-            XpHooks.hookMethod(FEATURE_CUSTOM_REACTION_BUTTON, expand, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    // The native expansion opens the Zstyle sheet; it must not run at all
-                    // while this tweak is armed. The host has already dismissed the
-                    // picker at this point, so the captured listener carries the send.
-                    param.setResult(null);
-                    Object captured = param.thisObject;
-                    ViewGroup routed = captured == null ? null : pickerByListener.get(captured);
-                    if (routed == null) {
-                        SelfCheckRegistry.markStale(FEATURE_CUSTOM_REACTION_BUTTON,
-                                REACTION_PICKER_CLASS,
-                                "native expand suppressed without a captured picker");
-                        return;
-                    }
-                    SelfCheckRegistry.incrementHit(FEATURE_CUSTOM_REACTION_BUTTON,
-                            REACTION_PICKER_CLASS, "native expand routed to emoji picker");
-                    pickAndSendEmoji(routed, captured, true);
+            XpHooks.hookMethod(FEATURE_CUSTOM_REACTION_BUTTON, expand, param -> {
+                // The native expansion opens the Zstyle sheet; it must not run at all
+                // while this tweak is armed. The host has already dismissed the
+                // picker at this point, so the captured listener carries the send.
+                param.setResult(null);
+                Object captured = param.thisObject;
+                ViewGroup routed = captured == null ? null : pickerByListener.get(captured);
+                if (routed == null) {
+                    SelfCheckRegistry.markStale(FEATURE_CUSTOM_REACTION_BUTTON,
+                            REACTION_PICKER_CLASS,
+                            "native expand suppressed without a captured picker");
+                    return;
                 }
+                SelfCheckRegistry.incrementHit(FEATURE_CUSTOM_REACTION_BUTTON,
+                        REACTION_PICKER_CLASS, "native expand routed to emoji picker");
+                pickAndSendEmoji(routed, captured, true);
             }, null);
         } catch (Throwable throwable) {
             SelfCheckRegistry.markStale(FEATURE_CUSTOM_REACTION_BUTTON, REACTION_PICKER_CLASS,
@@ -435,12 +380,9 @@ public final class ChatFeature extends Feature {
                             sendEmoji(picker, listener, emoji, detachedAllowed);
                         }
                     },
-                    new Runnable() {
-                        @Override
-                        public void run() {
-                            // Cancelling only dismisses the module dialog; the host menu is
-                            // left exactly as it was.
-                        }
+                    () -> {
+                        // Cancelling only dismisses the module dialog; the host menu is
+                        // left exactly as it was.
                     });
             if (failure != null) {
                 failSend(ReactionEmojiDialog.describeFailure(failure, listener, detachedAllowed));
@@ -574,27 +516,8 @@ public final class ChatFeature extends Feature {
     }
 
     /** Reflected, preflight-approved bindings resolved once before the hooks install. */
-    private static final class EmojiBindings {
-        final Class<?> listenerType;
-        final Method listenerGetter;
-        final Method callback;
-        final Object companionInstance;
-        final Method factory;
-        final Method barWidth;
-        final Method expand;
-
-        private EmojiBindings(Class<?> listenerType, Method listenerGetter, Method callback,
-                              Object companionInstance, Method factory,
-                              Method barWidth, Method expand) {
-            this.listenerType = listenerType;
-            this.listenerGetter = listenerGetter;
-            this.callback = callback;
-            this.companionInstance = companionInstance;
-            this.factory = factory;
-            this.barWidth = barWidth;
-            this.expand = expand;
-        }
-
+    private record EmojiBindings(Class<?> listenerType, Method listenerGetter, Method callback,
+            Object companionInstance, Method factory, Method barWidth, Method expand) {
         static EmojiBindings resolve(ClassLoader loader) {
             Context context = HookConfig.resolveModuleContextForHooks();
             String listenerClass = SymbolSchema.string(context,
@@ -679,32 +602,23 @@ public final class ChatFeature extends Feature {
 
     private int hookPopupSurfaceScans() {
         int hooked = 0;
-        XpHooks.Before popupBefore = new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (param.thisObject instanceof PopupWindow) {
-                    scheduleScan(((PopupWindow) param.thisObject).getContentView(), "PopupWindow");
-                }
+        XpHooks.Before popupBefore = param -> {
+            if (param.thisObject instanceof PopupWindow) {
+                scheduleScan(((PopupWindow) param.thisObject).getContentView(), "PopupWindow");
             }
         };
-        XpHooks.After popupAfter = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (param.thisObject instanceof PopupWindow) {
-                    scheduleScan(((PopupWindow) param.thisObject).getContentView(), "PopupWindow");
-                }
+        XpHooks.After popupAfter = param -> {
+            if (param.thisObject instanceof PopupWindow) {
+                scheduleScan(((PopupWindow) param.thisObject).getContentView(), "PopupWindow");
             }
         };
-        XpHooks.After dialogAfter = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!(param.thisObject instanceof Dialog)) {
-                    return;
-                }
-                Dialog dialog = (Dialog) param.thisObject;
-                if (dialog.getWindow() != null) {
-                    scheduleScan(dialog.getWindow().getDecorView(), "Dialog");
-                }
+        XpHooks.After dialogAfter = param -> {
+            if (!(param.thisObject instanceof Dialog)) {
+                return;
+            }
+            Dialog dialog = (Dialog) param.thisObject;
+            if (dialog.getWindow() != null) {
+                scheduleScan(dialog.getWindow().getDecorView(), "Dialog");
             }
         };
         try {
@@ -744,18 +658,15 @@ public final class ChatFeature extends Feature {
             }
             try {
                 method.setAccessible(true);
-                XpHooks.hookMethod(FEATURE_REACTION_ROW, method, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (param.thisObject != null
-                                && REACTION_PICKER_CLASS.equals(param.thisObject.getClass().getName())) {
-                            param.setResult(true);
-                            int identity = System.identityHashCode(param.thisObject);
-                            if (disabledReactionGestures.add(identity)) {
-                                SelfCheckRegistry.markSuppressed(FEATURE_REACTION_ROW,
-                                        REACTION_PICKER_CLASS + "#" + method.getName(),
-                                        "blocked hidden reaction gesture");
-                            }
+                XpHooks.hookMethod(FEATURE_REACTION_ROW, method, (XpHooks.Before) param -> {
+                    if (param.thisObject != null
+                            && REACTION_PICKER_CLASS.equals(param.thisObject.getClass().getName())) {
+                        param.setResult(true);
+                        int identity = System.identityHashCode(param.thisObject);
+                        if (disabledReactionGestures.add(identity)) {
+                            SelfCheckRegistry.markSuppressed(FEATURE_REACTION_ROW,
+                                    REACTION_PICKER_CLASS + "#" + method.getName(),
+                                    "blocked hidden reaction gesture");
                         }
                     }
                 });
@@ -789,26 +700,23 @@ public final class ChatFeature extends Feature {
             }
             try {
                 method.setAccessible(true);
-                XpHooks.hookMethod(FEATURE_REACTION_ROW, method, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) throws Throwable {
-                        // Null thisObject throws here exactly as the uncached
-                        // XpReflect path did (getClass on null).
-                        Field armed = armedFieldFor(param.thisObject.getClass(), armedField);
-                        if (armed == null) {
-                            throw new NoSuchFieldException(
-                                    param.thisObject.getClass().getName()
-                                            + "#" + armedField + " not found");
-                        }
-                        if (!armed.getBoolean(param.thisObject)) {
-                            return;
-                        }
-                        armed.setBoolean(param.thisObject, false);
-                        param.setResult(null);
-                        SelfCheckRegistry.markSuppressed(FEATURE_REACTION_ROW,
-                                CHAT_ROW_CLASS + "#" + methodName,
-                                "blocked reaction-heart long press");
+                XpHooks.hookMethod(FEATURE_REACTION_ROW, method, (XpHooks.Before) param -> {
+                    // Null thisObject throws here exactly as the uncached
+                    // XpReflect path did (getClass on null).
+                    Field armed = XpReflect.cachedField(param.thisObject.getClass(), armedField);
+                    if (armed == null) {
+                        throw new NoSuchFieldException(
+                                param.thisObject.getClass().getName()
+                                        + "#" + armedField + " not found");
                     }
+                    if (!armed.getBoolean(param.thisObject)) {
+                        return;
+                    }
+                    armed.setBoolean(param.thisObject, false);
+                    param.setResult(null);
+                    SelfCheckRegistry.markSuppressed(FEATURE_REACTION_ROW,
+                            CHAT_ROW_CLASS + "#" + methodName,
+                            "blocked reaction-heart long press");
                 });
                 hooked++;
             } catch (Throwable throwable) {
@@ -825,12 +733,9 @@ public final class ChatFeature extends Feature {
             return 0;
         }
         try {
-            XpHooks.hookAllConstructors(FEATURE_REACTION_ROW, clazz, null, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (param.thisObject instanceof View) {
-                        removeReactionView((View) param.thisObject, "constructor");
-                    }
+            XpHooks.hookAllConstructors(FEATURE_REACTION_ROW, clazz, null, param -> {
+                if (param.thisObject instanceof View) {
+                    removeReactionView((View) param.thisObject, "constructor");
                 }
             });
             return 1;
@@ -842,18 +747,8 @@ public final class ChatFeature extends Feature {
 
     private int hookReactionAddView() {
         try {
-            XpHooks.Before removeBefore = new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    removeReactionArgs(param);
-                }
-            };
-            XpHooks.After removeAfter = new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    removeReactionArgs(param);
-                }
-            };
+            XpHooks.Before removeBefore = param -> removeReactionArgs(param);
+            XpHooks.After removeAfter = param -> removeReactionArgs(param);
             XpHooks.hookAllMethods(FEATURE_REACTION_ROW, ViewGroup.class, "addView",
                     removeBefore, removeAfter);
             return 1;
@@ -890,20 +785,14 @@ public final class ChatFeature extends Feature {
             }
             try {
                 method.setAccessible(true);
-                XpHooks.Before scanBefore = new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (param.args.length > 0 && param.args[0] instanceof View) {
-                            scheduleScan((View) param.args[0], "WindowManager.addView");
-                        }
+                XpHooks.Before scanBefore = param -> {
+                    if (param.args.length > 0 && param.args[0] instanceof View) {
+                        scheduleScan((View) param.args[0], "WindowManager.addView");
                     }
                 };
-                XpHooks.After scanAfter = new XpHooks.After() {
-                    @Override
-                    public void after(XpHooks.HookParam param) {
-                        if (param.args.length > 0 && param.args[0] instanceof View) {
-                            scheduleScan((View) param.args[0], "WindowManager.addView");
-                        }
+                XpHooks.After scanAfter = param -> {
+                    if (param.args.length > 0 && param.args[0] instanceof View) {
+                        scheduleScan((View) param.args[0], "WindowManager.addView");
                     }
                 };
                 XpHooks.hookMethod(FEATURE_REACTION_ROW, method, scanBefore, scanAfter);

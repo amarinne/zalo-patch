@@ -2,111 +2,68 @@ package com.ez.zalopatch;
 
 import org.junit.Test;
 
-import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /** Pure-JVM guards for Adtima query intersection, method shape, and uniqueness. */
 public final class DexKitAdtimaFingerprintTest {
-    private DexKitAdtimaFingerprint.MethodHit method(String owner, String name) {
-        return new DexKitAdtimaFingerprint.MethodHit(owner, name, "boolean",
-                Collections.<String>emptyList(), true);
+    private static DexMethod method(String owner, String name) {
+        return new DexMethod(owner, name, "boolean", List.of(), true);
     }
 
-    private DexKitAdtimaFingerprint.AnchorResolution resolveWindow(
-            DexKitAdtimaFingerprint.MethodHit... candidates) {
-        return DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Arrays.asList(candidates), Arrays.asList(candidates),
-                Arrays.asList(candidates), Arrays.asList(candidates), true);
+    private static DexMatch<DexMethod> window(List<DexMethod> marker, List<DexMethod> evidence) {
+        return DexKitAdtimaFingerprint.resolveOfflineWindow(marker, evidence);
     }
 
     @Test
-    public void offlineWindowRequiresIntersectionOfAllFourQualifiedQueries() {
-        DexKitAdtimaFingerprint.MethodHit valid = method("x.a", "b");
-        assertTrue(resolveWindow(valid).resolved());
+    public void offlineWindowRequiresMarkerAndEvidenceOnOneStaticNoArgBoolean() {
+        DexMethod valid = method("x.a", "b");
+        assertEquals("x.a#b", window(List.of(valid), List.of(valid)).get().identity());
 
-        DexKitAdtimaFingerprint.MethodHit differentMarkerHit = method("x.c", "d");
-        DexKitAdtimaFingerprint.MethodHit noStaticShape = new DexKitAdtimaFingerprint.MethodHit(
-                "x.e", "f", "boolean", Collections.<String>emptyList(), false);
-        DexKitAdtimaFingerprint.MethodHit missingNoArg = new DexKitAdtimaFingerprint.MethodHit(
-                "x.g", "h", "boolean", Collections.singletonList("int"), true);
-        assertEquals("no_offline_window", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Collections.singletonList(valid), Collections.singletonList(valid),
-                Collections.singletonList(differentMarkerHit), Collections.singletonList(valid),
-                true).status);
-        assertEquals("no_offline_window", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Collections.singletonList(noStaticShape), Collections.singletonList(valid),
-                Collections.singletonList(valid), Collections.singletonList(valid), true).status);
-        assertEquals("no_offline_window", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Collections.singletonList(missingNoArg), Collections.singletonList(valid),
-                Collections.singletonList(valid), Collections.singletonList(valid), true).status);
+        DexMethod instance = new DexMethod("x.e", "f", "boolean", List.of(), false);
+        DexMethod withParameter = new DexMethod("x.g", "h", "boolean", List.of("int"), true);
+        assertEquals("no_offline_window", window(List.of(valid), List.of(method("x.c", "d"))).status());
+        assertEquals("no_offline_window", window(List.of(instance), List.of(instance)).status());
+        assertEquals("no_offline_window", window(List.of(withParameter), List.of(withParameter)).status());
+        assertEquals("no_offline_window", window(List.of(), List.of()).status());
     }
 
     @Test
-    public void offlineWindowRequiresCompleteAndUniqueQueryResults() {
-        DexKitAdtimaFingerprint.MethodHit one = method("x.a", "b");
-        DexKitAdtimaFingerprint.MethodHit two = method("x.c", "d");
-        assertEquals("query_error", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Collections.singletonList(one), Collections.singletonList(one),
-                Collections.singletonList(one), Collections.singletonList(one), false).status);
-        assertEquals("no_offline_window", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Collections.<DexKitAdtimaFingerprint.MethodHit>emptyList(),
-                Collections.<DexKitAdtimaFingerprint.MethodHit>emptyList(),
-                Collections.<DexKitAdtimaFingerprint.MethodHit>emptyList(),
-                Collections.<DexKitAdtimaFingerprint.MethodHit>emptyList(), true).status);
-        assertEquals("ambiguous_offline_window", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Arrays.asList(one, two), Arrays.asList(one, two), Arrays.asList(one, two),
-                Arrays.asList(one, two), true).status);
-        assertEquals("ambiguous_offline_window", DexKitAdtimaFingerprint.resolveOfflineWindow(
-                Arrays.asList(one, one), Collections.singletonList(one),
-                Collections.singletonList(one), Collections.singletonList(one), true).status);
+    public void offlineWindowRequiresUniqueQueryResults() {
+        DexMethod one = method("x.a", "b");
+        DexMethod two = method("x.c", "d");
+        assertEquals("ambiguous_offline_window", window(List.of(one, two), List.of(one, two)).status());
+        assertEquals("ambiguous_offline_window", window(List.of(one, one), List.of(one)).status());
+        assertEquals("ambiguous_offline_window", window(List.of(one), List.of(one, one)).status());
+        assertTrue(window(List.of(one, two), List.of(one)).resolved());
     }
 
     @Test
-    public void trackingGateRequiresExactCallerQueryAndDistinctStaticNoArgBoolean() {
-        DexKitAdtimaFingerprint.MethodRef window = new DexKitAdtimaFingerprint.MethodRef(
-                "x.a", "b");
-        DexKitAdtimaFingerprint.MethodHit tracking = method("x.a", "c");
-        assertTrue(DexKitAdtimaFingerprint.resolveTrackingGate(window,
-                Collections.singletonList(tracking), true).resolved());
-
-        DexKitAdtimaFingerprint.MethodHit sameMethod = method("x.a", "b");
-        DexKitAdtimaFingerprint.MethodHit wrongShape = new DexKitAdtimaFingerprint.MethodHit(
-                "x.d", "e", "boolean", Collections.singletonList("int"), true);
-        DexKitAdtimaFingerprint.MethodHit instanceGate = new DexKitAdtimaFingerprint.MethodHit(
-                "x.f", "g", "boolean", Collections.<String>emptyList(), false);
-        assertEquals("no_tracking_gate", DexKitAdtimaFingerprint.resolveTrackingGate(window,
-                Arrays.asList(sameMethod, wrongShape, instanceGate), true).status);
-        assertEquals("query_error", DexKitAdtimaFingerprint.resolveTrackingGate(window,
-                Collections.singletonList(tracking), false).status);
+    public void trackingGateRequiresDistinctStaticNoArgBooleanCaller() {
+        DexMethod window = method("x.a", "b");
+        DexMethod tracking = method("x.a", "c");
+        assertTrue(DexKitAdtimaFingerprint.resolveTrackingGate(window, List.of(tracking)).resolved());
+        assertEquals("no_tracking_gate", DexKitAdtimaFingerprint.resolveTrackingGate(window, List.of(window,
+                new DexMethod("x.d", "e", "boolean", List.of("int"), true),
+                new DexMethod("x.f", "g", "boolean", List.of(), false))).status());
         assertEquals("ambiguous_tracking_gate", DexKitAdtimaFingerprint.resolveTrackingGate(window,
-                Arrays.asList(tracking, method("x.h", "i")), true).status);
+                List.of(tracking, method("x.h", "i"))).status());
+        assertEquals("Lx/a;->b()Z", DexKitAdtimaFingerprint.descriptor(window));
     }
 
     @Test
-    public void familyDescriptorsAreAllOrNothingAndNeverCollapseDistinctGates() {
-        DexKitAdtimaFingerprint.MethodHit windowHit = method("x.a", "b");
-        DexKitAdtimaFingerprint.AnchorResolution window = resolveWindow(windowHit);
-        DexKitAdtimaFingerprint.AnchorResolution tracking =
-                DexKitAdtimaFingerprint.resolveTrackingGate(window.method,
-                        Collections.singletonList(method("x.a", "c")), true);
-        Map<String, String> found = DexKitAdtimaFingerprint.descriptors(window, tracking);
+    public void familyDescriptorsAreAllOrNothing() {
+        DexMatch<DexMethod> window = DexMatch.of(method("x.a", "b"));
+        Map<String, String> found = DexKitAdtimaFingerprint.descriptors(window, DexMatch.of(method("x.a", "c")));
         assertEquals(4, found.size());
         assertEquals("x.a", found.get(DexKitAdtimaFingerprint.OFFLINE_WINDOW_CLASS));
         assertEquals("b", found.get(DexKitAdtimaFingerprint.OFFLINE_WINDOW_METHOD));
         assertEquals("x.a", found.get(DexKitAdtimaFingerprint.TRACKING_GATE_CLASS));
         assertEquals("c", found.get(DexKitAdtimaFingerprint.TRACKING_GATE_METHOD));
-
-        DexKitAdtimaFingerprint.AnchorResolution same =
-                DexKitAdtimaFingerprint.resolveTrackingGate(window.method,
-                        Collections.singletonList(windowHit), true);
-        assertTrue(DexKitAdtimaFingerprint.descriptors(window, same).isEmpty());
-        assertFalse(DexKitAdtimaFingerprint.descriptors(window,
-                new DexKitAdtimaFingerprint.AnchorResolution(null, "no_tracking_gate"))
-                .containsKey(DexKitAdtimaFingerprint.OFFLINE_WINDOW_METHOD));
+        assertTrue(DexKitAdtimaFingerprint.descriptors(window, DexMatch.none("no_tracking_gate")).isEmpty());
+        assertTrue(DexKitAdtimaFingerprint.descriptors(DexMatch.none("no_offline_window"), window).isEmpty());
     }
 }

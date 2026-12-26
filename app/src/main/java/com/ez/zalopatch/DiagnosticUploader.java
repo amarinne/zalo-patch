@@ -31,10 +31,10 @@ final class DiagnosticUploader {
     }
 
     Result upload(DiagnosticReportDraft draft) {
-        if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json)) {
+        if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json())) {
             return Result.failure(Kind.INVALID_REPORT);
         }
-        byte[] bytes = draft.json.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = draft.json().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > DiagnosticReportContract.CLIENT_BODY_BYTES) {
             return Result.failure(Kind.REQUEST_TOO_LARGE);
         }
@@ -50,7 +50,7 @@ final class DiagnosticUploader {
                 || !REPORT_PATH.equals(url.getPath())) {
             return Result.failure(Kind.INVALID_REPORT);
         }
-        return executeWithDeadline(url, bytes, draft.reportId);
+        return executeWithDeadline(url, bytes, draft.reportId());
     }
 
     private Result executeWithDeadline(URL url, byte[] bytes, String reportId) {
@@ -218,20 +218,7 @@ final class DiagnosticUploader {
         INVALID_RESPONSE
     }
 
-    static final class Receipt {
-        final String reportId;
-        final String receivedAtUtc;
-        final String rawExpiresAtUtc;
-        final String retentionPolicy;
-
-        Receipt(String reportId, String receivedAtUtc, String rawExpiresAtUtc,
-                String retentionPolicy) {
-            this.reportId = reportId;
-            this.receivedAtUtc = receivedAtUtc;
-            this.rawExpiresAtUtc = rawExpiresAtUtc;
-            this.retentionPolicy = retentionPolicy;
-        }
-    }
+    record Receipt(String reportId, String receivedAtUtc, String rawExpiresAtUtc, String retentionPolicy) {}
 
     static final class Result {
         final Receipt receipt;

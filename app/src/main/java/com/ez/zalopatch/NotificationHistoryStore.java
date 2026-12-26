@@ -31,52 +31,11 @@ public final class NotificationHistoryStore extends SQLiteOpenHelper {
         ALLOWED
     }
 
-    public static final class Entry {
-        public final long id;
-        public final long postedAt;
-        public final String key;
-        public final String channelId;
-        public final String category;
-        public final String template;
-        public final String title;
-        public final String text;
-        public final String bigText;
-        public final String lines;
-        public final String ticker;
-        public final String metadata;
-        public final boolean promo;
-        public final boolean cancelled;
-
-        Entry(
-                long id,
-                long postedAt,
-                String key,
-                String channelId,
-                String category,
-                String template,
-                String title,
-                String text,
-                String bigText,
-                String lines,
-                String ticker,
-                String metadata,
-                boolean promo,
-                boolean cancelled) {
-            this.id = id;
-            this.postedAt = postedAt;
-            this.key = key;
-            this.channelId = channelId;
-            this.category = category;
-            this.template = template;
-            this.title = title;
-            this.text = text;
-            this.bigText = bigText;
-            this.lines = lines;
-            this.ticker = ticker;
-            this.metadata = metadata;
-            this.promo = promo;
-            this.cancelled = cancelled;
-        }
+    public record Entry(long id, long postedAt, String key, String channelId, String category, String template,
+            String title, String text, String bigText, String lines, String ticker, String metadata,
+            boolean promo, boolean cancelled) {
+        /** Never prints private content. */
+        @Override public String toString() { return "Entry[id=" + id + "]"; }
 
         public String summary() {
             String value = firstNonEmpty(text, bigText, lines, ticker, metadata);
@@ -121,13 +80,6 @@ public final class NotificationHistoryStore extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         db.execSQL("DROP TABLE IF EXISTS " + TABLE);
         onCreate(db);
-    }
-
-    public long record(String key, Notification notification, boolean promo, boolean cancelled) {
-        if (notification == null) {
-            return -1L;
-        }
-        return insertRecord(NotificationHistoryPayload.fromNotification(key, notification, promo, cancelled));
     }
 
     public long record(ContentValues source) {
@@ -198,10 +150,6 @@ public final class NotificationHistoryStore extends SQLiteOpenHelper {
         } finally {
             cursor.close();
         }
-    }
-
-    public List<Entry> latest(int limit) {
-        return latest(limit, Bucket.ALL);
     }
 
     public List<Entry> latest(int limit, Bucket bucket) {
@@ -276,10 +224,6 @@ public final class NotificationHistoryStore extends SQLiteOpenHelper {
         File database = context.getDatabasePath(DATABASE_NAME);
         return length(database) + length(new File(database.getPath() + "-wal"))
                 + length(new File(database.getPath() + "-shm"));
-    }
-
-    public String storageSummary() {
-        return count() + " stored · " + formatBytes(storageBytes());
     }
 
     public int retentionLimit() {

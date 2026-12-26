@@ -49,7 +49,7 @@ public final class MediaFeature extends Feature {
                 DexKitMediaFingerprint.ANCHOR_CLASSIFIER_CLASS, "");
         String classifierMethod = schema.string(
                 DexKitMediaFingerprint.ANCHOR_CLASSIFIER_METHOD, "");
-        String target = "source=" + schema.source + " "
+        String target = "source=" + schema.source() + " "
                 + classifierClass + "#" + classifierMethod + "()";
         runGuarded("expired media state", FEATURE_STATE, target, () -> {
             Class<?> state = XpReflect.findClass(stateClass, classLoader);
@@ -77,15 +77,12 @@ public final class MediaFeature extends Feature {
             classifier.setAccessible(true);
             final Object expiredState = expired;
             final Object freshState = fresh;
-            XpHooks.hookMethod(FEATURE_STATE, classifier, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (expiredState.equals(param.getResult())) {
-                        param.setResult(freshState);
-                        SelfCheckRegistry.incrementHit(FEATURE_STATE,
-                                classifierClass + "#" + classifierMethod,
-                                "expired state kept accessible");
-                    }
+            XpHooks.hookMethod(FEATURE_STATE, classifier, (XpHooks.After) param -> {
+                if (expiredState.equals(param.getResult())) {
+                    param.setResult(freshState);
+                    SelfCheckRegistry.incrementHit(FEATURE_STATE,
+                            classifierClass + "#" + classifierMethod,
+                            "expired state kept accessible");
                 }
             });
             SelfCheckRegistry.markInstalled(FEATURE_STATE, target, 1);

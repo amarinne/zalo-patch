@@ -13,50 +13,17 @@ public final class SettingsPropertyMirror {
     private SettingsPropertyMirror() {
     }
 
-    public static String read(String key) {
-        return read(null, key);
-    }
-
     /** Original callers keep the historical name; a host package selects its own namespace. */
     static String read(String hostPackage, String key) {
         return SystemProps.getOrNull(propertyName(hostPackage, key));
-    }
-
-    public static boolean writeBoolean(String key, boolean value) {
-        return writeBoolean(null, key, value);
     }
 
     static boolean writeBoolean(String hostPackage, String key, boolean value) {
         return write(hostPackage, key, String.valueOf(value));
     }
 
-    public static boolean writeInt(String key, int value) {
-        return writeInt(null, key, value);
-    }
-
     static boolean writeInt(String hostPackage, String key, int value) {
         return write(hostPackage, key, String.valueOf(value));
-    }
-
-    public static boolean writeString(String key, String value) {
-        return writeString(null, key, value);
-    }
-
-    static boolean writeString(String hostPackage, String key, String value) {
-        // Android setprop requires a value argument. Empty optional metadata must not turn an
-        // otherwise successful settings sync into a false root-denied result.
-        if (value == null || value.isEmpty()) {
-            return true;
-        }
-        return write(hostPackage, key, value);
-    }
-
-    /**
-     * Writes even an empty value, so a cleared preference can clear a previously mirrored
-     * property instead of leaving the hook process authorizing against the stale one.
-     */
-    public static boolean writeOptional(String key, String value) {
-        return writeOptional(null, key, value);
     }
 
     static boolean writeOptional(String hostPackage, String key, String value) {
@@ -79,17 +46,9 @@ public final class SettingsPropertyMirror {
         }
     }
 
-    static boolean hasBlobMarker(String key) {
-        return hasBlobMarker(null, key);
-    }
-
     static boolean hasBlobMarker(String hostPackage, String key) {
         try { return !readProperty(propertyName(hostPackage, key) + ".n", "").isEmpty(); }
         catch (Throwable unavailable) { return false; }
-    }
-
-    public static String readBlob(String key) {
-        return readBlob(null, key);
     }
 
     static String readBlob(String hostPackage, String key) {
@@ -112,10 +71,6 @@ public final class SettingsPropertyMirror {
         } catch (Throwable ignored) {
             return null;
         }
-    }
-
-    public static boolean writeBlob(String key, String value) {
-        return writeBlob(null, key, value);
     }
 
     static boolean writeBlob(String hostPackage, String key, String value) {
@@ -177,7 +132,7 @@ public final class SettingsPropertyMirror {
         try {
             DiagnosticRootProcessRunner.Result result = new DiagnosticRootProcessRunner().run(
                     command, DiagnosticReportContract.COMMAND_TIMEOUT_MS);
-            int exitCode = result.exitCode;
+            int exitCode = result.exitCode();
             if (exitCode != 0) {
                 Log.i("ZaloPatch", "Property mirror write failed key=" + key + " exit=" + exitCode);
                 return false;

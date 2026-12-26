@@ -1,32 +1,20 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitStoryFingerprint;
 import com.ez.zalopatch.DexKitFamilyRetry;
 
 import org.junit.Test;
 
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.List;
-import java.util.Set;
-import java.lang.reflect.Method;
 
 import static org.junit.Assert.*;
 
 public final class DexKitStoryResolutionTest {
-    private static DexKitBridgeRunner.RawHit request(boolean suggested) {
-        // External Java callees lack DEX-defined modifiers. Their library signature is stable.
-        DexKitBridgeRunner.RawHit parse = new DexKitBridgeRunner.RawHit("java.lang.Long",
-                "parseLong", "long", 1, Collections.singletonList("java.lang.String"), false);
-        DexKitBridgeRunner.RawHit write = new DexKitBridgeRunner.RawHit("java.io.ByteArrayOutputStream",
-                "write", "void", 1, Collections.singletonList("int"), false);
-        return new DexKitBridgeRunner.RawHit("ap.b", suggested ? "v" : "r", "void",
-                suggested ? 3 : 2,
-                suggested ? Arrays.asList("int", "int", "java.lang.String")
-                        : Arrays.asList("int", "java.lang.String"),
-                false, Arrays.asList(parse, write));
+    private static DexMethod request(boolean suggested) {
+        return new DexMethod("ap.b", suggested ? "v" : "r", "void",
+                DexKitStoryFingerprint.parameterNames(suggested), false);
     }
 
     private static Map<String, DexKitBridgeRunner.QueryResult> results(
@@ -43,35 +31,23 @@ public final class DexKitStoryResolutionTest {
         return query;
     }
 
-    @Test public void coldDiscoverySchedulesBothQualifiedStoryRequests() throws Exception {
-        Set<String> pending = DexKitFamilyRetry.pending(null);
-        assertTrue(pending.contains("stories"));
-        Method familySpecs = DexKitFamilyResolver.class.getDeclaredMethod("familySpecs");
-        Method queryFamily = DexKitFamilyResolver.class.getDeclaredMethod("queryFamily", String.class);
-        familySpecs.setAccessible(true);
-        queryFamily.setAccessible(true);
-        @SuppressWarnings("unchecked") List<DexKitBridgeRunner.MethodSpec> specs =
-                (List<DexKitBridgeRunner.MethodSpec>) familySpecs.invoke(null);
-        Map<String, DexKitBridgeRunner.QueryResult> coldResults = new LinkedHashMap<>();
-        for (DexKitBridgeRunner.MethodSpec spec : specs) {
-            String family = (String) queryFamily.invoke(null, spec.id);
-            if (!pending.contains(family) || !"stories".equals(family)) continue;
-            boolean suggested = DexKitStoryFingerprint.QUERY_SUGGESTED.equals(spec.id);
+    @Test public void coldDiscoverySchedulesBothQualifiedStoryRequests() {
+        assertTrue(DexKitFamilyRetry.pending(null).contains("stories"));
+        for (boolean suggested : new boolean[]{false, true}) {
+            DexKitBridgeRunner.MethodSpec spec = DexKitFamilyResolver.storySpec(suggested);
+            assertEquals(suggested ? DexKitStoryFingerprint.QUERY_SUGGESTED
+                    : DexKitStoryFingerprint.QUERY_SEEN, spec.id);
             assertEquals("void", spec.returnType);
-            assertEquals(Integer.valueOf(suggested ? 3 : 2), spec.paramCount);
+            assertEquals(DexKitStoryFingerprint.parameterNames(suggested), spec.paramTypes);
             assertEquals(Integer.valueOf(suggested ? 1356 : 1343), spec.usingNumber);
-            // The "storyId" literal moved to the caller on 261102901; only the command
-            // number is a query constraint now.
-            assertNull(spec.exactString);
-            assertTrue(spec.withDetails && spec.withInvokes);
-            coldResults.put(spec.id, query(suggested));
+            // The "storyId" literal moved to the caller on 261102901, so the command number and
+            // the serializer's stable library calls are the query evidence.
+            assertTrue(spec.exactStrings.isEmpty());
+            assertEquals(2, spec.invokeDescriptors.size());
         }
-        assertEquals(2, coldResults.size());
-        assertEquals(4, DexKitMessagingResolvers.resolveStoryRequests(
-                coldResults, new LinkedHashMap<>()).size());
     }
 
-    @Test public void externalLibraryModifierFlagsDoNotRejectTheExactSerializer() {
+    @Test public void bothRequestsResolveIndependently() {
         Map<String, String> diagnostics = new LinkedHashMap<>();
         Map<String, String> found = DexKitMessagingResolvers.resolveStoryRequests(
                 results(query(false), query(true)), diagnostics);
@@ -90,16 +66,6 @@ public final class DexKitStoryResolutionTest {
         assertEquals("r", found.get(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD));
         assertFalse(found.containsKey(DexKitStoryFingerprint.ANCHOR_SUGGESTED_CLASS));
         assertEquals("query_error", diagnostics.get(DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD));
-    }
-
-    @Test public void missingInvokeDetailsFailClosed() {
-        DexKitBridgeRunner.QueryResult query = new DexKitBridgeRunner.QueryResult(1, "");
-        query.hits.add(new DexKitBridgeRunner.RawHit("host.Request", "r", "void", 2,
-                Arrays.asList("int", "java.lang.String"), false));
-        Map<String, String> diagnostics = new LinkedHashMap<>();
-        assertTrue(DexKitMessagingResolvers.resolveStoryRequests(results(query,
-                new DexKitBridgeRunner.QueryResult(0, "")), diagnostics).isEmpty());
-        assertEquals("no_request", diagnostics.get(DexKitStoryFingerprint.ANCHOR_SEEN_METHOD));
     }
 
     @Test public void duplicateQualifyingRequestsLeaveOnlyTheOtherRoute() {

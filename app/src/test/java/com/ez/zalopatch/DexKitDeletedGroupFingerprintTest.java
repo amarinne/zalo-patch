@@ -22,12 +22,12 @@ public final class DexKitDeletedGroupFingerprintTest {
         List<DexKitDeletedGroupFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("eb0.c", "a", "b"),
                 candidate("bk0.q", "", ""));
-        DexKitDeletedGroupFingerprint.Resolution resolution =
+        DexMatch<DexKitDeletedGroupFingerprint.Candidate> resolution =
                 DexKitDeletedGroupFingerprint.evaluate(candidates);
         assertTrue(resolution.resolved());
-        assertEquals("eb0.c", resolution.className);
-        assertEquals("a", resolution.singletonField);
-        assertEquals("b", resolution.checkMethod);
+        assertEquals("eb0.c", resolution.get().className());
+        assertEquals("a", resolution.get().singletonField());
+        assertEquals("b", resolution.get().checkMethod());
     }
 
     @Test
@@ -35,21 +35,20 @@ public final class DexKitDeletedGroupFingerprintTest {
         List<DexKitDeletedGroupFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("eb0.c", "a", "b"),
                 candidate("zz0.d", "a", "b"));
-        DexKitDeletedGroupFingerprint.Resolution resolution =
+        DexMatch<DexKitDeletedGroupFingerprint.Candidate> resolution =
                 DexKitDeletedGroupFingerprint.evaluate(candidates);
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_membership_store", resolution.status);
+        assertEquals("ambiguous_membership_store", resolution.status());
     }
 
     @Test
     public void tableUsersWithoutMembershipStayUnavailable() {
         List<DexKitDeletedGroupFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("bk0.q", "", ""));
-        DexKitDeletedGroupFingerprint.Resolution resolution =
+        DexMatch<DexKitDeletedGroupFingerprint.Candidate> resolution =
                 DexKitDeletedGroupFingerprint.evaluate(candidates);
         assertFalse(resolution.resolved());
-        assertEquals("no_membership_store", resolution.status);
-        assertFalse(DexKitDeletedGroupFingerprint.evaluate(null).resolved());
+        assertEquals("no_membership_store", resolution.status());
         assertFalse(DexKitDeletedGroupFingerprint.evaluate(new ArrayList<>()).resolved());
     }
 }

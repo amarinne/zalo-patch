@@ -1,20 +1,15 @@
 package com.ez.zalopatch.xposed.core;
 
+import static com.ez.zalopatch.xposed.core.PreflightFamily.*;
+
 import com.ez.zalopatch.BottomTabsArrays;
 import com.ez.zalopatch.DexKitCallFingerprint;
 import com.ez.zalopatch.DexKitChatFingerprint;
-import com.ez.zalopatch.DexKitCallConfirmFingerprint;
-import com.ez.zalopatch.DexKitChatLimitsFingerprint;
-import com.ez.zalopatch.DexKitConversationProtectionFingerprint;
-import com.ez.zalopatch.DexKitMiniChatFingerprint;
 import com.ez.zalopatch.DexKitNotificationFingerprint;
-import com.ez.zalopatch.DexKitSaveMediaFingerprint;
-import com.ez.zalopatch.DexKitTranslationFingerprint;
 import com.ez.zalopatch.DexKitUpdatePopupsFingerprint;
 import com.ez.zalopatch.DexKitAdtimaFingerprint;
 import com.ez.zalopatch.DexKitInboxFingerprint;
 import com.ez.zalopatch.DexKitStoryFingerprint;
-import com.ez.zalopatch.DexKitOriginalPhotoFingerprint;
 import com.ez.zalopatch.DexKitReactionSendFingerprint;
 import com.ez.zalopatch.DexKitRecallFingerprint;
 import com.ez.zalopatch.DexKitStoryAdFingerprint;
@@ -28,7 +23,13 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.StringJoiner;
 
 final class SymbolPreflight {
     /** Stable Zalo call screen; the audio lifecycle boundary hangs off it. */
@@ -43,152 +44,73 @@ final class SymbolPreflight {
 
     @FunctionalInterface
     private interface PreflightCheck {
-        boolean run() throws Throwable;
+        boolean run(List<String> errors) throws Throwable;
     }
 
-    private static boolean guarded(String family, List<String> errors, PreflightCheck check) {
+    private static void check(Result result, PreflightFamily family, PreflightCheck check) {
+        List<String> errors = result.errors(family);
         try {
-            return check.run();
+            if (check.run(errors)) result.resolved.add(family);
         } catch (Throwable throwable) {
-            errors.add(familyError(family, throwable));
-            return false;
+            errors.add(familyError(family.id, throwable));
         }
     }
 
-    static Result inspect(SymbolProfile schema, ClassLoader classLoader) {
+    static Result inspect(SymbolProfile schema, ClassLoader loader) {
         Result result = new Result();
-        result.inboxMedia = guarded("inbox_media", result.inboxMediaErrors,
-                () -> checkInboxMedia(schema, classLoader, result.inboxMediaErrors));
-        result.inboxCategories = guarded("inbox_categories", result.inboxCategoryErrors,
-                () -> checkInboxCategories(schema, classLoader, result.inboxCategoryErrors));
-        result.me = guarded("me", result.meErrors,
-                () -> checkMe(schema, classLoader, result.meErrors));
-        result.bottomTabs = guarded("bottom_tabs", result.bottomErrors,
-                () -> checkBottomTabs(schema, classLoader, result.bottomErrors));
-        result.zinstantMessage = guarded("zinstant_message", result.zinstantMessageErrors,
-                () -> checkZinstantMessage(schema, classLoader, result.zinstantMessageErrors));
-        result.zinstantFeed = guarded("zinstant_feed", result.zinstantFeedErrors,
-                () -> checkZinstantFeed(schema, classLoader, result.zinstantFeedErrors));
-        result.statusPrivacySeen = guarded("status_privacy_seen", result.statusPrivacySeenErrors,
-                () -> checkStatusPrivacySeen(schema, classLoader, result.statusPrivacySeenErrors));
-        result.statusPrivacyTyping = guarded("status_privacy_typing", result.statusPrivacyTypingErrors,
-                () -> checkStatusPrivacyTyping(schema, classLoader, result.statusPrivacyTypingErrors));
-        result.statusPrivacyOnline = guarded("status_privacy_online", result.statusPrivacyOnlineErrors,
-                () -> checkStatusPrivacyOnline(schema, classLoader, result.statusPrivacyOnlineErrors));
-        result.storySeen = guarded("story_seen", result.storySeenErrors,
-                () -> checkStoryRequest(schema, classLoader, false, result.storySeenErrors));
-        result.storySuggested = guarded("story_suggested", result.storySuggestedErrors,
-                () -> checkStoryRequest(schema, classLoader, true, result.storySuggestedErrors));
-        result.passcodeGrace = guarded("passcode_grace", result.passcodeGraceErrors,
-                () -> checkPasscodeGrace(schema, classLoader, result.passcodeGraceErrors));
-        result.backupScheduled = guarded("backup_scheduled", result.backupScheduledErrors,
-                () -> checkBackupScheduled(schema, classLoader, result.backupScheduledErrors));
-        result.webviewExternalize = guarded("webview_externalize", result.webviewErrors,
-                () -> checkWebviewExternalize(schema, classLoader, result.webviewErrors));
-        result.telemetryDao = guarded("telemetry_dao", result.telemetryDaoErrors,
-                () -> checkTelemetry(schema, classLoader, result.telemetryDaoErrors));
-        result.remoteConfig = guarded("remote_config", result.remoteConfigErrors,
-                () -> checkRemoteConfig(schema, classLoader, result.remoteConfigErrors));
-        result.callRecording = guarded("call_recording", result.callRecordingErrors,
-                () -> checkCallRecording(schema, classLoader, result.callRecordingErrors));
-        result.inboxRows = guarded("inbox_rows", result.inboxRowsErrors,
-                () -> checkInboxRows(schema, classLoader, result.inboxRowsErrors));
-        result.bottomTabsSymbols = guarded("bottom_tabs_symbols", result.bottomTabsSymbolsErrors,
-                () -> checkBottomTabsSymbols(schema, classLoader, result.bottomTabsSymbolsErrors));
-        result.chatReaction = guarded("chat_reaction", result.chatReactionErrors,
-                () -> checkChatReaction(schema, classLoader, result.chatReactionErrors));
-        result.zinstantNetwork = guarded("zinstant_network", result.zinstantNetworkErrors,
-                () -> checkZinstantNetwork(schema, classLoader, result.zinstantNetworkErrors));
-        result.zinstantScript = guarded("zinstant_script", result.zinstantScriptErrors,
-                () -> checkZinstantScript(schema, classLoader, result.zinstantScriptErrors));
-        result.zinstantSymbolsErrors.addAll(result.zinstantNetworkErrors);
-        result.zinstantSymbolsErrors.addAll(result.zinstantScriptErrors);
-        result.originalPhoto = guarded("original_photo", result.originalPhotoErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String anchor : DexKitOriginalPhotoFingerprint.ANCHORS) {
-                descriptors.put(anchor, schema.string(anchor, ""));
+        check(result, INBOX_MEDIA, errors -> checkInboxMedia(schema, loader, errors));
+        check(result, INBOX_CATEGORIES, errors -> checkInboxCategories(schema, loader, errors));
+        check(result, ME, errors -> checkMe(schema, loader, errors));
+        check(result, BOTTOM_TABS, errors -> checkBottomTabs(schema, loader, errors));
+        check(result, ZINSTANT_MESSAGE, errors -> checkZinstantMessage(schema, loader, errors));
+        check(result, ZINSTANT_FEED, errors -> checkZinstantFeed(schema, loader, errors));
+        check(result, STATUS_PRIVACY_SEEN, errors -> checkStatusPrivacySeen(schema, loader, errors));
+        check(result, STATUS_PRIVACY_TYPING, errors -> checkStatusPrivacyTyping(schema, loader, errors));
+        check(result, STATUS_PRIVACY_ONLINE, errors -> checkStatusPrivacyOnline(schema, loader, errors));
+        check(result, STORY_SEEN, errors -> checkStoryRequest(schema, loader, false, errors));
+        check(result, STORY_SUGGESTED, errors -> checkStoryRequest(schema, loader, true, errors));
+        check(result, PASSCODE_GRACE, errors -> checkPasscodeGrace(schema, loader, errors));
+        check(result, BACKUP_SCHEDULED, errors -> checkBackupScheduled(schema, loader, errors));
+        check(result, WEBVIEW_EXTERNALIZE, errors -> checkWebviewExternalize(schema, loader, errors));
+        check(result, TELEMETRY_DAO, errors -> checkTelemetry(schema, loader, errors));
+        check(result, REMOTE_CONFIG, errors -> checkRemoteConfig(schema, loader, errors));
+        check(result, CALL_RECORDING, errors -> checkCallRecording(schema, loader, errors));
+        check(result, INBOX_ROWS, errors -> checkInboxRows(schema, loader, errors));
+        check(result, BOTTOM_TABS_SYMBOLS, errors -> checkBottomTabsSymbols(schema, loader, errors));
+        check(result, CHAT_REACTION, errors -> checkChatReaction(schema, loader, errors));
+        check(result, ZINSTANT_NETWORK, errors -> checkZinstantNetwork(schema, loader, errors));
+        check(result, ZINSTANT_SCRIPT, errors -> checkZinstantScript(schema, loader, errors));
+        check(result, ADTIMA, errors -> checkAdtimaGates(schema, loader, errors));
+        check(result, STORY_ADS, errors -> checkDexkitStoryAds(loader,
+                schema.string(DexKitStoryAdFingerprint.ANCHOR_CLASS, ""),
+                schema.string(DexKitStoryAdFingerprint.ANCHOR_BIND, ""), errors));
+        check(result, NOTIFICATIONS, errors -> checkDexkitNotifications(loader,
+                schema.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""), errors));
+        check(result, REACTION_SEND, errors -> DexKitReactionSendFingerprint.check(loader,
+                schema.string(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, ""),
+                schema.string(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, ""),
+                schema.string(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, ""),
+                schema.string(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, ""), errors));
+        check(result, RECALL, errors -> checkRecall(schema, loader, errors));
+        check(result, UPDATE_POPUPS, errors -> checkUpdatePopups(schema, loader, errors));
+        for (PreflightFamily family : PreflightFamily.values()) {
+            if (family.binder != null) {
+                check(result, family, errors -> {
+                    family.binder.bind(descriptors(schema, family), loader);
+                    return true;
+                });
+            } else if (family.videoRoute != null) {
+                check(result, family, errors -> VideoAdsTargets.check(loader, family.videoRoute,
+                        descriptors(schema, family), errors));
             }
-            DexKitOriginalPhotoFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        result.adtima = guarded("adtima", result.adtimaErrors,
-                () -> checkAdtimaGates(schema, classLoader, result.adtimaErrors));
-        result.storyAds = guarded("story_ads", result.storyAdsErrors,
-                () -> checkDexkitStoryAds(classLoader,
-                        schema.string(DexKitStoryAdFingerprint.ANCHOR_CLASS, ""),
-                        schema.string(DexKitStoryAdFingerprint.ANCHOR_BIND, ""),
-                        result.storyAdsErrors));
-        result.notifications = guarded("notifications", result.notificationsErrors,
-                () -> checkDexkitNotifications(classLoader,
-                        schema.string(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS, ""),
-                        result.notificationsErrors));
-        result.reactionSend = guarded("reaction_send", result.reactionSendErrors,
-                () -> DexKitReactionSendFingerprint.check(classLoader,
-                        schema.string(DexKitReactionSendFingerprint.ANCHOR_LISTENER_CLASS, ""),
-                        schema.string(DexKitReactionSendFingerprint.ANCHOR_CALLBACK_METHOD, ""),
-                        schema.string(DexKitReactionSendFingerprint.ANCHOR_REACTION_CLASS, ""),
-                        schema.string(DexKitReactionSendFingerprint.ANCHOR_FACTORY_METHOD, ""),
-                        result.reactionSendErrors));
-        result.recall = guarded("recall", result.recallErrors,
-                () -> checkRecall(schema, classLoader, result.recallErrors));
-        result.miniChat = guarded("mini_chat", result.miniChatErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String path : DexKitMiniChatFingerprint.paths()) {
-                descriptors.put(path, schema.string(path, ""));
-            }
-            DexKitMiniChatFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        result.translation = guarded("translation", result.translationErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String path : DexKitTranslationFingerprint.paths()) {
-                descriptors.put(path, schema.string(path, ""));
-            }
-            DexKitTranslationFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        result.updatePopups = guarded("update_popups", result.updatePopupsErrors,
-                () -> checkUpdatePopups(schema, classLoader, result.updatePopupsErrors));
-        result.callConfirm = guarded("call_confirm", result.callConfirmErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String path : DexKitCallConfirmFingerprint.paths()) {
-                descriptors.put(path, schema.string(path, ""));
-            }
-            DexKitCallConfirmFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        result.conversationProtection = guarded("conversation_protection",
-                result.conversationProtectionErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String path : DexKitConversationProtectionFingerprint.paths()) {
-                descriptors.put(path, schema.string(path, ""));
-            }
-            DexKitConversationProtectionFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        result.chatLimits = guarded("chat_limits", result.chatLimitsErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String path : DexKitChatLimitsFingerprint.paths()) {
-                descriptors.put(path, schema.string(path, ""));
-            }
-            DexKitChatLimitsFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        result.saveMedia = guarded("save_media", result.saveMediaErrors, () -> {
-            java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
-            for (String path : DexKitSaveMediaFingerprint.paths()) {
-                descriptors.put(path, schema.string(path, ""));
-            }
-            DexKitSaveMediaFingerprint.bind(descriptors, classLoader);
-            return true;
-        });
-        for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
-                : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
-            List<String> errors = result.videoAdsErrors.get(route);
-            result.videoAds.put(route, VideoAdsTargets.check(classLoader, route,
-                    VideoAdsTargets.bindings(schema, route), errors));
         }
         return result;
+    }
+
+    private static Map<String, String> descriptors(SymbolProfile schema, PreflightFamily family) {
+        Map<String, String> descriptors = new LinkedHashMap<>();
+        for (String anchor : family.anchors()) descriptors.put(anchor, schema.string(anchor, ""));
+        return descriptors;
     }
 
     static boolean checkUpdatePopups(SymbolProfile schema, ClassLoader loader,
@@ -216,7 +138,7 @@ final class SymbolPreflight {
 
     static boolean checkDexkitStoryAds(ClassLoader loader, String ownerName,
                                        String bindName, List<String> errors) {
-        if (ownerName == null || ownerName.isEmpty() || bindName == null || bindName.isEmpty()) {
+        if (anyEmpty(ownerName, bindName)) {
             errors.add("story-ad binder is unavailable");
             return false;
         }
@@ -233,7 +155,7 @@ final class SymbolPreflight {
 
     static boolean checkDexkitNotifications(ClassLoader loader, String ownerName,
                                             List<String> errors) {
-        if (ownerName == null || ownerName.isEmpty()) {
+        if (anyEmpty(ownerName)) {
             errors.add("notification input holder is unavailable");
             return false;
         }
@@ -262,16 +184,16 @@ final class SymbolPreflight {
     static boolean checkRecall(SymbolProfile schema, ClassLoader loader,
                                List<String> errors) {
         String prefix = DexKitRecallFingerprint.PREFIX;
-        Class<?> writer = loadClass(schema.string(prefix + "writer_class", ""), loader, errors);
-        Class<?> model = loadClass(schema.string(prefix + "model_class", ""), loader, errors);
-        Class<?> undo = loadClass(schema.string(prefix + "undo_class", ""), loader, errors);
-        Class<?> record = loadClass(schema.string(prefix + "record_class", ""), loader, errors);
-        Class<?> coordinator = loadClass(
+        Class<?> writer = recallClass(schema.string(prefix + "writer_class", ""), loader, errors);
+        Class<?> model = recallClass(schema.string(prefix + "model_class", ""), loader, errors);
+        Class<?> undo = recallClass(schema.string(prefix + "undo_class", ""), loader, errors);
+        Class<?> record = recallClass(schema.string(prefix + "record_class", ""), loader, errors);
+        Class<?> coordinator = recallClass(
                 schema.string(prefix + "coordinator_class", ""), loader, errors);
-        Class<?> undoHandler = loadClass(
+        Class<?> undoHandler = recallClass(
                 schema.string(prefix + "undo_handler_class", ""), loader, errors);
-        Class<?> id = loadClass(DexKitRecallFingerprint.MESSAGE_ID, loader, errors);
-        Class<?> api = loadClass(DexKitRecallFingerprint.API_CODE, loader, errors);
+        Class<?> id = recallClass(DexKitRecallFingerprint.MESSAGE_ID, loader, errors);
+        Class<?> api = recallClass(DexKitRecallFingerprint.API_CODE, loader, errors);
         if (!errors.isEmpty()) {
             return false;
         }
@@ -301,52 +223,37 @@ final class SymbolPreflight {
      * shape-checked and the feature fails closed when it is empty.
      */
     private static void recallAccountField(ClassLoader loader, List<String> errors) {
-        try {
-            Class<?> utility = Class.forName("com.zing.zalocore.CoreUtility", false, loader);
-            Field field = utility.getDeclaredField("i");
-            if (!Modifier.isStatic(field.getModifiers()) || field.getType() != String.class) {
-                errors.add("recall account reader changed");
-            }
-        } catch (Throwable throwable) {
+        Field field = declaredField(tryLoad("com.zing.zalocore.CoreUtility", loader), "i");
+        if (field == null) {
             errors.add("recall account reader missing");
+        } else if (!Modifier.isStatic(field.getModifiers()) || field.getType() != String.class) {
+            errors.add("recall account reader changed");
         }
     }
 
-    private static Class<?> loadClass(String name, ClassLoader loader, List<String> errors) {
-        try {
-            if (name == null || name.isEmpty()) {
-                errors.add("recall class missing");
-                return null;
-            }
-            return Class.forName(name, false, loader);
-        } catch (Throwable throwable) {
-            errors.add("recall class missing");
-            return null;
-        }
+    private static Class<?> recallClass(String name, ClassLoader loader, List<String> errors) {
+        Class<?> type = tryLoad(name, loader);
+        if (type == null) errors.add("recall class missing");
+        return type;
     }
 
     private static void recallField(Class<?> owner, String name, Class<?> type,
                                     List<String> errors) {
-        try {
-            Field field = owner.getDeclaredField(name);
-            if (Modifier.isStatic(field.getModifiers()) || field.getType() != type) {
-                errors.add("recall field shape changed");
-            }
-        } catch (Throwable throwable) {
+        Field field = declaredField(owner, name);
+        if (field == null) {
             errors.add("recall field missing");
+        } else if (Modifier.isStatic(field.getModifiers()) || field.getType() != type) {
+            errors.add("recall field shape changed");
         }
     }
 
     private static void recallMethod(Class<?> owner, String name, Class<?> result,
                                      List<String> errors, Class<?>... params) {
-        try {
-            Method method = owner.getDeclaredMethod(name, params);
-            if (Modifier.isStatic(method.getModifiers())
-                    || method.getReturnType() != result) {
-                errors.add("recall method shape changed");
-            }
-        } catch (Throwable throwable) {
+        Method method = declaredMethod(owner, name, params);
+        if (method == null) {
             errors.add("recall method missing");
+        } else if (Modifier.isStatic(method.getModifiers()) || method.getReturnType() != result) {
+            errors.add("recall method shape changed");
         }
     }
 
@@ -359,14 +266,7 @@ final class SymbolPreflight {
     private static Class<?> checkInboxAdapter(SymbolProfile schema, ClassLoader loader,
                                               List<String> errors) {
         String name = schema.string("symbols.inbox.message_adapter_class", "");
-        Class<?> adapter = null;
-        if (name != null && !name.isEmpty()) {
-            try {
-                adapter = Class.forName(name, false, loader);
-            } catch (Throwable ignored) {
-                adapter = null; // runtime discovery is the tier that carries the family
-            }
-        }
+        Class<?> adapter = tryLoad(name, loader); // Runtime discovery carries the family without it.
         if (adapter != null) {
             int listSetters = 0;
             for (Method method : adapter.getDeclaredMethods()) {
@@ -413,15 +313,7 @@ final class SymbolPreflight {
         // Optional pinned-row validation: when the bundled row class still resolves, its
         // Conversation field and uid method must have the expected shape. A stale name is
         // not a family failure because structural recognition carries normal rows.
-        String rowName = schema.string("symbols.inbox.normal_item_class", "");
-        Class<?> row = null;
-        if (rowName != null && !rowName.isEmpty()) {
-            try {
-                row = Class.forName(rowName, false, loader);
-            } catch (Throwable ignored) {
-                row = null;
-            }
-        }
+        Class<?> row = tryLoad(schema.string("symbols.inbox.normal_item_class", ""), loader);
         if (row != null && conversation != null) {
             field(row, schema.string("symbols.inbox.conversation_field", ""),
                     conversation, errors);
@@ -438,19 +330,8 @@ final class SymbolPreflight {
             String builder = schema.string("symbols.me.current_builder_method", "");
             if (builder.isEmpty()) {
                 errors.add("me builder method name missing");
-            } else {
-                boolean matched = false;
-                for (Method method : tabMe.getDeclaredMethods()) {
-                    if (builder.equals(method.getName())
-                            && method.getParameterTypes().length == 1
-                            && List.class.isAssignableFrom(method.getReturnType())) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) {
-                    errors.add(tabMe.getName() + "#" + builder + " builder shape changed");
-                }
+            } else if (!hasListBuilder(tabMe, builder)) {
+                errors.add(tabMe.getName() + "#" + builder + " builder shape changed");
             }
             String fullZinstant = schema.string("symbols.me.full_zinstant_predicate_method", "");
             if (!fullZinstant.isEmpty()) {
@@ -466,6 +347,16 @@ final class SymbolPreflight {
         return errors.isEmpty();
     }
 
+    private static boolean hasListBuilder(Class<?> owner, String name) {
+        for (Method method : owner.getDeclaredMethods()) {
+            if (name.equals(method.getName()) && method.getParameterTypes().length == 1
+                    && List.class.isAssignableFrom(method.getReturnType())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void present(String name, String label, List<String> errors) {
         if (name == null || name.isEmpty()) {
             errors.add(label + " name missing");
@@ -474,8 +365,8 @@ final class SymbolPreflight {
 
     private static boolean checkBottomTabs(SymbolProfile schema, ClassLoader loader,
                                            List<String> errors) {
-        JSONObject bottom = schema.root.optJSONObject("symbols") == null ? null
-                : schema.root.optJSONObject("symbols").optJSONObject("bottom_tabs");
+        JSONObject bottom = schema.root().optJSONObject("symbols") == null ? null
+                : schema.root().optJSONObject("symbols").optJSONObject("bottom_tabs");
         JSONArray definitions = bottom == null ? null : bottom.optJSONArray("current_tab_symbols");
         if (definitions == null || definitions.length() == 0) {
             errors.add("symbols.bottom_tabs.current_tab_symbols unavailable");
@@ -694,20 +585,6 @@ final class SymbolPreflight {
         }
     }
 
-    /** Live check: the resolved chat repository declares both send shapes. */
-    static void checkChatRepository(Class<?> repository, String ackMethod, String typingMethod,
-                                    List<String> errors) {
-        checkChatRepository(repository, ackMethod, repository, typingMethod, errors);
-    }
-
-    /** Live check: direct seen-ack on repository plus legacy or use-case typing sender. */
-    static void checkChatRepository(Class<?> repository, String ackMethod, Class<?> typingOwner,
-                                    String typingMethod, List<String> errors) {
-        checkChatAck(repository, ackMethod, errors);
-        boolean splitOwner = typingOwner != null && repository != null && typingOwner != repository;
-        checkChatTyping(typingOwner, typingMethod, splitOwner, errors);
-    }
-
     /** Loads a class, returning null without recording an error when it is absent. */
     private static Class<?> tryLoad(String name, ClassLoader loader) {
         if (name == null || name.isEmpty()) {
@@ -778,8 +655,7 @@ final class SymbolPreflight {
             String instanceMethod = schema.string(
                     "symbols.call_recording.peer_manager_instance_method", "");
             Method instance = declaredMethodInHierarchy(manager, instanceMethod);
-            if (instance == null || instance.getParameterTypes().length != 0
-                    || !Modifier.isStatic(instance.getModifiers())) {
+            if (!isStaticAccessor(instance)) {
                 errors.add(manager.getName() + "#" + instanceMethod
                         + " static accessor missing");
             }
@@ -809,9 +685,7 @@ final class SymbolPreflight {
     static boolean checkDexkitDeletedGroup(ClassLoader loader, String className,
                                            String fieldName, String methodName,
                                            List<String> errors) {
-        if (className == null || className.isEmpty()
-                || fieldName == null || fieldName.isEmpty()
-                || methodName == null || methodName.isEmpty()) {
+        if (anyEmpty(className, fieldName, methodName)) {
             errors.add("deleted-group anchors incomplete");
             return false;
         }
@@ -863,8 +737,7 @@ final class SymbolPreflight {
             String instance = schema.string(
                     "symbols.inbox.friend_manager_instance_method", "");
             Method accessor = declaredMethodInHierarchy(manager, instance);
-            if (accessor == null || accessor.getParameterTypes().length != 0
-                    || !Modifier.isStatic(accessor.getModifiers())) {
+            if (!isStaticAccessor(accessor)) {
                 errors.add(manager.getName() + "#" + instance + " static accessor missing");
             }
             List<String> follows = schema.strings(
@@ -1061,9 +934,7 @@ final class SymbolPreflight {
     static boolean checkDexkitMediaState(ClassLoader loader, String stateClass,
                                         String classifierClass, String classifierMethod,
                                         List<String> errors) {
-        if (stateClass == null || stateClass.isEmpty() || classifierClass == null
-                || classifierClass.isEmpty() || classifierMethod == null
-                || classifierMethod.isEmpty()) {
+        if (anyEmpty(stateClass, classifierClass, classifierMethod)) {
             errors.add("media state anchors incomplete");
             return false;
         }
@@ -1109,9 +980,7 @@ final class SymbolPreflight {
     static boolean checkDexkitAdtimaGates(ClassLoader loader,
             String windowClass, String windowMethod, String trackingClass, String trackingMethod,
             List<String> errors) {
-        if (windowClass == null || windowClass.isEmpty() || windowMethod == null
-                || windowMethod.isEmpty() || trackingClass == null || trackingClass.isEmpty()
-                || trackingMethod == null || trackingMethod.isEmpty()) {
+        if (anyEmpty(windowClass, windowMethod, trackingClass, trackingMethod)) {
             errors.add("Adtima gate anchors incomplete");
             return false;
         }
@@ -1125,15 +994,11 @@ final class SymbolPreflight {
 
     private static void checkStaticBooleanNoArgs(ClassLoader loader, String className,
                                                   String methodName, List<String> errors) {
-        try {
-            Class<?> owner = Class.forName(className, false, loader);
-            Method method = owner.getDeclaredMethod(methodName);
-            if (!Modifier.isStatic(method.getModifiers())
-                    || method.getReturnType() != Boolean.TYPE) {
-                errors.add(className + "#" + methodName + " is not static boolean()");
-            }
-        } catch (Throwable throwable) {
+        Method method = declaredMethod(tryLoad(className, loader), methodName);
+        if (method == null) {
             errors.add(className + "#" + methodName + " signature missing");
+        } else if (!Modifier.isStatic(method.getModifiers()) || method.getReturnType() != Boolean.TYPE) {
+            errors.add(className + "#" + methodName + " is not static boolean()");
         }
     }
 
@@ -1148,18 +1013,14 @@ final class SymbolPreflight {
     static boolean checkDexkitCallPeer(ClassLoader loader, String className, String accessor,
                                        String containerField, String handleField,
                                        List<String> errors) {
-        if (className == null || className.isEmpty() || accessor == null || accessor.isEmpty()
-                || containerField == null || containerField.isEmpty()
-                || handleField == null || handleField.isEmpty()) {
+        if (anyEmpty(className, accessor, containerField, handleField)) {
             errors.add("call peer anchors incomplete");
             return false;
         }
         try {
             Class<?> manager = Class.forName(className, false, loader);
             Method instance = declaredMethodInHierarchy(manager, accessor);
-            if (instance == null || instance.getParameterTypes().length != 0
-                    || !Modifier.isStatic(instance.getModifiers())
-                    || instance.getReturnType() != manager) {
+            if (!isStaticAccessor(instance) || instance.getReturnType() != manager) {
                 errors.add(className + "#" + accessor + " static self accessor missing");
                 return false;
             }
@@ -1179,6 +1040,11 @@ final class SymbolPreflight {
             errors.add(familyError("call_peer", throwable));
             return false;
         }
+    }
+
+    private static boolean isStaticAccessor(Method method) {
+        return method != null && method.getParameterTypes().length == 0
+                && Modifier.isStatic(method.getModifiers());
     }
 
     private static Method declaredMethodInHierarchy(Class<?> owner, String name) {
@@ -1288,13 +1154,7 @@ final class SymbolPreflight {
      */
     static boolean checkDexkitMeBuilder(ClassLoader loader, String builderMethod,
                                         List<String> errors) {
-        Class<?> tabMe;
-        try {
-            tabMe = load("com.zing.zalo.ui.maintab.me.TabMeView", loader, errors);
-        } catch (Throwable throwable) {
-            errors.add("TabMeView missing");
-            return false;
-        }
+        Class<?> tabMe = load("com.zing.zalo.ui.maintab.me.TabMeView", loader, errors);
         if (tabMe == null) {
             return false;
         }
@@ -1302,17 +1162,7 @@ final class SymbolPreflight {
             errors.add("TabMeView builder name missing");
             return false;
         }
-        int matches = 0;
-        for (Method method : tabMe.getDeclaredMethods()) {
-            if (!builderMethod.equals(method.getName())) {
-                continue;
-            }
-            if (method.getParameterTypes().length == 1
-                    && List.class.isAssignableFrom(method.getReturnType())) {
-                matches++;
-            }
-        }
-        if (matches == 0) {
+        if (!hasListBuilder(tabMe, builderMethod)) {
             errors.add("TabMeView#" + builderMethod + " builder shape changed");
         }
         return errors.isEmpty();
@@ -1373,17 +1223,17 @@ final class SymbolPreflight {
                 errors.add(database.getName() + " accessor name missing");
                 continue;
             }
-            try {
-                Method method = database.getDeclaredMethod(name);
-                Class<?> returns = method.getReturnType();
-                if (returns == Void.TYPE || returns.isPrimitive()
-                        || returns.getName().startsWith("java.")
-                        || returns.getName().startsWith("android.")
-                        || returns.getName().startsWith("androidx.")) {
-                    errors.add(database.getName() + "#" + name + " accessor shape changed");
-                }
-            } catch (Throwable throwable) {
+            Method method = declaredMethod(database, name);
+            if (method == null) {
                 errors.add(database.getName() + "#" + name + " accessor missing");
+                continue;
+            }
+            Class<?> returns = method.getReturnType();
+            if (returns == Void.TYPE || returns.isPrimitive()
+                    || returns.getName().startsWith("java.")
+                    || returns.getName().startsWith("android.")
+                    || returns.getName().startsWith("androidx.")) {
+                errors.add(database.getName() + "#" + name + " accessor shape changed");
             }
         }
         return errors.isEmpty();
@@ -1394,16 +1244,8 @@ final class SymbolPreflight {
         Class<?> owner = load(schema.string("symbols.backup.interval_reader_class", ""),
                 loader, errors);
         if (owner != null) {
-            String name = schema.string("symbols.backup.interval_reader_method", "");
-            try {
-                Method method = owner.getDeclaredMethod(name,
-                        Long.TYPE, Boolean.TYPE, String.class);
-                if (method.getReturnType() != Long.TYPE || !Modifier.isStatic(method.getModifiers())) {
-                    errors.add(owner.getName() + "#" + name + " shape changed");
-                }
-            } catch (Throwable throwable) {
-                errors.add(owner.getName() + "#" + name + " signature changed");
-            }
+            staticMethod(owner, schema.string("symbols.backup.interval_reader_method", ""),
+                    Long.TYPE, " shape changed", errors, Long.TYPE, Boolean.TYPE, String.class);
         }
         return errors.isEmpty();
     }
@@ -1421,16 +1263,8 @@ final class SymbolPreflight {
         Class<?> companion = load(schema.string("symbols.webview.companion_class", ""),
                 loader, errors);
         if (webView != null) {
-            String transform = schema.string("symbols.webview.redirect_transform_method", "");
-            try {
-                Method method = webView.getDeclaredMethod(transform, android.net.Uri.class);
-                if (method.getReturnType() != android.net.Uri.class
-                        || !Modifier.isStatic(method.getModifiers())) {
-                    errors.add(webView.getName() + "#" + transform + " shape changed");
-                }
-            } catch (Throwable throwable) {
-                errors.add(webView.getName() + "#" + transform + " signature changed");
-            }
+            staticMethod(webView, schema.string("symbols.webview.redirect_transform_method", ""),
+                    android.net.Uri.class, " shape changed", errors, android.net.Uri.class);
         }
         if (companion != null) {
             String dispatch = schema.string("symbols.webview.open_dispatch_method", "");
@@ -1476,13 +1310,11 @@ final class SymbolPreflight {
             errors.add(owner.getName() + " field name missing");
             return;
         }
-        try {
-            Field field = owner.getDeclaredField(name);
-            if (type != null && field.getType() != type) {
-                errors.add(owner.getName() + "#" + name + " field type changed");
-            }
-        } catch (Throwable throwable) {
+        Field field = declaredField(owner, name);
+        if (field == null) {
             errors.add(owner.getName() + "#" + name + " field missing");
+        } else if (type != null && field.getType() != type) {
+            errors.add(owner.getName() + "#" + name + " field type changed");
         }
     }
 
@@ -1525,13 +1357,11 @@ final class SymbolPreflight {
             errors.add(owner.getName() + " method name missing");
             return;
         }
-        try {
-            Method method = owner.getDeclaredMethod(name, parameterTypes);
-            if (method.getReturnType() != returnType) {
-                errors.add(owner.getName() + "#" + name + " return type changed");
-            }
-        } catch (Throwable throwable) {
+        Method method = declaredMethod(owner, name, parameterTypes);
+        if (method == null) {
             errors.add(owner.getName() + "#" + name + " signature changed");
+        } else if (method.getReturnType() != returnType) {
+            errors.add(owner.getName() + "#" + name + " return type changed");
         }
     }
 
@@ -1541,205 +1371,89 @@ final class SymbolPreflight {
             errors.add(owner.getName() + " method name missing");
             return;
         }
-        try {
-            Method method = owner.getDeclaredMethod(name, parameterTypes);
-            if (method.getReturnType() != returnType
-                    || !Modifier.isStatic(method.getModifiers())) {
-                errors.add(owner.getName() + "#" + name + " static signature changed");
-            }
-        } catch (Throwable throwable) {
+        staticMethod(owner, name, returnType, " static signature changed", errors, parameterTypes);
+    }
+
+    private static void staticMethod(Class<?> owner, String name, Class<?> returnType, String changed,
+                                     List<String> errors, Class<?>... parameterTypes) {
+        Method method = declaredMethod(owner, name, parameterTypes);
+        if (method == null) {
             errors.add(owner.getName() + "#" + name + " signature changed");
+        } else if (method.getReturnType() != returnType || !Modifier.isStatic(method.getModifiers())) {
+            errors.add(owner.getName() + "#" + name + changed);
         }
     }
 
-    static final class Result {
-        final java.util.EnumMap<com.ez.zalopatch.DexKitVideoAdsFingerprint.Route, Boolean> videoAds =
-                new java.util.EnumMap<>(com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.class);
-        final java.util.EnumMap<com.ez.zalopatch.DexKitVideoAdsFingerprint.Route, List<String>> videoAdsErrors =
-                new java.util.EnumMap<>(com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.class);
+    private static Method declaredMethod(Class<?> owner, String name, Class<?>... parameterTypes) {
+        try {
+            return owner.getDeclaredMethod(name, parameterTypes);
+        } catch (Throwable missing) {
+            return null;
+        }
+    }
 
-        Result() {
-            for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
-                    : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
-                videoAds.put(route, false);
-                videoAdsErrors.put(route, new ArrayList<>());
+    private static Field declaredField(Class<?> owner, String name) {
+        try {
+            return owner.getDeclaredField(name);
+        } catch (Throwable missing) {
+            return null;
+        }
+    }
+
+    private static boolean anyEmpty(String... names) {
+        for (String name : names) {
+            if (name == null || name.isEmpty()) return true;
+        }
+        return false;
+    }
+
+    static final class Result {
+        private final EnumSet<PreflightFamily> resolved = EnumSet.noneOf(PreflightFamily.class);
+        private final EnumMap<PreflightFamily, List<String>> errors = new EnumMap<>(PreflightFamily.class);
+
+        boolean ok(PreflightFamily family) {
+            return resolved.contains(family);
+        }
+
+        Set<PreflightFamily> families() {
+            return EnumSet.copyOf(resolved);
+        }
+
+        void set(PreflightFamily family, boolean ok) {
+            if (ok) {
+                resolved.add(family);
+                errors(family).clear();
+            } else {
+                resolved.remove(family);
             }
         }
 
-        boolean inboxMedia;
-        boolean inboxCategories;
-        boolean me;
-        boolean bottomTabs;
-        boolean zinstantMessage;
-        boolean zinstantFeed;
-        boolean statusPrivacySeen;
-        boolean statusPrivacyTyping;
-        boolean statusPrivacyOnline;
-        boolean storySeen;
-        boolean storySuggested;
-        boolean passcodeGrace;
-        boolean backupScheduled;
-        boolean webviewExternalize;
-        boolean telemetryDao;
-        boolean remoteConfig;
-        boolean callRecording;
-        boolean inboxRows;
-        boolean bottomTabsSymbols;
-        boolean chatReaction;
-        boolean zinstantNetwork;
-        boolean zinstantScript;
-        boolean originalPhoto;
-        boolean adtima;
-        boolean storyAds;
-        boolean reactionSend;
-        boolean recall;
-        boolean miniChat;
-        boolean translation;
-        boolean notifications;
-        boolean updatePopups;
-        boolean callConfirm;
-        boolean conversationProtection;
-        boolean chatLimits;
-        boolean saveMedia;
-        final List<String> inboxMediaErrors = new ArrayList<>();
-        final List<String> inboxCategoryErrors = new ArrayList<>();
-        final List<String> meErrors = new ArrayList<>();
-        final List<String> bottomErrors = new ArrayList<>();
-        final List<String> zinstantMessageErrors = new ArrayList<>();
-        final List<String> zinstantFeedErrors = new ArrayList<>();
-        final List<String> statusPrivacySeenErrors = new ArrayList<>();
-        final List<String> statusPrivacyTypingErrors = new ArrayList<>();
-        final List<String> statusPrivacyOnlineErrors = new ArrayList<>();
-        final List<String> storySeenErrors = new ArrayList<>();
-        final List<String> storySuggestedErrors = new ArrayList<>();
-        final List<String> passcodeGraceErrors = new ArrayList<>();
-        final List<String> backupScheduledErrors = new ArrayList<>();
-        final List<String> webviewErrors = new ArrayList<>();
-        final List<String> telemetryDaoErrors = new ArrayList<>();
-        final List<String> remoteConfigErrors = new ArrayList<>();
-        final List<String> inboxRowsErrors = new ArrayList<>();
-        final List<String> bottomTabsSymbolsErrors = new ArrayList<>();
-        final List<String> chatReactionErrors = new ArrayList<>();
-        final List<String> zinstantNetworkErrors = new ArrayList<>();
-        final List<String> zinstantScriptErrors = new ArrayList<>();
-        final List<String> zinstantSymbolsErrors = new ArrayList<>();
-        final List<String> callRecordingErrors = new ArrayList<>();
-        final List<String> originalPhotoErrors = new ArrayList<>();
-        final List<String> adtimaErrors = new ArrayList<>();
-        final List<String> storyAdsErrors = new ArrayList<>();
-        final List<String> reactionSendErrors = new ArrayList<>();
-        final List<String> recallErrors = new ArrayList<>();
-        final List<String> miniChatErrors = new ArrayList<>();
-        final List<String> translationErrors = new ArrayList<>();
-        final List<String> notificationsErrors = new ArrayList<>();
-        final List<String> updatePopupsErrors = new ArrayList<>();
-        final List<String> callConfirmErrors = new ArrayList<>();
-        final List<String> conversationProtectionErrors = new ArrayList<>();
-        final List<String> chatLimitsErrors = new ArrayList<>();
-        final List<String> saveMediaErrors = new ArrayList<>();
-
-        boolean zinstantSymbols() {
-            return zinstantNetwork && zinstantScript;
+        List<String> errors(PreflightFamily family) {
+            return errors.computeIfAbsent(family, ignored -> new ArrayList<>());
         }
 
-        String reason(List<String> errors) {
-            return errors.isEmpty() ? "structural preflight failed" : String.join("; ", errors);
+        String reason(PreflightFamily... families) {
+            List<String> all = new ArrayList<>();
+            for (PreflightFamily family : families) all.addAll(errors(family));
+            return all.isEmpty() ? "structural preflight failed" : String.join("; ", all);
         }
 
         /** Number of anchor families whose structure resolved, out of {@link #total()}. */
         int resolved() {
-            int count = 0;
-            if (inboxMedia) count++;
-            if (inboxCategories) count++;
-            if (me) count++;
-            if (bottomTabs) count++;
-            if (zinstantMessage) count++;
-            if (zinstantFeed) count++;
-            if (statusPrivacySeen) count++;
-            if (statusPrivacyTyping) count++;
-            if (statusPrivacyOnline) count++;
-            if (storySeen) count++;
-            if (storySuggested) count++;
-            if (passcodeGrace) count++;
-            if (backupScheduled) count++;
-            if (webviewExternalize) count++;
-            if (telemetryDao) count++;
-            if (remoteConfig) count++;
-            if (callRecording) count++;
-            if (inboxRows) count++;
-            if (bottomTabsSymbols) count++;
-            if (chatReaction) count++;
-            if (zinstantNetwork) count++;
-            if (zinstantScript) count++;
-            if (originalPhoto) count++;
-            if (adtima) count++;
-            if (storyAds) count++;
-            if (reactionSend) count++;
-            if (recall) count++;
-            if (miniChat) count++;
-            if (translation) count++;
-            if (notifications) count++;
-            if (updatePopups) count++;
-            if (callConfirm) count++;
-            if (conversationProtection) count++;
-            if (chatLimits) count++;
-            if (saveMedia) count++;
-            for (Boolean resolved : videoAds.values()) if (Boolean.TRUE.equals(resolved)) count++;
-            return count;
+            return resolved.size();
         }
 
         int total() {
-            return 35 + com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values().length;
+            return PreflightFamily.values().length;
         }
 
         /** Per-family outcome, for a probe row that has to be read without the source at hand. */
         String breakdown() {
-            StringBuilder value = new StringBuilder();
-            append(value, "inbox_media", inboxMedia);
-            append(value, "inbox_categories", inboxCategories);
-            append(value, "me", me);
-            append(value, "bottom_tabs", bottomTabs);
-            append(value, "zinstant_message", zinstantMessage);
-            append(value, "zinstant_feed", zinstantFeed);
-            append(value, "status_privacy_seen", statusPrivacySeen);
-            append(value, "status_privacy_typing", statusPrivacyTyping);
-            append(value, "status_privacy_online", statusPrivacyOnline);
-            append(value, "story_seen", storySeen);
-            append(value, "story_suggested", storySuggested);
-            append(value, "passcode_grace", passcodeGrace);
-            append(value, "backup_scheduled", backupScheduled);
-            append(value, "webview_externalize", webviewExternalize);
-            append(value, "telemetry_dao", telemetryDao);
-            append(value, "remote_config", remoteConfig);
-            append(value, "call_recording", callRecording);
-            append(value, "inbox_rows", inboxRows);
-            append(value, "bottom_tabs_symbols", bottomTabsSymbols);
-            append(value, "chat_reaction", chatReaction);
-            append(value, "zinstant_network", zinstantNetwork);
-            append(value, "zinstant_script", zinstantScript);
-            append(value, "original_photo", originalPhoto);
-            append(value, "adtima", adtima);
-            append(value, "story_ads", storyAds);
-            append(value, "reaction_send", reactionSend);
-            append(value, "recall", recall);
-            append(value, "mini_chat", miniChat);
-            append(value, "translation", translation);
-            append(value, "notifications", notifications);
-            append(value, "update_popups", updatePopups);
-            append(value, "call_confirm", callConfirm);
-            append(value, "conversation_protection", conversationProtection);
-            append(value, "chat_limits", chatLimits);
-            append(value, "save_media", saveMedia);
-            for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
-                    : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
-                append(value, route.family(), Boolean.TRUE.equals(videoAds.get(route)));
+            StringJoiner value = new StringJoiner(" ");
+            for (PreflightFamily family : PreflightFamily.values()) {
+                value.add(family.id + (ok(family) ? "=ok" : "=no"));
             }
             return value.toString();
-        }
-
-        private static void append(StringBuilder value, String name, boolean resolved) {
-            if (value.length() > 0) value.append(' ');
-            value.append(name).append('=').append(resolved ? "ok" : "no");
         }
     }
 }

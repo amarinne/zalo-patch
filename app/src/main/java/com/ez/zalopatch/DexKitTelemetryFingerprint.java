@@ -1,6 +1,5 @@
 package com.ez.zalopatch;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,7 +26,7 @@ import java.util.Set;
  *       accessors overall, or the family stays unavailable.</li>
  * </ol>
  *
- * <p>Dependency-free: hits arrive as plain shapes; the table linkage discriminates.
+ * <p>The table linkage discriminates.
  */
 public final class DexKitTelemetryFingerprint {
     public static final String ANCHOR_EVENT_ACCESSOR =
@@ -48,19 +47,6 @@ public final class DexKitTelemetryFingerprint {
     private DexKitTelemetryFingerprint() {
     }
 
-    /** One accessor-shaped method hit. */
-    public static final class AccessorHit {
-        public final String owner;
-        public final String name;
-        public final String returnType;
-
-        public AccessorHit(String owner, String name, String returnType) {
-            this.owner = owner == null ? "" : owner;
-            this.name = name == null ? "" : name;
-            this.returnType = returnType == null ? "" : returnType;
-        }
-    }
-
     /** Table label to stable table name, in fixed order. */
     public static Map<String, String> labelTables() {
         LinkedHashMap<String, String> tables = new LinkedHashMap<>();
@@ -73,72 +59,25 @@ public final class DexKitTelemetryFingerprint {
 
     /** Anchor path for one table label. */
     public static String anchorForLabel(String label) {
-        if ("event".equals(label)) {
-            return ANCHOR_EVENT_ACCESSOR;
-        }
-        if ("screen".equals(label)) {
-            return ANCHOR_SCREEN_ACCESSOR;
-        }
-        if ("session".equals(label)) {
-            return ANCHOR_SESSION_ACCESSOR;
-        }
-        if ("view".equals(label)) {
-            return ANCHOR_VIEW_ACCESSOR;
-        }
-        return "";
+        return switch (label) {
+            case "event" -> ANCHOR_EVENT_ACCESSOR;
+            case "screen" -> ANCHOR_SCREEN_ACCESSOR;
+            case "session" -> ANCHOR_SESSION_ACCESSOR;
+            case "view" -> ANCHOR_VIEW_ACCESSOR;
+            default -> "";
+        };
     }
 
     /** True when the return type can be a DAO type (mirrors looksLikeDaoAccessor). */
     public static boolean isDaoReturnType(String returnType) {
-        String normalized = normalize(returnType);
-        if (normalized.isEmpty() || "void".equals(normalized)) {
+        String normalized = DexMethod.normalizeType(returnType);
+        if (normalized.length() < 2 || normalized.contains("(") || DexMethod.isPrimitive(normalized)) {
             return false;
-        }
-        if (normalized.length() == 1 || normalized.contains("(")) {
-            return false;
-        }
-        switch (normalized) {
-            case "boolean":
-            case "byte":
-            case "char":
-            case "short":
-            case "int":
-            case "long":
-            case "float":
-            case "double":
-                return false;
-            default:
-                break;
         }
         return !normalized.startsWith("java.")
                 && !normalized.startsWith("android.")
                 && !normalized.startsWith("androidx.")
                 && !normalized.startsWith("kotlin.");
-    }
-
-    /** Normalizes JVM descriptors to dotted form; readable names pass through. */
-    public static String normalize(String type) {
-        if (type == null || type.isEmpty()) {
-            return "";
-        }
-        if (type.charAt(0) == 'L' && type.endsWith(";")) {
-            return type.substring(1, type.length() - 1).replace('/', '.');
-        }
-        if (type.length() == 1) {
-            switch (type.charAt(0)) {
-                case 'V': return "void";
-                case 'Z': return "boolean";
-                case 'B': return "byte";
-                case 'C': return "char";
-                case 'S': return "short";
-                case 'I': return "int";
-                case 'J': return "long";
-                case 'F': return "float";
-                case 'D': return "double";
-                default: break;
-            }
-        }
-        return type;
     }
 
     /**
@@ -150,7 +89,7 @@ public final class DexKitTelemetryFingerprint {
      * only bare identifiers, and hook/preflight consumers call
      * {@code getDeclaredMethod} on the stable owner class.
      */
-    public static Map<String, String> evaluate(List<AccessorHit> accessors,
+    public static Map<String, String> evaluate(List<DexMethod> accessors,
                                                Map<String, Set<String>> tableUsers) {
         Map<String, String> diagnosis = diagnose(accessors, tableUsers);
         Map<String, String> resolved = new LinkedHashMap<>();
@@ -176,8 +115,9 @@ public final class DexKitTelemetryFingerprint {
      * {@code missing_table}, {@code no_candidates}, {@code ambiguous}, or
      * {@code duplicate} (all labels resolved but two share one accessor).
      */
-    public static Map<String, String> diagnose(List<AccessorHit> accessors,
-                                              Map<String, Set<String>> tableUsers) {        Map<String, String> diagnosis = new LinkedHashMap<>();
+    public static Map<String, String> diagnose(List<DexMethod> accessors,
+                                              Map<String, Set<String>> tableUsers) {
+        Map<String, String> diagnosis = new LinkedHashMap<>();
         if (accessors == null || tableUsers == null) {
             for (String label : labelTables().keySet()) {
                 diagnosis.put(label, "no_candidates");
@@ -193,19 +133,19 @@ public final class DexKitTelemetryFingerprint {
             }
             String match = null;
             boolean ambiguous = false;
-            for (AccessorHit accessor : accessors) {
-                if (accessor == null || !OWNER_DB_IMPL.equals(accessor.owner)) {
+            for (DexMethod accessor : accessors) {
+                if (!OWNER_DB_IMPL.equals(accessor.owner())) {
                     continue;
                 }
-                if (!isDaoReturnType(accessor.returnType)) {
+                if (!isDaoReturnType(accessor.returnType())) {
                     continue;
                 }
-                if (users.contains(normalize(accessor.returnType))) {
+                if (users.contains(DexMethod.normalizeType(accessor.returnType()))) {
                     if (match != null) {
                         ambiguous = true;
                         break;
                     }
-                    match = accessor.owner + "#" + accessor.name;
+                    match = accessor.identity();
                 }
             }
             if (ambiguous) {

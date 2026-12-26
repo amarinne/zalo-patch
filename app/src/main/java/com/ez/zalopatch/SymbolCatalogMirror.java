@@ -21,7 +21,7 @@ final class SymbolCatalogMirror {
         // Verified immutable catalog content is shared; only the property key stays scoped.
         SymbolCatalogContract.Entry entry = SymbolCatalogCache.load(
                 HostPackages.base(context), versionCode);
-        return entry == null ? "-" : encode(entry.sequence, entry.profileJson);
+        return entry == null ? "-" : encode(entry.sequence(), entry.profileJson());
     }
 
     static void syncLegacy(Context context, long versionCode) {
@@ -30,7 +30,7 @@ final class SymbolCatalogMirror {
             // still scoped so a clone never overwrites the original's mirror.
             SymbolCatalogContract.Entry entry = SymbolCatalogCache.load(
                     HostPackages.base(context), versionCode);
-            String value = entry == null ? "-" : encode(entry.sequence, entry.profileJson);
+            String value = entry == null ? "-" : encode(entry.sequence(), entry.profileJson());
             String hostPackage = HostPackages.transportHost(context);
             if (value.equals(SettingsPropertyMirror.readBlob(hostPackage, MIRROR_KEY))) {
                 return;
@@ -72,7 +72,7 @@ final class SymbolCatalogMirror {
             }
             SymbolProfile active = SymbolProfile.select(profileJson,
                     "Remote catalog " + sequence + " mirror", versionCode);
-            return active.valid ? active : null;
+            return active.valid() ? active : null;
         } catch (Exception ignored) {
             return null;
         }

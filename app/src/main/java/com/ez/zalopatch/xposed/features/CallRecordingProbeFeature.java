@@ -114,13 +114,10 @@ public final class CallRecordingProbeFeature extends Feature {
 
     private int hookActivityMethod(final Class<?> activityClass, final String methodName) {
         List<XpHooks.Handle> hooks = XpHooks.hookAllMethods(FEATURE_LIFECYCLE, activityClass,
-                methodName, new XpHooks.After() {
-                    @Override
-                    public void after(XpHooks.HookParam param) {
-                        SelfCheckRegistry.incrementHit(FEATURE_LIFECYCLE,
-                                activityClass.getName() + "#" + methodName,
-                                "event=" + methodName);
-                    }
+                methodName, (XpHooks.After) param -> {
+                    SelfCheckRegistry.incrementHit(FEATURE_LIFECYCLE,
+                            activityClass.getName() + "#" + methodName,
+                            "event=" + methodName);
                 });
         return hooks.size();
     }
@@ -131,24 +128,21 @@ public final class CallRecordingProbeFeature extends Feature {
             return 0;
         }
         List<XpHooks.Handle> hooks = XpHooks.hookAllMethods(FEATURE_LIFECYCLE, peerClass,
-                methodName, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (param.args == null) {
-                            return;
-                        }
-                        for (Object arg : param.args) {
-                            if (arg != null && isCallbackClass(arg.getClass())) {
-                                hookCallbackClass(arg.getClass());
-                                SelfCheckRegistry.markInstalled(FEATURE_LIFECYCLE,
-                                        arg.getClass().getName() + " call callbacks", 1);
-                                int audioHooks = audioHookCount();
-                                if (audioHooks > 0) {
-                                    SelfCheckRegistry.markInstalled(FEATURE_AUDIO,
-                                            "CallCallback in/out stream metadata", audioHooks);
-                                }
-                                return;
+                methodName, (XpHooks.Before) param -> {
+                    if (param.args == null) {
+                        return;
+                    }
+                    for (Object arg : param.args) {
+                        if (arg != null && isCallbackClass(arg.getClass())) {
+                            hookCallbackClass(arg.getClass());
+                            SelfCheckRegistry.markInstalled(FEATURE_LIFECYCLE,
+                                    arg.getClass().getName() + " call callbacks", 1);
+                            int audioHooks = audioHookCount();
+                            if (audioHooks > 0) {
+                                SelfCheckRegistry.markInstalled(FEATURE_AUDIO,
+                                        "CallCallback in/out stream metadata", audioHooks);
                             }
+                            return;
                         }
                     }
                 });
@@ -168,13 +162,10 @@ public final class CallRecordingProbeFeature extends Feature {
 
     private int hookStreamRegistrationMethod(final Class<?> peerClass, final String methodName) {
         List<XpHooks.Handle> hooks = XpHooks.hookAllMethods(FEATURE_STREAM_REGISTRATION,
-                peerClass, methodName, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        SelfCheckRegistry.incrementHit(FEATURE_STREAM_REGISTRATION,
-                                peerClass.getName() + "#" + methodName,
-                                streamRegistrationDetail(methodName, param.args));
-                    }
+                peerClass, methodName, (XpHooks.Before) param -> {
+                    SelfCheckRegistry.incrementHit(FEATURE_STREAM_REGISTRATION,
+                            peerClass.getName() + "#" + methodName,
+                            streamRegistrationDetail(methodName, param.args));
                 });
         return hooks.size();
     }
@@ -216,18 +207,15 @@ public final class CallRecordingProbeFeature extends Feature {
     }
 
     private XpHooks.Before callbackHook(final Method method) {
-        return new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                String methodName = method.getName();
-                String target = method.getDeclaringClass().getName() + "#" + methodName;
-                if (AUDIO_METHODS.contains(methodName)) {
-                    reportAudioShape(methodName, target, param.args);
-                    return;
-                }
-                SelfCheckRegistry.incrementHit(FEATURE_LIFECYCLE, target,
-                        lifecycleDetail(methodName, param.args));
+        return param -> {
+            String methodName = method.getName();
+            String target = method.getDeclaringClass().getName() + "#" + methodName;
+            if (AUDIO_METHODS.contains(methodName)) {
+                reportAudioShape(methodName, target, param.args);
+                return;
             }
+            SelfCheckRegistry.incrementHit(FEATURE_LIFECYCLE, target,
+                    lifecycleDetail(methodName, param.args));
         };
     }
 

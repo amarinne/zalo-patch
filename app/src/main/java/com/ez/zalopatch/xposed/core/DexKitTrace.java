@@ -30,26 +30,26 @@ final class DexKitTrace {
         XpLog.i(summary(host, "pilot", status, 1, (System.nanoTime() - started) / 1_000_000L));
         XpLog.i("dexkit_family host=" + host + " build=" + BuildConfig.DEXKIT_BUILD
                 + " family=zinstant source=pilot status=" + status
-                + (entry == null ? "" : " ad=" + entry.adBind + " feed=" + entry.feedBind));
+                + (entry == null ? "" : " ad=" + entry.adBind() + " feed=" + entry.feedBind()));
     }
 
     static void families(DexKitCache.Entry entry, Set<String> scanned) {
         Map<String, StringBuilder> names = new LinkedHashMap<>();
-        entry.extended.forEach((path, value) -> {
+        entry.extended().forEach((path, value) -> {
             String family = DexKitFamilyRetry.familyOf(path);
             if (!family.isEmpty()) {
                 names.computeIfAbsent(family, ignored -> new StringBuilder())
                         .append(path.substring(path.lastIndexOf('.') + 1)).append('=').append(value).append(',');
             }
         });
-        names.put("zinstant", new StringBuilder("ad=").append(entry.adBind)
-                .append(",feed=").append(entry.feedBind));
-        for (Map.Entry<String, DexKitFamilyState.State> item : entry.families.entrySet()) {
+        names.put("zinstant", new StringBuilder("ad=").append(entry.adBind())
+                .append(",feed=").append(entry.feedBind()));
+        for (Map.Entry<String, DexKitFamilyState.State> item : entry.families().entrySet()) {
             String family = item.getKey();
             StringBuilder symbols = names.get(family);
-            XpLog.i("dexkit_family host=" + entry.versionCode + " build=" + BuildConfig.DEXKIT_BUILD
+            XpLog.i("dexkit_family host=" + entry.versionCode() + " build=" + BuildConfig.DEXKIT_BUILD
                     + " family=" + family + " source=" + (scanned.contains(family) ? "scan" : "cache")
-                    + " status=" + item.getValue().status + " attempts=" + item.getValue().attempts
+                    + " status=" + item.getValue().status() + " attempts=" + item.getValue().attempts()
                     + " descriptors=" + (symbols == null ? "-" : symbols));
         }
     }

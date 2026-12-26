@@ -115,20 +115,6 @@ public final class DexKitCallConfirmFingerprint {
         return method;
     }
 
-    public static final class Binding {
-        public final Class<?> presenter;
-        public final Class<?> callTypeEnum;
-        public final Method makeCall;
-        public final Method groupCall;
-        public final Method joinGroupCall;
-
-        Binding(Class<?> presenter, Class<?> callTypeEnum, Method makeCall,
-                Method groupCall, Method joinGroupCall) {
-            this.presenter = presenter;
-            this.callTypeEnum = callTypeEnum;
-            this.makeCall = makeCall;
-            this.groupCall = groupCall;
-            this.joinGroupCall = joinGroupCall;
-        }
-    }
+    public record Binding(Class<?> presenter, Class<?> callTypeEnum, Method makeCall, Method groupCall,
+            Method joinGroupCall) {}
 }

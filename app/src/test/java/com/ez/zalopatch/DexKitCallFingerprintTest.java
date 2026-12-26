@@ -21,10 +21,10 @@ public final class DexKitCallFingerprintTest {
         List<DexKitCallFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("lb2.q1", "onCallAudioState", "onCallState"),
                 candidate("zz0.a"));
-        DexKitCallFingerprint.Resolution resolution =
+        DexMatch<String> resolution =
                 DexKitCallFingerprint.evaluate(candidates);
         assertTrue(resolution.resolved());
-        assertEquals("lb2.q1", resolution.className);
+        assertEquals("lb2.q1", resolution.get());
     }
 
     @Test
@@ -32,10 +32,10 @@ public final class DexKitCallFingerprintTest {
         List<DexKitCallFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("lb2.q1", "onCallAudioState"),
                 candidate("zz0.a", "onCallState"));
-        DexKitCallFingerprint.Resolution resolution =
+        DexMatch<String> resolution =
                 DexKitCallFingerprint.evaluate(candidates);
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_callback_subclass", resolution.status);
+        assertEquals("ambiguous_callback_subclass", resolution.status());
     }
 
     @Test
@@ -43,8 +43,7 @@ public final class DexKitCallFingerprintTest {
         assertFalse(DexKitCallFingerprint.evaluate(
                 Arrays.asList(candidate("zz0.a"))).resolved());
         assertEquals("no_overriding_subclass",
-                DexKitCallFingerprint.evaluate(Arrays.asList(candidate("zz0.a"))).status);
-        assertFalse(DexKitCallFingerprint.evaluate(null).resolved());
+                DexKitCallFingerprint.evaluate(Arrays.asList(candidate("zz0.a"))).status());
         assertFalse(DexKitCallFingerprint.evaluate(new ArrayList<>()).resolved());
     }
 }

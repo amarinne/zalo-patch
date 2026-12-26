@@ -28,8 +28,8 @@ public final class DexKitBudgetScopeTest {
     public void freshScopeIsAlwaysAllowed() {
         DexKitPilotPolicy.ScanState state = DexKitPilotPolicy.evaluateBudget(
                 "old-scope", 3, 1000L, 0L, SCOPE_A, 2000L);
-        assertTrue(state.allowed);
-        assertEquals(0, state.failures);
+        assertTrue(state.allowed());
+        assertEquals(0, state.failures());
     }
 
     @Test
@@ -37,15 +37,15 @@ public final class DexKitBudgetScopeTest {
         long now = 10_000L;
         DexKitPilotPolicy.ScanState attempt =
                 DexKitPilotPolicy.evaluateBudget(SCOPE_A, 2, now - 1000L, 0L, SCOPE_A, now);
-        assertTrue(attempt.allowed);
+        assertTrue(attempt.allowed());
         DexKitPilotPolicy.ScanState blocked =
                 DexKitPilotPolicy.evaluateBudget(SCOPE_A, 3, now - 1000L, 0L, SCOPE_A, now);
-        assertFalse(blocked.allowed);
-        assertEquals(3, blocked.failures);
-        assertEquals("retry budget exhausted", blocked.reason);
+        assertFalse(blocked.allowed());
+        assertEquals(3, blocked.failures());
+        assertEquals("retry budget exhausted", blocked.reason());
         DexKitPilotPolicy.ScanState expired = DexKitPilotPolicy.evaluateBudget(SCOPE_A, 3,
                 now - DexKitPilotPolicy.FAILURE_BACKOFF_MS - 1L, 0L, SCOPE_A, now);
-        assertTrue(expired.allowed);
+        assertTrue(expired.allowed());
     }
 
     @Test
@@ -53,17 +53,17 @@ public final class DexKitBudgetScopeTest {
         long now = 10_000L;
         DexKitPilotPolicy.ScanState state = DexKitPilotPolicy.evaluateBudget(
                 SCOPE_A, 1, now - 1000L, now - 1000L, SCOPE_A, now);
-        assertFalse(state.allowed);
-        assertEquals(1, state.failures);
-        assertEquals("scan already in progress", state.reason);
+        assertFalse(state.allowed());
+        assertEquals(1, state.failures());
+        assertEquals("scan already in progress", state.reason());
         DexKitPilotPolicy.ScanState released = DexKitPilotPolicy.evaluateBudget(
                 SCOPE_A, 1, now - 1000L, now - DexKitPilotPolicy.SCAN_MARKER_TTL_MS - 1L, SCOPE_A, now);
-        assertTrue(released.allowed);
+        assertTrue(released.allowed());
     }
 
     @Test
     public void absentScopeNeverAuthorizes() {
-        assertFalse(DexKitPilotPolicy.evaluateBudget(SCOPE_A, 0, 0L, 0L, "", 1000L).allowed);
-        assertFalse(DexKitPilotPolicy.evaluateBudget("", 0, 0L, 0L, null, 1000L).allowed);
+        assertFalse(DexKitPilotPolicy.evaluateBudget(SCOPE_A, 0, 0L, 0L, "", 1000L).allowed());
+        assertFalse(DexKitPilotPolicy.evaluateBudget("", 0, 0L, 0L, null, 1000L).allowed());
     }
 }

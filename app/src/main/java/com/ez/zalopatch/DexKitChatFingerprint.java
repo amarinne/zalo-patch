@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Shared DexKit fingerprint definition for the chat seen/typing repository family.
@@ -19,7 +20,7 @@ import java.util.Map;
  *
  * <p>Exactly one owner class may declare one of each; anything else stays unavailable.
  * The class name and method names are read from the hits, so a rename does not need a
- * remap. Dependency-free: hits arrive as plain shapes; uniqueness decides.
+ * remap.
  */
 public final class DexKitChatFingerprint {
     public static final String ANCHOR_REPOSITORY_CLASS = "symbols.chat.message_repository_class";
@@ -59,112 +60,47 @@ public final class DexKitChatFingerprint {
     private DexKitChatFingerprint() {
     }
 
-    /** One method hit with its parameter types. */
-    public static final class MethodHit {
-        public final String owner;
-        public final String name;
-        public final List<String> paramTypes;
-
-        public MethodHit(String owner, String name, List<String> paramTypes) {
-            this.owner = owner == null ? "" : owner;
-            this.name = name == null ? "" : name;
-            this.paramTypes = paramTypes == null
-                    ? new ArrayList<String>() : new ArrayList<>(paramTypes);
-        }
+    /** The legacy repository's paired direct seen-ack and typing sends. */
+    public record Repository(DexMethod ack, DexMethod typing) {
     }
 
-    /** Resolution outcome: repository class, seen-ack method, and typing owner/method. */
-    public static final class Resolution {
-        public final String repositoryClass;
-        public final String ackMethod;
-        public final String typingClass;
-        public final String typingMethod;
-        public final String status;
-
-        Resolution(String repositoryClass, String ackMethod, String typingClass,
-                   String typingMethod, String status) {
-            this.repositoryClass = repositoryClass == null ? "" : repositoryClass;
-            this.ackMethod = ackMethod == null ? "" : ackMethod;
-            this.typingClass = typingClass == null ? "" : typingClass;
-            this.typingMethod = typingMethod == null ? "" : typingMethod;
-            this.status = status == null ? "" : status;
+    private static Map<String, List<DexMethod>> byOwner(List<DexMethod> hits, List<String> paramTypes) {
+        Map<String, List<DexMethod>> owners = new LinkedHashMap<>();
+        for (DexMethod hit : hits) {
+            if (hit.named() && paramTypes.equals(hit.paramTypes())) {
+                owners.computeIfAbsent(hit.owner(), ignored -> new ArrayList<>()).add(hit);
+            }
         }
-
-        public boolean resolved() {
-            return "resolved".equals(status);
-        }
+        return owners;
     }
 
     /**
      * Resolves the legacy paired repository: the single owner declaring exactly one
      * seen-ack send and exactly one typing send. Zero or several owners stay unavailable.
      */
-    public static Resolution evaluate(List<MethodHit> hits) {
-        if (hits == null || hits.isEmpty()) {
-            return new Resolution("", "", "", "", "no_candidates");
-        }
-        Map<String, List<MethodHit>> ackByOwner = new LinkedHashMap<>();
-        Map<String, List<MethodHit>> typingByOwner = new LinkedHashMap<>();
-        for (MethodHit hit : hits) {
-            if (hit == null || hit.owner.isEmpty()) {
-                continue;
-            }
-            if (ACK_PARAMS.equals(hit.paramTypes)) {
-                ackByOwner.computeIfAbsent(hit.owner, key -> new ArrayList<>()).add(hit);
-            } else if (TYPING_PARAMS.equals(hit.paramTypes)) {
-                typingByOwner.computeIfAbsent(hit.owner, key -> new ArrayList<>()).add(hit);
-            }
-        }
-        List<String> owners = new ArrayList<>();
-        for (String owner : ackByOwner.keySet()) {
-            if (typingByOwner.containsKey(owner)) {
-                owners.add(owner);
-            }
-        }
-        if (owners.isEmpty()) {
-            return new Resolution("", "", "", "", "no_repository");
-        }
-        if (owners.size() > 1) {
-            return new Resolution("", "", "", "", "ambiguous_repository");
-        }
-        String owner = owners.get(0);
-        List<MethodHit> acks = ackByOwner.get(owner);
-        List<MethodHit> typings = typingByOwner.get(owner);
-        if (acks.size() != 1) {
-            return new Resolution("", "", "", "", "ambiguous_ack_method");
-        }
-        if (typings.size() != 1) {
-            return new Resolution("", "", "", "", "ambiguous_typing_method");
-        }
-        return new Resolution(owner, acks.get(0).name, owner, typings.get(0).name, "resolved");
+    public static DexMatch<Repository> evaluate(List<DexMethod> hits) {
+        if (hits.isEmpty()) return DexMatch.none("no_candidates");
+        Map<String, List<DexMethod>> acks = byOwner(hits, ACK_PARAMS);
+        Map<String, List<DexMethod>> typings = byOwner(hits, TYPING_PARAMS);
+        acks.keySet().retainAll(typings.keySet());
+        DexMatch<String> owner = DexMatch.unique(acks.keySet(), "no_repository", "ambiguous_repository");
+        if (!owner.resolved()) return DexMatch.none(owner.status());
+        DexMatch<DexMethod> ack = DexMatch.unique(acks.get(owner.get()), "", "ambiguous_ack_method");
+        DexMatch<DexMethod> typing = DexMatch.unique(typings.get(owner.get()), "", "ambiguous_typing_method");
+        return !ack.resolved() ? DexMatch.none(ack.status())
+                : !typing.resolved() ? DexMatch.none(typing.status())
+                : DexMatch.of(new Repository(ack.get(), typing.get()));
     }
 
     /**
      * Resolves the direct seen-ack repository when typing has moved out to a separate
      * use-case class. Callers must pre-filter hits by the semantic repository log strings.
      */
-    public static Resolution evaluateAck(List<MethodHit> hits) {
-        if (hits == null || hits.isEmpty()) {
-            return new Resolution("", "", "", "", "no_repository");
-        }
-        Map<String, List<MethodHit>> ackByOwner = new LinkedHashMap<>();
-        for (MethodHit hit : hits) {
-            if (hit != null && !hit.owner.isEmpty() && ACK_PARAMS.equals(hit.paramTypes)) {
-                ackByOwner.computeIfAbsent(hit.owner, key -> new ArrayList<>()).add(hit);
-            }
-        }
-        if (ackByOwner.isEmpty()) {
-            return new Resolution("", "", "", "", "no_repository");
-        }
-        if (ackByOwner.size() > 1) {
-            return new Resolution("", "", "", "", "ambiguous_repository");
-        }
-        String owner = ackByOwner.keySet().iterator().next();
-        List<MethodHit> acks = ackByOwner.get(owner);
-        if (acks.size() != 1) {
-            return new Resolution("", "", "", "", "ambiguous_ack_method");
-        }
-        return new Resolution(owner, acks.get(0).name, "", "", "resolved");
+    public static DexMatch<DexMethod> evaluateAck(List<DexMethod> hits) {
+        DexMatch<List<DexMethod>> owner = DexMatch.unique(byOwner(hits, ACK_PARAMS).values(),
+                "no_repository", "ambiguous_repository");
+        return owner.resolved() ? DexMatch.unique(owner.get(), "", "ambiguous_ack_method")
+                : DexMatch.none(owner.status());
     }
 
     /**
@@ -172,41 +108,29 @@ public final class DexKitChatFingerprint {
      * hit whose owner holds a field of the resolved repository and whose `Params` declares
      * the `(String, int, boolean, boolean)` constructor.
      */
-    public static Resolution evaluateTypingUseCase(List<MethodHit> hits, ClassLoader loader,
-                                                   Class<?> repository) {
-        if (hits == null || hits.isEmpty() || loader == null || repository == null) {
-            return new Resolution("", "", "", "", "no_typing_use_case");
-        }
-        String selectedOwner = "";
-        String selectedMethod = "";
-        for (MethodHit hit : hits) {
-            if (hit == null || hit.owner.isEmpty() || hit.name.isEmpty()
-                    || hit.paramTypes.size() != 2 || !"boolean".equals(hit.paramTypes.get(1))) {
-                continue;
-            }
+    public static DexMatch<DexMethod> evaluateTypingUseCase(List<DexMethod> hits, ClassLoader loader,
+                                                           Class<?> repository) {
+        return uniqueIdentity(hits, "no_typing_use_case", "ambiguous_typing_use_case", hit -> {
+            if (hit.paramCount() != 2 || !"boolean".equals(hit.paramTypes().get(1))) return false;
             try {
-                Class<?> owner = Class.forName(hit.owner, false, loader);
-                if (!hasInstanceFieldOfType(owner, repository)) {
-                    continue;
-                }
-                if (typingUseCaseMethod(owner, hit.name, hit.paramTypes.get(0)) == null
-                        || typingMethod(owner, hit.name, true) == null) {
-                    continue;
-                }
+                Class<?> owner = Class.forName(hit.owner(), false, loader);
+                return hasInstanceFieldOfType(owner, repository)
+                        && typingUseCaseMethod(owner, hit.name(), hit.paramTypes().get(0)) != null
+                        && typingMethod(owner, hit.name(), true) != null;
             } catch (Throwable ignored) {
-                continue;
+                return false;
             }
-            if (!selectedOwner.isEmpty()
-                    && (!selectedOwner.equals(hit.owner) || !selectedMethod.equals(hit.name))) {
-                return new Resolution("", "", "", "", "ambiguous_typing_use_case");
-            }
-            selectedOwner = hit.owner;
-            selectedMethod = hit.name;
+        });
+    }
+
+    /** Overloads of one method name count as one candidate. */
+    private static DexMatch<DexMethod> uniqueIdentity(List<DexMethod> hits, String noneStatus,
+                                                      String ambiguousStatus, Predicate<DexMethod> qualifies) {
+        Map<String, DexMethod> matches = new LinkedHashMap<>();
+        for (DexMethod hit : hits) {
+            if (hit.named() && qualifies.test(hit)) matches.putIfAbsent(hit.identity(), hit);
         }
-        if (selectedOwner.isEmpty()) {
-            return new Resolution("", "", "", "", "no_typing_use_case");
-        }
-        return new Resolution("", "", selectedOwner, selectedMethod, "resolved");
+        return DexMatch.unique(matches.values(), noneStatus, ambiguousStatus);
     }
 
     private static boolean hasInstanceFieldOfType(Class<?> owner, Class<?> target) {
@@ -332,64 +256,27 @@ public final class DexKitChatFingerprint {
                     ANCHOR_ONLINE_FRIENDS_METHOD));
 
     /** Resolves the shared ACK transport: unique `(List, boolean, int, int, callback) -> void`. */
-    public static Map<String, String> evaluateSeenTransport(List<MethodHit> hits) {
-        Map<String, String> result = new LinkedHashMap<>();
-        if (hits == null || hits.isEmpty()) {
-            return result;
-        }
-        String owner = "";
-        String method = "";
-        for (MethodHit hit : hits) {
-            if (hit == null || hit.owner.isEmpty() || hit.name.isEmpty()
-                    || hit.paramTypes.size() != 5) {
-                continue;
-            }
-            if (!"java.util.List".equals(hit.paramTypes.get(0))
-                    || !"boolean".equals(hit.paramTypes.get(1))
-                    || !"int".equals(hit.paramTypes.get(2))
-                    || !"int".equals(hit.paramTypes.get(3))) {
-                continue;
-            }
-            String cb = hit.paramTypes.get(4);
-            if (cb == null || cb.isEmpty() || "boolean".equals(cb) || "int".equals(cb)
-                    || "long".equals(cb) || "java.lang.String".equals(cb)) {
-                continue;
-            }
-            if (!owner.isEmpty() && (!owner.equals(hit.owner) || !method.equals(hit.name))) {
-                return new LinkedHashMap<>();
-            }
-            owner = hit.owner;
-            method = hit.name;
-        }
-        if (!owner.isEmpty()) {
-            result.put(ANCHOR_SEEN_TRANSPORT_CLASS, owner);
-            result.put(ANCHOR_SEEN_TRANSPORT_SEEN_METHOD, method);
-        }
-        return result;
+    public static Map<String, String> evaluateSeenTransport(List<DexMethod> hits) {
+        return anchors(ANCHOR_SEEN_TRANSPORT_CLASS, ANCHOR_SEEN_TRANSPORT_SEEN_METHOD,
+                uniqueIdentity(hits, "", "", hit -> hit.paramCount() == 5
+                        && hit.paramTypes().subList(0, 4).equals(
+                                List.of("java.util.List", "boolean", "int", "int"))
+                        && !List.of("boolean", "int", "long", "java.lang.String", "")
+                                .contains(hit.paramTypes().get(4))));
     }
 
     /** Resolves the online-status privacy preference reader: unique static `() -> boolean`. */
-    public static Map<String, String> evaluateOnlinePref(List<MethodHit> hits) {
+    public static Map<String, String> evaluateOnlinePref(List<DexMethod> hits) {
+        return anchors(ANCHOR_ONLINE_PREF_CLASS, ANCHOR_ONLINE_PREF_METHOD,
+                uniqueIdentity(hits, "", "", hit -> hit.paramCount() == 0));
+    }
+
+    private static Map<String, String> anchors(String classAnchor, String methodAnchor,
+                                               DexMatch<DexMethod> match) {
         Map<String, String> result = new LinkedHashMap<>();
-        if (hits == null || hits.isEmpty()) {
-            return result;
-        }
-        String owner = "";
-        String method = "";
-        for (MethodHit hit : hits) {
-            if (hit == null || hit.owner.isEmpty() || hit.name.isEmpty()
-                    || !hit.paramTypes.isEmpty()) {
-                continue;
-            }
-            if (!owner.isEmpty() && (!owner.equals(hit.owner) || !method.equals(hit.name))) {
-                return new LinkedHashMap<>();
-            }
-            owner = hit.owner;
-            method = hit.name;
-        }
-        if (!owner.isEmpty()) {
-            result.put(ANCHOR_ONLINE_PREF_CLASS, owner);
-            result.put(ANCHOR_ONLINE_PREF_METHOD, method);
+        if (match.resolved()) {
+            result.put(classAnchor, match.get().owner());
+            result.put(methodAnchor, match.get().name());
         }
         return result;
     }
@@ -400,97 +287,50 @@ public final class DexKitChatFingerprint {
      * `(ArrayList, boolean, HashSet) -> int`.
      */
     public static Map<String, String> evaluateOnlineFriendManager(
-            List<MethodHit> lastActiveHits, List<MethodHit> friendsHits) {
+            List<DexMethod> lastActiveHits, List<DexMethod> friendsHits) {
+        Map<String, List<DexMethod>> last = byOwner(lastActiveHits, List.of("java.lang.String"));
+        Map<String, List<DexMethod>> friends = byOwner(friendsHits, ONLINE_FRIENDS_PARAMS);
+        last.keySet().retainAll(friends.keySet());
         Map<String, String> result = new LinkedHashMap<>();
-        if (lastActiveHits == null || friendsHits == null) {
-            return result;
-        }
-        Map<String, List<MethodHit>> lastByOwner = new LinkedHashMap<>();
-        for (MethodHit hit : lastActiveHits) {
-            if (hit != null && !hit.owner.isEmpty() && !hit.name.isEmpty()
-                    && hit.paramTypes.size() == 1
-                    && "java.lang.String".equals(hit.paramTypes.get(0))) {
-                lastByOwner.computeIfAbsent(hit.owner, k -> new ArrayList<>()).add(hit);
-            }
-        }
-        Map<String, List<MethodHit>> friendsByOwner = new LinkedHashMap<>();
-        for (MethodHit hit : friendsHits) {
-            if (hit != null && !hit.owner.isEmpty() && !hit.name.isEmpty()
-                    && ONLINE_FRIENDS_PARAMS.equals(hit.paramTypes)) {
-                friendsByOwner.computeIfAbsent(hit.owner, k -> new ArrayList<>()).add(hit);
-            }
-        }
-        String selectedOwner = "";
-        for (String owner : lastByOwner.keySet()) {
-            if (friendsByOwner.containsKey(owner)) {
-                if (!selectedOwner.isEmpty()) {
-                    return result;
-                }
-                selectedOwner = owner;
-            }
-        }
-        if (selectedOwner.isEmpty()) {
-            return result;
-        }
-        List<MethodHit> last = lastByOwner.get(selectedOwner);
-        List<MethodHit> friends = friendsByOwner.get(selectedOwner);
-        if (last.size() != 1 || friends.size() != 1) {
-            return result;
-        }
-        result.put(ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, selectedOwner);
-        result.put(ANCHOR_ONLINE_LAST_ACTIVE_METHOD, last.get(0).name);
-        result.put(ANCHOR_ONLINE_FRIENDS_METHOD, friends.get(0).name);
+        if (last.size() != 1) return result;
+        String owner = last.keySet().iterator().next();
+        if (last.get(owner).size() != 1 || friends.get(owner).size() != 1) return result;
+        result.put(ANCHOR_ONLINE_FRIEND_MANAGER_CLASS, owner);
+        result.put(ANCHOR_ONLINE_LAST_ACTIVE_METHOD, last.get(owner).get(0).name());
+        result.put(ANCHOR_ONLINE_FRIENDS_METHOD, friends.get(owner).get(0).name());
         return result;
+    }
+
+    private static java.lang.reflect.Method exactMethod(Class<?> owner, String methodName, boolean isStatic,
+                                                        Class<?> returnType, Class<?>... params) {
+        if (owner == null || methodName == null || methodName.isEmpty()) return null;
+        try {
+            java.lang.reflect.Method method = owner.getDeclaredMethod(methodName, params);
+            if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) != isStatic
+                    || method.getReturnType() != returnType) {
+                return null;
+            }
+            method.setAccessible(true);
+            return method;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** Live check for static `() -> boolean` online-status preference getter. */
     public static java.lang.reflect.Method onlinePrefMethod(Class<?> owner, String methodName) {
-        if (owner == null || methodName == null || methodName.isEmpty()) return null;
-        try {
-            java.lang.reflect.Method m = owner.getDeclaredMethod(methodName);
-            if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
-                    || m.getReturnType() != Boolean.TYPE) {
-                return null;
-            }
-            m.setAccessible(true);
-            return m;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return exactMethod(owner, methodName, true, Boolean.TYPE);
     }
 
     /** Live check for instance `(String) -> long` FriendManager last-active lookup. */
-    public static java.lang.reflect.Method onlineLastActiveMethod(Class<?> owner,
-                                                                  String methodName) {
-        if (owner == null || methodName == null || methodName.isEmpty()) return null;
-        try {
-            java.lang.reflect.Method m = owner.getDeclaredMethod(methodName, String.class);
-            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
-                    || m.getReturnType() != Long.TYPE) {
-                return null;
-            }
-            m.setAccessible(true);
-            return m;
-        } catch (Throwable ignored) {
-            return null;
-        }
+    public static java.lang.reflect.Method onlineLastActiveMethod(Class<?> owner, String methodName) {
+        return exactMethod(owner, methodName, false, Long.TYPE, String.class);
     }
 
     /** Live check for instance `(ArrayList, boolean, HashSet) -> int` FriendManager online list. */
     public static java.lang.reflect.Method onlineFriendsMethod(Class<?> owner, String methodName) {
-        if (owner == null || methodName == null || methodName.isEmpty()) return null;
-        try {
-            java.lang.reflect.Method m = owner.getDeclaredMethod(methodName,
-                    ArrayList.class, Boolean.TYPE, java.util.HashSet.class);
-            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
-                    || m.getReturnType() != Integer.TYPE) {
-                return null;
-            }
-            m.setAccessible(true);
-            return m;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return exactMethod(owner, methodName, false, Integer.TYPE,
+                ArrayList.class, Boolean.TYPE, java.util.HashSet.class);
     }
 
     /** Sole static `() -> manager` accessor on SendSeenManager. */

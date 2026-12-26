@@ -106,21 +106,21 @@ final class SymbolResourceUploader {
             throws Exception {
         long versionCode = identity.versionCode;
         RemapEvidenceStore.Snapshot evidence = RemapEvidenceStore.load(context);
-        boolean evidenceMatches = evidence.versionCode == versionCode;
+        boolean evidenceMatches = evidence.versionCode() == versionCode;
         JSONObject discovery = new JSONObject()
                 .put("versionCode", versionCode)
-                .put("observedVersionCode", evidence.versionCode)
+                .put("observedVersionCode", evidence.versionCode())
                 .put("completed", evidenceMatches
                         && ModulePreferences.open(context).getLong(
                                 ModulePreferences.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L)
                                 == versionCode)
-                .put("candidates", array(evidenceMatches ? evidence.candidates : null))
-                .put("surfaces", array(evidenceMatches ? evidence.surfaces : null));
+                .put("candidates", array(evidenceMatches ? evidence.candidates() : null))
+                .put("surfaces", array(evidenceMatches ? evidence.surfaces() : null));
         DexKitCache.Entry cached = DexKitStore.load(context);
         // A cache from a previous Zalo artifact is not evidence for this request. The cache
         // codec is host-bound, but recheck the two cheap identity fields before exporting it.
-        DexKitCache.Entry cache = cached != null && cached.versionCode == identity.versionCode
-                && identity.baseApkSha256.equals(cached.codeDigest) ? cached : null;
+        DexKitCache.Entry cache = cached != null && cached.versionCode() == identity.versionCode
+                && identity.baseApkSha256.equals(cached.codeDigest()) ? cached : null;
         JSONObject cacheJson = cache == null
                 ? new JSONObject() : new JSONObject(DexKitCache.serialize(cache));
         return new JSONObject()

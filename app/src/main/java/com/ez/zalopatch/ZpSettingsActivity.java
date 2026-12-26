@@ -141,7 +141,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         Context target = settingsContext();
         int count = SettingsChanges.pendingCount(target);
         boolean prepare = SettingsChanges.active(target) == null
-                || SettingsChanges.active(target).moduleVersion != BuildConfig.VERSION_CODE;
+                || SettingsChanges.active(target).moduleVersion() != BuildConfig.VERSION_CODE;
         applyMessage.setText(prepare ? getString(R.string.zp_config_prepare_required)
                 : getResources().getQuantityString(R.plurals.zp_pending_changes, count, count));
         applyButton.setEnabled(!restartInFlight);
@@ -223,19 +223,19 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     }
 
     private void renderRestart(SettingsRestart.State state) {
-        boolean busy = state.phase != SettingsRestart.Phase.IDLE
-                && state.phase != SettingsRestart.Phase.DONE;
+        boolean busy = state.phase() != SettingsRestart.Phase.IDLE
+                && state.phase() != SettingsRestart.Phase.DONE;
         restartInFlight = busy;
         applyButton.setEnabled(!busy);
-        updateRestartStage(state.phase);
-        setRestartBlockerVisible(busy && state.phase != SettingsRestart.Phase.SELECT);
+        updateRestartStage(state.phase());
+        setRestartBlockerVisible(busy && state.phase() != SettingsRestart.Phase.SELECT);
         onRestartStateChanged(busy);
-        if (state.phase == SettingsRestart.Phase.SELECT && targetDialog == null) {
-            showRestartTargetDialog(state.instances);
+        if (state.phase() == SettingsRestart.Phase.SELECT && targetDialog == null) {
+            showRestartTargetDialog(state.instances());
         }
-        if (state.phase == SettingsRestart.Phase.DONE) {
+        if (state.phase() == SettingsRestart.Phase.DONE) {
             restart.consumeResult();
-            finishRestart(state.result);
+            finishRestart(state.result());
         }
     }
 
@@ -254,7 +254,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
                 .setTitle(R.string.zp_restart_target_title)
                 .setItems(labels, (dialog, which) -> restart.select(which == instances.size()
                         ? ZaloRestart.Target.all(ZaloInstance.userIds(instances))
-                        : ZaloRestart.Target.single(instances.get(which).userId)))
+                        : ZaloRestart.Target.single(instances.get(which).userId())))
                 .setNegativeButton(R.string.zp_cancel, (dialog, which) -> restart.cancelSelection())
                 .setOnCancelListener(dialog -> restart.cancelSelection())
                 .create();
@@ -268,16 +268,16 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     }
 
     private String instanceLabel(ZaloInstance instance) {
-        String name = instance.label != null ? instance.label
-                : instance.userId == 0 ? getString(R.string.zp_restart_owner_label)
-                : getString(R.string.zp_restart_user_label, instance.userId);
-        if (instance.foreground) {
+        String name = instance.label() != null ? instance.label()
+                : instance.userId() == 0 ? getString(R.string.zp_restart_owner_label)
+                : getString(R.string.zp_restart_user_label, instance.userId());
+        if (instance.foreground()) {
             return getString(R.string.zp_restart_instance_row_active,
-                    name, instance.userId, instance.mainPid(),
+                    name, instance.userId(), instance.mainPid(),
                     getString(R.string.zp_restart_instance_active));
         }
         return getString(R.string.zp_restart_instance_row,
-                name, instance.userId, instance.mainPid());
+                name, instance.userId(), instance.mainPid());
     }
 
     private void finishRestart(ZaloRestart.Result result) {

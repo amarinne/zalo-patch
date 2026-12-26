@@ -30,9 +30,9 @@ public final class SymbolCatalogContractTest {
         Fixture fixture = fixture(152);
         SymbolCatalogContract.Entry entry = SymbolCatalogContract.verify(
                 fixture.envelope, fixture.publicKeyPem, VERSION, 152);
-        assertEquals(14, entry.sequence);
-        assertEquals(fixture.digest, entry.digest);
-        assertEquals(14, new JSONObject(entry.profileJson).getInt("schema_revision"));
+        assertEquals(14, entry.sequence());
+        assertEquals(fixture.digest, entry.digest());
+        assertEquals(14, new JSONObject(entry.profileJson()).getInt("schema_revision"));
     }
 
     @Test
@@ -129,7 +129,7 @@ public final class SymbolCatalogContractTest {
         Fixture fixture = fixture(payload);
         SymbolCatalogContract.Entry entry = SymbolCatalogContract.verify(
                 fixture.envelope, fixture.publicKeyPem, VERSION, 152);
-        assertEquals("b", new JSONObject(entry.profileJson).getJSONObject("symbols")
+        assertEquals("b", new JSONObject(entry.profileJson()).getJSONObject("symbols")
                 .getJSONObject("inbox").getString("conversation_uid_field"));
     }
 

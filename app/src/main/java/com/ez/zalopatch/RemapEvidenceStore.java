@@ -63,15 +63,5 @@ final class RemapEvidenceStore {
         return Collections.unmodifiableList(result);
     }
 
-    static final class Snapshot {
-        final long versionCode;
-        final List<String> candidates;
-        final List<String> surfaces;
-
-        Snapshot(long versionCode, List<String> candidates, List<String> surfaces) {
-            this.versionCode = versionCode;
-            this.candidates = candidates;
-            this.surfaces = surfaces;
-        }
-    }
+    record Snapshot(long versionCode, List<String> candidates, List<String> surfaces) {}
 }

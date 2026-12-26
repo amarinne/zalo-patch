@@ -20,15 +20,9 @@ public final class DexKitPilotPolicy {
     static final long FAILURE_BACKOFF_MS = 24L * 60L * 60L * 1000L;
     static final long SCAN_MARKER_TTL_MS = 5L * 60L * 1000L;
 
-    static final class ScanState {
-        final boolean allowed;
-        final int failures;
-        final String reason;
-
-        ScanState(boolean allowed, int failures, String reason) {
-            this.allowed = allowed;
-            this.failures = failures;
-            this.reason = reason == null ? "" : reason;
+    record ScanState(boolean allowed, int failures, String reason) {
+        ScanState {
+            reason = reason == null ? "" : reason;
         }
     }
 
@@ -61,6 +55,9 @@ public final class DexKitPilotPolicy {
         public int cachePartialAttempts;
         public boolean dexkitAvailable = true;
         public String unavailableReason = "";
+        /** Unique binder on each stable view owner, read by reflection; empty when not unique. */
+        public String liveAdName = "";
+        public String liveFeedName = "";
         public boolean neighborAdopted;
         public boolean neighborMessage;
         public boolean neighborFeed;
@@ -69,17 +66,12 @@ public final class DexKitPilotPolicy {
     }
 
     /** Self-check row data. */
-    public static final class Row {
-        public final String status;
-        public final String target;
-        public final String detail;
-        public final String error;
-
-        public Row(String status, String target, String detail, String error) {
-            this.status = status == null ? "" : status;
-            this.target = target == null ? "" : target;
-            this.detail = detail == null ? "" : detail;
-            this.error = error == null ? "" : error;
+    public record Row(String status, String target, String detail, String error) {
+        public Row {
+            status = status == null ? "" : status;
+            target = target == null ? "" : target;
+            detail = detail == null ? "" : detail;
+            error = error == null ? "" : error;
         }
     }
 
@@ -102,9 +94,9 @@ public final class DexKitPilotPolicy {
     /**
      * Selects the pilot source.
      *
-     * <p>Order: exact coverage, then bound cache coverage, then — only when DexKit itself is
-     * unavailable — the neighbouring fallback, otherwise a pending-disabled pilot while the
-     * scan runs. Contradictory cache evidence withholds the pilot without consulting the
+     * <p>Order: exact coverage, then bound cache coverage, then a unique live binder on each
+     * stable view owner, then — only when DexKit itself is unavailable — the neighbouring
+     * fallback, otherwise a pending-disabled pilot while the scan runs. Contradictory cache evidence withholds the pilot without consulting the
      * neighbouring aggregate. Family coherence: every enabled anchor must resolve from the
      * same entry, or the whole entry is rejected.
      */
@@ -130,6 +122,16 @@ public final class DexKitPilotPolicy {
         }
         if (input.cacheBound) {
             return decideFromCache(input, decision, needMessage, needFeed);
+        }
+        if ((!needMessage || !input.liveAdName.isEmpty()) && (!needFeed || !input.liveFeedName.isEmpty())) {
+            decision.messageCompatible = input.messageEnabled;
+            decision.adOverride = needMessage ? input.liveAdName : "";
+            decision.feedCompatible = input.feedEnabled;
+            decision.feedOverride = needFeed ? input.liveFeedName : "";
+            decision.source = "live_shape";
+            decision.cacheRow = new Row("ok", "live binder shape",
+                    "each stable ad view declares one matching binder; no scan needed", "");
+            return decision;
         }
         if (input.cachePresent) {
             decision.cacheRow = new Row("stale", "superseded",

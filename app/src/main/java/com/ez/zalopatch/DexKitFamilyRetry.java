@@ -16,17 +16,17 @@ public final class DexKitFamilyRetry {
     public static Set<String> pending(DexKitCache.Entry entry) {
         Set<String> pending = new LinkedHashSet<>();
         for (String family : FAMILIES) {
-            DexKitFamilyState.State state = entry == null ? null : entry.families.get(family);
-            if (state == null || (("query_error".equals(state.status)
-                    || "preflight_rejected".equals(state.status))
-                    && state.attempts < MAX_ATTEMPTS)) pending.add(family);
+            DexKitFamilyState.State state = entry == null ? null : entry.families().get(family);
+            if (state == null || (("query_error".equals(state.status())
+                    || "preflight_rejected".equals(state.status()))
+                    && state.attempts() < MAX_ATTEMPTS)) pending.add(family);
         }
         return pending;
     }
 
     public static DexKitFamilyState.State scanned(DexKitFamilyState.State previous, String status) {
         return new DexKitFamilyState.State(status, Math.min(MAX_ATTEMPTS,
-                (previous == null ? 0 : previous.attempts) + 1));
+                (previous == null ? 0 : previous.attempts()) + 1));
     }
 
     public static String familyOf(String anchor) {
@@ -83,11 +83,11 @@ public final class DexKitFamilyRetry {
     public static DexKitCache.Entry pilotResult(DexKitPilotPolicy.ScanInputs inputs,
                                                DexKitCache.Entry previous) {
         if (!inputs.adQueryError.isEmpty()) {
-            inputs.adSymbol = previous == null ? "" : previous.adBind;
+            inputs.adSymbol = previous == null ? "" : previous.adBind();
             inputs.adStatus = inputs.adSymbol.isEmpty() ? "query_error" : "resolved";
         }
         if (!inputs.feedQueryError.isEmpty()) {
-            inputs.feedSymbol = previous == null ? "" : previous.feedBind;
+            inputs.feedSymbol = previous == null ? "" : previous.feedBind();
             inputs.feedStatus = inputs.feedSymbol.isEmpty() ? "query_error" : "resolved";
         }
         inputs.adQueryError = "";
@@ -108,24 +108,24 @@ public final class DexKitFamilyRetry {
 
     /** Filters rejected descriptors immediately without resetting their recovery counters. */
     public static DexKitCache.Entry preflight(DexKitCache.Entry entry, Map<String, String> kept) {
-        Map<String, DexKitFamilyState.State> states = new LinkedHashMap<>(entry.families);
-        for (String anchor : entry.extended.keySet()) {
+        Map<String, DexKitFamilyState.State> states = new LinkedHashMap<>(entry.families());
+        for (String anchor : entry.extended().keySet()) {
             if (kept.containsKey(anchor)) continue;
             String family = familyOf(anchor);
             if (family.isEmpty()) continue;
             DexKitFamilyState.State old = states.get(family);
             states.put(family, new DexKitFamilyState.State("preflight_rejected",
-                    old == null ? 0 : old.attempts));
+                    old == null ? 0 : old.attempts()));
         }
         return withStates(DexKitCache.replaceExtended(entry, kept), states);
     }
 
     public static DexKitCache.Entry withStates(DexKitCache.Entry entry,
                                                Map<String, DexKitFamilyState.State> states) {
-        return new DexKitCache.Entry(entry.versionCode, entry.codeDigest, entry.headerDigest,
-                entry.lastUpdateTime, entry.apkSize, entry.queryRevision, entry.resolverFormat,
-                entry.moduleVersion, entry.adBind, entry.feedBind, entry.negative, entry.reason,
-                entry.matchAd, entry.matchFeed, entry.scanDurationMs, entry.scannedAt,
-                entry.partialAttempts, entry.extended, states);
+        return new DexKitCache.Entry(entry.versionCode(), entry.codeDigest(), entry.headerDigest(),
+                entry.lastUpdateTime(), entry.apkSize(), entry.queryRevision(), entry.resolverFormat(),
+                entry.moduleVersion(), entry.adBind(), entry.feedBind(), entry.negative(), entry.reason(),
+                entry.matchAd(), entry.matchFeed(), entry.scanDurationMs(), entry.scannedAt(),
+                entry.partialAttempts(), entry.extended(), states);
     }
 }

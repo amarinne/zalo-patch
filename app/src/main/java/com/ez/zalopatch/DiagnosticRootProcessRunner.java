@@ -43,17 +43,9 @@ final class DiagnosticRootProcessRunner {
         }
     }
 
-    static final class Result {
-        final int exitCode;
-        final String output;
-        final boolean timedOut;
-        final boolean outputTruncated;
-
-        Result(int exitCode, String output, boolean timedOut, boolean outputTruncated) {
-            this.exitCode = exitCode;
-            this.output = output == null ? "" : output;
-            this.timedOut = timedOut;
-            this.outputTruncated = outputTruncated;
+    record Result(int exitCode, String output, boolean timedOut, boolean outputTruncated) {
+        Result {
+            output = output == null ? "" : output;
         }
 
         boolean successful() {

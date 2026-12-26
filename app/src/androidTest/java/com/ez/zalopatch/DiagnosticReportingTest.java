@@ -64,7 +64,7 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
         assertEquals("warning", DiagnosticReportFactory.setupState(true, true, false, counts));
         assertEquals("failed", DiagnosticReportFactory.setupState(false, true, true, counts));
         assertEquals("failed", DiagnosticReportFactory.setupState(true, false, true, counts));
-        counts.failed = 1;
+        counts.add(selfCheckRow("inbox.rows", "failed", "artifact", "run"));
         assertEquals("failed", DiagnosticReportFactory.setupState(true, true, false, counts));
     }
 
@@ -112,9 +112,9 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
             throws Exception {
         DiagnosticReportDraft draft = DiagnosticReportFactory.createMetadataOnly(
                 getContext(), "compatibility", "Metadata envelope test");
-        JSONObject root = new JSONObject(draft.json);
+        JSONObject root = new JSONObject(draft.json());
 
-        assertTrue(DiagnosticReportContract.validDraftJson(draft.json));
+        assertTrue(DiagnosticReportContract.validDraftJson(draft.json()));
         assertEquals(1, root.getInt("envelopeVersion"));
         assertEquals("zalo_patch", root.getString("product"));
         assertEquals(1, root.getInt("productReportVersion"));
@@ -128,6 +128,10 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
         assertTrue(product.has("configOwner"));
         assertTrue(product.has("runtimeEvidence"));
         assertTrue(product.has("runtimeEnvironmentReported"));
+        assertTrue(product.has("configState"));
+        assertTrue(product.has("lsposedScope"));
+        assertTrue(product.has("runningTargets"));
+        assertTrue(product.has("registeredClones"));
         JSONObject remap = product.getJSONObject("remapEvidence");
         assertFalse(remap.getBoolean("requestedForReport"));
         assertTrue(remap.has("exactBundledProfileMapped"));
@@ -163,7 +167,7 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
         }
         assertNotNull(product.getJSONArray("runtimeStatusTrace"));
 
-        String encoded = draft.json.toLowerCase(java.util.Locale.US);
+        String encoded = draft.json().toLowerCase(java.util.Locale.US);
         assertFalse(encoded.contains("notificationhistory"));
         assertFalse(encoded.contains("recallmessages"));
         assertFalse(encoded.contains("notificationrules"));
@@ -263,9 +267,9 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
                     "surface", "VIEW com.zing.zalo.ui.maintab.msg.MessagesView"));
 
             RemapEvidenceStore.Snapshot snapshot = RemapEvidenceStore.load(getContext());
-            assertEquals(260801903L, snapshot.versionCode);
-            assertTrue(snapshot.candidates.contains("CANDIDATE inbox_adapter=of1.h1"));
-            assertTrue(snapshot.surfaces.contains(
+            assertEquals(260801903L, snapshot.versionCode());
+            assertTrue(snapshot.candidates().contains("CANDIDATE inbox_adapter=of1.h1"));
+            assertTrue(snapshot.surfaces().contains(
                     "VIEW com.zing.zalo.ui.maintab.msg.MessagesView"));
         } finally {
             RemapEvidenceStore.clear(getContext());
@@ -284,8 +288,8 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
             SelfCheckReceiver.handleAllowed(getContext(), evidence);
 
             RemapEvidenceStore.Snapshot snapshot = RemapEvidenceStore.load(getContext());
-            assertEquals(260801903L, snapshot.versionCode);
-            assertTrue(snapshot.candidates.contains("CANDIDATE inbox_adapter=of1.h1"));
+            assertEquals(260801903L, snapshot.versionCode());
+            assertTrue(snapshot.candidates().contains("CANDIDATE inbox_adapter=of1.h1"));
 
             android.content.Intent completion = new android.content.Intent(
                     SelfCheckReceiver.ACTION_COMPLETE_RUNTIME_DISCOVERY)
@@ -321,11 +325,11 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
             assertNotNull(response);
             assertTrue(response.getBoolean("recorded", false));
             RuntimeEnvironment.Snapshot provider = RuntimeEnvironment.current(getContext());
-            assertTrue(provider.reported);
-            assertEquals(RuntimeEnvironment.Framework.LSPATCH, provider.framework);
-            assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, provider.loader);
-            assertEquals(RuntimeMode.ConfigOwner.COMPANION, provider.owner);
-            assertEquals("wrapper_metadata:useManager=true", provider.evidence);
+            assertTrue(provider.reported());
+            assertEquals(RuntimeEnvironment.Framework.LSPATCH, provider.framework());
+            assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, provider.loader());
+            assertEquals(RuntimeMode.ConfigOwner.COMPANION, provider.owner());
+            assertEquals("wrapper_metadata:useManager=true", provider.evidence());
 
             // A delayed report must not become evidence for the newly installed target version.
             android.os.Bundle stale = new android.os.Bundle(extras);
@@ -339,10 +343,10 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
                     SelfCheckReceiver.ACTION_RECORD_RUNTIME_ENVIRONMENT).putExtras(stale);
             SelfCheckReceiver.handleAllowed(getContext(), staleFallback);
             RuntimeEnvironment.Snapshot retained = RuntimeEnvironment.current(getContext());
-            assertTrue(retained.reported);
-            assertEquals(RuntimeEnvironment.Framework.LSPATCH, retained.framework);
-            assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, retained.loader);
-            assertEquals(provider.updatedAtMs, retained.updatedAtMs);
+            assertTrue(retained.reported());
+            assertEquals(RuntimeEnvironment.Framework.LSPATCH, retained.framework());
+            assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, retained.loader());
+            assertEquals(provider.updatedAtMs(), retained.updatedAtMs());
 
             if (android.os.Build.VERSION.SDK_INT < 34) return;
             android.content.Intent fallback = new android.content.Intent(
@@ -359,11 +363,11 @@ public final class DiagnosticReportingTest extends AndroidTestCase {
             options.setShareIdentityEnabled(true);
             getContext().sendBroadcast(fallback, null, options.toBundle());
             long deadline = android.os.SystemClock.uptimeMillis() + 2_000L;
-            while (RuntimeEnvironment.current(getContext()).loader != RuntimeMode.Loader.LSPOSED
+            while (RuntimeEnvironment.current(getContext()).loader() != RuntimeMode.Loader.LSPOSED
                     && android.os.SystemClock.uptimeMillis() < deadline) {
                 android.os.SystemClock.sleep(25L);
             }
-            assertEquals(RuntimeMode.Loader.LSPOSED, RuntimeEnvironment.current(getContext()).loader);
+            assertEquals(RuntimeMode.Loader.LSPOSED, RuntimeEnvironment.current(getContext()).loader());
         } finally {
             RuntimeEnvironment.restoreForTest(getContext(), previous);
         }

@@ -227,17 +227,17 @@ public final class FrameworkConfigPublicationTest {
                     new java.util.ArrayList<>()));
             FrameworkConfig.ServiceMetadata meta = FrameworkConfig.serviceMetadata(context);
             if (BuildConfig.LSPATCH) {
-                assertFalse(meta.serviceBound);
-                assertFalse(meta.apiProtectionEnabled);
+                assertFalse(meta.serviceBound());
+                assertFalse(meta.apiProtectionEnabled());
                 assertFalse(FrameworkConfig.runningTargets(context).available);
             } else {
-                assertTrue(meta.serviceBound);
-                assertEquals(102, meta.apiVersion);
-                assertEquals("Vector", meta.frameworkName);
-                assertEquals("1.11.0", meta.frameworkVersion);
-                assertEquals(7200L, meta.frameworkVersionCode);
-                assertTrue(meta.remoteCapability);
-                assertTrue(meta.apiProtectionEnabled);
+                assertTrue(meta.serviceBound());
+                assertEquals(102, meta.apiVersion());
+                assertEquals("Vector", meta.frameworkName());
+                assertEquals("1.11.0", meta.frameworkVersion());
+                assertEquals(7200L, meta.frameworkVersionCode());
+                assertTrue(meta.remoteCapability());
+                assertTrue(meta.apiProtectionEnabled());
                 assertTrue(FrameworkConfig.runningTargets(context).available);
             }
         } finally {
@@ -298,22 +298,22 @@ public final class FrameworkConfigPublicationTest {
         remote.onCommit = () -> assertTrue(SettingsStore.putBoolean(context, b, true));
         bind(service(remote));
         assertTrue(FrameworkConfig.publishSnapshot(TweakStore.preferences(context), snapshot.encode()));
-        FrameworkConfig.acknowledge(context, snapshot.id);
+        FrameworkConfig.acknowledge(context, snapshot.id());
         assertEquals(1, SettingsChanges.pendingCount(context));
-        assertEquals("true", SettingsChanges.active(context).values.get(a));
-        assertEquals("false", SettingsChanges.active(context).values.get(b));
+        assertEquals("true", SettingsChanges.active(context).values().get(a));
+        assertEquals("false", SettingsChanges.active(context).values().get(b));
 
         remote.onCommit = () -> {};
         ConfigSnapshot latest = new ConfigSnapshot(Map.of(a, "true", b, "true"),
                 "latest", SettingsChanges.generation(context), BuildConfig.VERSION_CODE);
         assertTrue(FrameworkConfig.publishSnapshot(TweakStore.preferences(context), latest.encode()));
         FrameworkConfig.acknowledge(context, "unknown");
-        FrameworkConfig.acknowledge(context, snapshot.id);
+        FrameworkConfig.acknowledge(context, snapshot.id());
         assertEquals(1, SettingsChanges.pendingCount(context));
-        FrameworkConfig.acknowledge(context, latest.id);
+        FrameworkConfig.acknowledge(context, latest.id());
         assertEquals(0, SettingsChanges.pendingCount(context));
-        FrameworkConfig.acknowledge(context, snapshot.id);
-        assertEquals("latest", SettingsChanges.active(context).id);
+        FrameworkConfig.acknowledge(context, snapshot.id());
+        assertEquals("latest", SettingsChanges.active(context).id());
     }
 
     @Test public void importKeepsPendingWhenApplyCapturesValuesBeforeTheSave() throws Exception {
@@ -340,13 +340,13 @@ public final class FrameworkConfigPublicationTest {
             initialized.set(null, previous);
         }
 
-        assertEquals("false", captured[0].values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("false", captured[0].values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
         assertTrue(prefs.getBoolean(Tweaks.KEY_HIDE_DISCOVERY_TAB, false));
         assertTrue(prefs.getBoolean(Tweaks.KEY_HIDE_TIMELINE_TAB, false));
         bind(service(new Preferences()));
         assertTrue(FrameworkConfig.publishSnapshot(prefs, captured[0].encode()));
-        FrameworkConfig.acknowledge(context, captured[0].id);
-        SettingsChanges.clearIfGeneration(context, captured[0].generation);
+        FrameworkConfig.acknowledge(context, captured[0].id());
+        SettingsChanges.clearIfGeneration(context, captured[0].generation());
         assertEquals(2, SettingsChanges.pendingCount(context));
         SettingsChanges.markChanged(context, Tweaks.KEY_HIDE_DISCOVERY_TAB);
         assertEquals(2, SettingsChanges.pendingCount(context));
@@ -388,11 +388,11 @@ public final class FrameworkConfigPublicationTest {
                         SettingsBackup.importJson(context, rulesInput(keyword)));
                 assertEquals(keyword.isEmpty() ? java.util.Collections.emptyList() : java.util.List.of(keyword),
                         NotificationRuleStore.load(context).list(NotificationRuleStore.Type.KEYWORD_BLOCKLIST));
-                assertTrue(SettingsChanges.generation(context) > prior.generation);
+                assertTrue(SettingsChanges.generation(context) > prior.generation());
                 assertEquals(java.util.Set.of(NotificationRuleStore.MIRROR_KEY),
                         TweakStore.preferences(context).getStringSet(ModulePreferences.KEY_SETTINGS_PENDING, null));
-                FrameworkConfig.acknowledge(context, prior.id);
-                SettingsChanges.clearIfGeneration(context, prior.generation);
+                FrameworkConfig.acknowledge(context, prior.id());
+                SettingsChanges.clearIfGeneration(context, prior.generation());
                 assertEquals(1, SettingsChanges.pendingCount(context));
                 // The rule editor uses the same key, so another edit stays one pending item.
                 SettingsChanges.markChanged(context, "notifications.custom_rules");
@@ -434,12 +434,12 @@ public final class FrameworkConfigPublicationTest {
         ConfigSnapshot upgraded = ConfigSnapshot.decode((String) remote.values.get(ConfigSnapshot.KEY),
                 BuildConfig.VERSION_CODE);
         assertNotNull(upgraded);
-        assertEquals("true", upgraded.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("true", upgraded.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
         assertEquals(NotificationRuleStore.encode(NotificationRuleStore.RuleSet.empty()),
-                upgraded.values.get(NotificationRuleStore.MIRROR_KEY));
-        assertEquals(old.generation, upgraded.generation);
-        assertNotEquals(old.id, upgraded.id);
-        FrameworkConfig.acknowledge(context, upgraded.id);
+                upgraded.values().get(NotificationRuleStore.MIRROR_KEY));
+        assertEquals(old.generation(), upgraded.generation());
+        assertNotEquals(old.id(), upgraded.id());
+        FrameworkConfig.acknowledge(context, upgraded.id());
         assertEquals(1, SettingsChanges.pendingCount(context));
     }
 
@@ -462,7 +462,7 @@ public final class FrameworkConfigPublicationTest {
             assertTrue(FrameworkConfig.refreshState(context));
             assertTrue(FrameworkConfig.hasPublishedSnapshot(context));
             assertEquals("true", ConfigSnapshot.decode((String) remote.values.get(ConfigSnapshot.KEY),
-                    BuildConfig.VERSION_CODE).values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+                    BuildConfig.VERSION_CODE).values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
         } finally { initialized.set(null, previous); }
     }
 
@@ -486,16 +486,16 @@ public final class FrameworkConfigPublicationTest {
             DiagnosticsState.completeRuntimeDiscovery(context, 261001905L);
             ConfigSnapshot completed = ConfigSnapshot.decode((String) remote.values.get(ConfigSnapshot.KEY),
                     BuildConfig.VERSION_CODE);
-            assertEquals("false", completed.values.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
-            assertEquals("261001905", completed.values.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE));
-            assertEquals("true", completed.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+            assertEquals("false", completed.values().get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
+            assertEquals("261001905", completed.values().get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE));
+            assertEquals("true", completed.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
             prefs.edit().putBoolean(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED, true).commit();
             assertTrue(FrameworkConfig.refreshState(context));
             DiagnosticsState.clearRuntimeDiscoveryRequest(context);
             ConfigSnapshot cancelled = ConfigSnapshot.decode((String) remote.values.get(ConfigSnapshot.KEY),
                     BuildConfig.VERSION_CODE);
-            assertEquals("false", cancelled.values.get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
-            assertEquals(first.id, cancelled.id);
+            assertEquals("false", cancelled.values().get(DiagnosticsState.KEY_RUNTIME_DISCOVERY_REQUESTED));
+            assertEquals(first.id(), cancelled.id());
             assertEquals(1, SettingsChanges.pendingCount(context));
         } finally { initialized.set(null, previous); }
     }

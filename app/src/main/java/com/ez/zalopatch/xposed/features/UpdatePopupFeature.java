@@ -76,22 +76,19 @@ public final class UpdatePopupFeature extends Feature {
                 continue;
             }
             method.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE)
-                            || param.args == null || intentIndex >= param.args.length
-                            || !(param.args[intentIndex] instanceof Intent intent)) {
-                        return;
-                    }
-                    String action = intent.getAction();
-                    if (!UpdatePopupPolicy.isBlockedPlayServiceAction(action)) {
-                        return;
-                    }
-                    param.setResult(UpdatePopupPolicy.serviceFallbackFor(method.getReturnType()));
-                    SelfCheckRegistry.incrementHit(FEATURE, label + "#" + method.getName(),
-                            UpdatePopupPolicy.labelForAction(action));
+            XpHooks.hookMethod(FEATURE, method, (XpHooks.Before) param -> {
+                if (!HookConfig.isEnabled(FEATURE)
+                        || param.args == null || intentIndex >= param.args.length
+                        || !(param.args[intentIndex] instanceof Intent intent)) {
+                    return;
                 }
+                String action = intent.getAction();
+                if (!UpdatePopupPolicy.isBlockedPlayServiceAction(action)) {
+                    return;
+                }
+                param.setResult(UpdatePopupPolicy.serviceFallbackFor(method.getReturnType()));
+                SelfCheckRegistry.incrementHit(FEATURE, label + "#" + method.getName(),
+                        UpdatePopupPolicy.labelForAction(action));
             });
             hooked++;
         }
@@ -136,15 +133,12 @@ public final class UpdatePopupFeature extends Feature {
         }
         method.setAccessible(true);
         String target = ownerName + "#" + methodName;
-        XpHooks.hookMethod(FEATURE, method, new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (!HookConfig.isEnabled(FEATURE)) {
-                    return;
-                }
-                param.setResult(result);
-                SelfCheckRegistry.incrementHit(FEATURE, target, detail);
+        XpHooks.hookMethod(FEATURE, method, (XpHooks.Before) param -> {
+            if (!HookConfig.isEnabled(FEATURE)) {
+                return;
             }
+            param.setResult(result);
+            SelfCheckRegistry.incrementHit(FEATURE, target, detail);
         });
         return 1;
     }

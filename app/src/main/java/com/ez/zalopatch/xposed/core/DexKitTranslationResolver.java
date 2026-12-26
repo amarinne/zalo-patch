@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitTranslationFingerprint;
 
 import java.lang.reflect.Field;
@@ -22,14 +23,9 @@ final class DexKitTranslationResolver {
     private DexKitTranslationResolver() {}
 
     static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
-                                       Map<String, String> diagnostics) throws Exception {
-        return resolve(host, null, diagnostics);
-    }
-
-    static Map<String, String> resolve(DexKitScanTransport.HostIdentity host,
                                        Map<String, DexKitBridgeRunner.QueryResult> precomputed,
                                        Map<String, String> diagnostics) throws Exception {
-        ClassLoader loader = host.loader;
+        ClassLoader loader = host.loader();
         Class<?> chatRow = Class.forName(DexKitTranslationFingerprint.CHAT_ROW, false, loader);
         Class<?> modelClass = chatRow.getDeclaredMethod("getMessage").getReturnType();
         if (modelClass == null || modelClass == Object.class || modelClass.isPrimitive()) {
@@ -53,16 +49,16 @@ final class DexKitTranslationResolver {
                 DexKitTranslationFingerprint.MESSAGE_ID, "java.lang.String", 0)
                 .strings(DexKitTranslationFingerprint.IDENTITY_STRINGS));
         Map<String, DexKitBridgeRunner.QueryResult> initial =
-                DexKitBridgeRunner.scanMethods(host.sourceDir, initialSpecs);
+                DexKitBridgeRunner.scanMethods(host.sourceDir(), initialSpecs);
         fallbacks.keySet().stream().filter(pre::containsKey).forEach(k -> initial.put(k, pre.get(k)));
 
-        DexKitBridgeRunner.RawHit slotInit = only(hits(initial.get("trans.slot.init")).stream()
-                .filter(h -> "<init>".equals(h.methodName) && h.paramTypeNames.size() == 1
-                        && "org.json.JSONObject".equals(h.paramTypeNames.get(0)))
+        DexMethod slotInit = only(hits(initial.get("trans.slot.init")).stream()
+                .filter(h -> "<init>".equals(h.name()) && h.paramTypes().size() == 1
+                        && "org.json.JSONObject".equals(h.paramTypes().get(0)))
                 .collect(Collectors.toList()), "slot_class");
-        DexKitBridgeRunner.RawHit entryHit = only(hits(initial.get("trans.entry.toString")), "entry_class");
-        Class<?> slotClass = Class.forName(slotInit.className, false, loader);
-        Class<?> entryClass = Class.forName(entryHit.className, false, loader);
+        DexMethod entryHit = only(hits(initial.get("trans.entry.toString")), "entry_class");
+        Class<?> slotClass = Class.forName(slotInit.owner(), false, loader);
+        Class<?> entryClass = Class.forName(entryHit.owner(), false, loader);
 
         Method slotGetter = only(Arrays.stream(slotClass.getDeclaredMethods())
                 .filter(m -> !Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 0
@@ -77,65 +73,65 @@ final class DexKitTranslationResolver {
         String modelIdentity = uniqueField(modelClass,
                 Class.forName(DexKitTranslationFingerprint.MESSAGE_ID, false, loader), null);
 
-        DexKitBridgeRunner.RawHit compactRef = only(hits(initial.get("recall.compact")).stream()
-                .filter(h -> modelName.equals(h.className) && !h.isStatic && h.paramCount == 0
-                        && "java.lang.String".equals(h.returnTypeName))
+        DexMethod compactRef = only(hits(initial.get("recall.compact")).stream()
+                .filter(h -> modelName.equals(h.owner()) && !h.isStatic() && h.paramCount() == 0
+                        && "java.lang.String".equals(h.returnType()))
                 .collect(Collectors.toList()), "model_compact");
-        DexKitBridgeRunner.RawHit compact = pre.containsKey("recall.compact")
-                ? only(nonStatic(hits(DexKitBridgeRunner.recallDetails(host.sourceDir, modelName, compactRef.methodName))), "model_compact")
+        DexMethod compact = pre.containsKey("recall.compact")
+                ? only(nonStatic(hits(DexKitBridgeRunner.recallDetails(host.sourceDir(), modelName, compactRef.name()))), "model_compact")
                 : compactRef;
-        DexKitBridgeRunner.RawHit modelToString = only(nonStatic(hits(
-                DexKitBridgeRunner.recallDetails(host.sourceDir, modelName, "toString"))), "model_to_string");
-        Set<String> textOnly = new LinkedHashSet<>(modelToString.usedFields);
-        textOnly.removeAll(compact.usedFields);
+        DexMethod modelToString = only(nonStatic(hits(
+                DexKitBridgeRunner.recallDetails(host.sourceDir(), modelName, "toString"))), "model_to_string");
+        Set<String> textOnly = new LinkedHashSet<>(modelToString.usedFields());
+        textOnly.removeAll(compact.usedFields());
         String modelText = uniqueFieldFromUses(modelClass, textOnly, String.class);
-        DexKitBridgeRunner.RawHit identityJson = only(nonStatic(hits(initial.get("identity.json"))), "identity_json");
+        DexMethod identityJson = only(nonStatic(hits(initial.get("identity.json"))), "identity_json");
 
         String slotGetterDesc = "L" + slotClass.getName().replace('.', '/') + ";->" + slotGetter.getName() + "()Ljava/lang/String;";
-        DexKitBridgeRunner.QueryResult n0Query = DexKitBridgeRunner.scanMethods(host.sourceDir,
+        DexKitBridgeRunner.QueryResult n0Query = DexKitBridgeRunner.scanMethods(host.sourceDir(),
                 Collections.singletonList(new DexKitBridgeRunner.MethodSpec("model.n0", modelName, "java.lang.String", 0)
                         .details(false).invoke(slotGetterDesc))).get("model.n0");
         String slotTargetRef = slotClass.getName() + "#" + slotTarget;
-        DexKitBridgeRunner.RawHit modelTextGetter = only(nonStatic(hits(n0Query)).stream()
-                .filter(h -> !h.usedFields.contains(slotTargetRef)).collect(Collectors.toList()), "model_text_getter");
+        DexMethod modelTextGetter = only(nonStatic(hits(n0Query)).stream()
+                .filter(h -> !h.usedFields().contains(slotTargetRef)).collect(Collectors.toList()), "model_text_getter");
 
-        String n0Desc = "L" + modelName.replace('.', '/') + ";->" + modelTextGetter.methodName + "()Ljava/lang/String;";
+        String n0Desc = "L" + modelName.replace('.', '/') + ";->" + modelTextGetter.name() + "()Ljava/lang/String;";
         Map<String, DexKitBridgeRunner.QueryResult> captionQueries = DexKitBridgeRunner.scanMethods(
-                host.sourceDir, Arrays.asList(
+                host.sourceDir(), Arrays.asList(
                         new DexKitBridgeRunner.MethodSpec("caption.prepare", DexKitTranslationFingerprint.CHAT_ROW_CAPTION, "void", 0).details(false).invoke(n0Desc),
                         new DexKitBridgeRunner.MethodSpec("caption.diff", DexKitTranslationFingerprint.CHAT_ROW_CAPTION, "boolean", 2).details(false).invoke(n0Desc),
                         new DexKitBridgeRunner.MethodSpec("caption.layout", DexKitTranslationFingerprint.CHAT_ROW_CAPTION, null, 4).details(false)));
 
-        DexKitBridgeRunner.RawHit captionPrepare = only(nonStatic(hits(captionQueries.get("caption.prepare"))), "caption_prepare");
-        DexKitBridgeRunner.RawHit captionDiff = only(nonStatic(hits(captionQueries.get("caption.diff"))), "caption_diff");
-        DexKitBridgeRunner.RawHit captionDrawer = only(nonStatic(hits(DexKitBridgeRunner.recallDetails(
-                host.sourceDir, DexKitTranslationFingerprint.CHAT_ROW_CAPTION,
+        DexMethod captionPrepare = only(nonStatic(hits(captionQueries.get("caption.prepare"))), "caption_prepare");
+        DexMethod captionDiff = only(nonStatic(hits(captionQueries.get("caption.diff"))), "caption_diff");
+        DexMethod captionDrawer = only(nonStatic(hits(DexKitBridgeRunner.recallDetails(
+                host.sourceDir(), DexKitTranslationFingerprint.CHAT_ROW_CAPTION,
                 DexKitTranslationFingerprint.DRAWER_METHOD))), "caption_drawer");
 
         Class<?> captionClass = Class.forName(DexKitTranslationFingerprint.CHAT_ROW_CAPTION, false, loader);
-        String drawerText = uniqueFieldFromUses(captionClass, captionDrawer.usedFields, String.class);
-        String drawerSpans = uniqueFieldFromUses(captionClass, captionDrawer.usedFields, List.class);
-        List<String> drawerCaches = fieldsFromUses(captionClass, captionDrawer.usedFields, CharSequence.class);
+        String drawerText = uniqueFieldFromUses(captionClass, captionDrawer.usedFields(), String.class);
+        String drawerSpans = uniqueFieldFromUses(captionClass, captionDrawer.usedFields(), List.class);
+        List<String> drawerCaches = fieldsFromUses(captionClass, captionDrawer.usedFields(), CharSequence.class);
         if (drawerCaches.size() != 2) {
             throw new IllegalArgumentException(drawerCaches.size() < 2 ? "no_drawer_caches" : "ambiguous_drawer_caches");
         }
         Collections.sort(drawerCaches);
 
-        Set<String> primaryUses = new LinkedHashSet<>(captionPrepare.usedFields);
-        primaryUses.removeAll(captionDrawer.usedFields);
-        primaryUses.removeAll(captionDiff.usedFields);
+        Set<String> primaryUses = new LinkedHashSet<>(captionPrepare.usedFields());
+        primaryUses.removeAll(captionDrawer.usedFields());
+        primaryUses.removeAll(captionDiff.usedFields());
         String captionPrimary = uniqueFieldFromUses(captionClass, primaryUses, String.class);
 
-        DexKitBridgeRunner.RawHit layoutHit = only(nonStatic(hits(captionQueries.get("caption.layout"))).stream()
-                .filter(h -> !"void".equals(h.returnTypeName) && h.paramTypeNames.equals(
+        DexMethod layoutHit = only(nonStatic(hits(captionQueries.get("caption.layout"))).stream()
+                .filter(h -> !"void".equals(h.returnType()) && h.paramTypes().equals(
                         Arrays.asList(modelName, "java.lang.String", "int", "boolean")))
                 .collect(Collectors.toList()), "caption_layout");
-        String captionHasTranslation = uniqueFieldFromUses(captionClass, layoutHit.usedFields, Boolean.TYPE);
+        String captionHasTranslation = uniqueFieldFromUses(captionClass, layoutHit.usedFields(), Boolean.TYPE);
 
-        DexKitBridgeRunner.RawHit presenterHideHit = only(filterSingleParam(nonStatic(hits(initial.get("trans.hide"))), modelName), "presenter_hide");
-        DexKitBridgeRunner.RawHit rowChangeLangHit = only(filterSingleParam(nonStatic(hits(initial.get("trans.change_lang"))), modelName), "row_change_lang");
-        DexKitBridgeRunner.RawHit controllerHit = only(filterSingleParam(nonStatic(hits(initial.get("trans.ctrl_lang_key"))), "android.content.Intent"), "controller_class");
-        Class<?> controllerClass = Class.forName(controllerHit.className, false, loader);
+        DexMethod presenterHideHit = only(filterSingleParam(nonStatic(hits(initial.get("trans.hide"))), modelName), "presenter_hide");
+        DexMethod rowChangeLangHit = only(filterSingleParam(nonStatic(hits(initial.get("trans.change_lang"))), modelName), "row_change_lang");
+        DexMethod controllerHit = only(filterSingleParam(nonStatic(hits(initial.get("trans.ctrl_lang_key"))), "android.content.Intent"), "controller_class");
+        Class<?> controllerClass = Class.forName(controllerHit.owner(), false, loader);
         Method controllerTranslate = only(Arrays.stream(controllerClass.getDeclaredMethods())
                 .filter(m -> !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Void.TYPE
                         && Arrays.equals(m.getParameterTypes(), new Class<?>[]{modelClass, String.class, String.class, Boolean.TYPE}))
@@ -144,12 +140,12 @@ final class DexKitTranslationResolver {
         Map<String, String> out = new LinkedHashMap<>();
         String[] pairs = {
                 "model_class", modelName, "slot_class", slotClass.getName(), "entry_class", entryClass.getName(),
-                "controller_class", controllerClass.getName(), "presenter_class", presenterHideHit.className,
-                "row_delegate_class", rowChangeLangHit.className, "slot_getter_method", slotGetter.getName(),
-                "model_text_getter_method", modelTextGetter.methodName, "identity_json_method", identityJson.methodName,
-                "caption_prepare_method", captionPrepare.methodName,
+                "controller_class", controllerClass.getName(), "presenter_class", presenterHideHit.owner(),
+                "row_delegate_class", rowChangeLangHit.owner(), "slot_getter_method", slotGetter.getName(),
+                "model_text_getter_method", modelTextGetter.name(), "identity_json_method", identityJson.name(),
+                "caption_prepare_method", captionPrepare.name(),
                 "controller_translate_method", controllerTranslate.getName(),
-                "presenter_hide_method", presenterHideHit.methodName, "row_change_lang_method", rowChangeLangHit.methodName,
+                "presenter_hide_method", presenterHideHit.name(), "row_change_lang_method", rowChangeLangHit.name(),
                 "slot_source_field", slotSource, "slot_target_field", slotTarget, "slot_visible_field", slotVisible,
                 "slot_map_field", slotMap, "model_slot_field", modelSlot, "model_identity_field", modelIdentity,
                 "model_text_field", modelText, "caption_primary_text_field", captionPrimary,
@@ -163,7 +159,7 @@ final class DexKitTranslationResolver {
         return out;
     }
 
-    private static List<DexKitBridgeRunner.RawHit> hits(DexKitBridgeRunner.QueryResult result) {
+    private static List<DexMethod> hits(DexKitBridgeRunner.QueryResult result) {
         if (result == null || !result.error.isEmpty() || result.matchCount != result.hits.size()) {
             throw new IllegalStateException("translation_query_error");
         }
@@ -171,12 +167,12 @@ final class DexKitTranslationResolver {
         return result.hits;
     }
 
-    private static List<DexKitBridgeRunner.RawHit> nonStatic(List<DexKitBridgeRunner.RawHit> list) {
-        return list.stream().filter(h -> !h.isStatic).collect(Collectors.toList());
+    private static List<DexMethod> nonStatic(List<DexMethod> list) {
+        return list.stream().filter(h -> !h.isStatic()).collect(Collectors.toList());
     }
 
-    private static List<DexKitBridgeRunner.RawHit> filterSingleParam(List<DexKitBridgeRunner.RawHit> list, String p) {
-        return list.stream().filter(h -> h.paramTypeNames.equals(Collections.singletonList(p))).collect(Collectors.toList());
+    private static List<DexMethod> filterSingleParam(List<DexMethod> list, String p) {
+        return list.stream().filter(h -> h.paramTypes().equals(Collections.singletonList(p))).collect(Collectors.toList());
     }
 
     private static String uniqueField(Class<?> owner, Class<?> type, Boolean requireFinal) {

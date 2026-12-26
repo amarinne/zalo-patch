@@ -9,7 +9,6 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.KeyStoreException
 import java.security.PrivateKey
-import java.util.Locale
 import java.util.Properties
 import java.util.zip.ZipFile
 
@@ -98,8 +97,10 @@ gradle.taskGraph.whenReady(
     object : org.gradle.api.Action<org.gradle.api.execution.TaskExecutionGraph> {
         override fun execute(graph: org.gradle.api.execution.TaskExecutionGraph) {
             val packagesRelease = graph.allTasks.any { task ->
-                task.project == project && task.name.lowercase(Locale.ROOT)
-                    .matches(Regex("(assemble|package|bundle).*release.*"))
+                task.project == project && task.name in setOf(
+                    "assembleRelease", "packageRelease", "bundleRelease", "packageReleaseBundle",
+                    "signReleaseBundle", "packageReleaseUniversalApk"
+                )
             }
             if (packagesRelease && !releaseKeystoreValid) {
                 throw GradleException(
@@ -147,8 +148,8 @@ android {
         // supported by the legacy API 82 entry ends with this migration.
         minSdk = 26
         targetSdk = 34
-        versionCode = 447
-        versionName = "0.6.2"
+        versionCode = 466
+        versionName = "0.6.3"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         buildConfigField("String", "DIAGNOSTIC_INTAKE_URL", "\"$diagnosticIntakeUri\"")
         buildConfigField("String", "SYMBOL_CATALOG_URL", "\"$symbolCatalogUri\"")

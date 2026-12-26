@@ -58,14 +58,6 @@ final class RootAccess {
         return probeAndStore(context, new DiagnosticRootProcessRunner());
     }
 
-    static void probeIfNeeded(Context context, Callback callback) {
-        if (hasFreshCache(context)) {
-            deliver(callback, cached(context));
-            return;
-        }
-        probeAsync(context, false, callback);
-    }
-
     static void recheck(Context context, Callback callback) {
         probeAsync(context, true, callback);
     }
@@ -75,10 +67,10 @@ final class RootAccess {
     }
 
     static State classify(DiagnosticRootProcessRunner.Result result) {
-        if (!result.timedOut && result.exitCode == 0 && "0".equals(result.output.trim())) {
+        if (!result.timedOut() && result.exitCode() == 0 && "0".equals(result.output().trim())) {
             return State.GRANTED;
         }
-        if (!result.timedOut && result.exitCode < 0 && result.output.trim().isEmpty()) {
+        if (!result.timedOut() && result.exitCode() < 0 && result.output().trim().isEmpty()) {
             return State.ABSENT;
         }
         return State.DENIED;
@@ -182,7 +174,8 @@ final class RootAccess {
     }
 
     private static SharedPreferences preferences(Context context) {
-        return context.getSharedPreferences(UiSettings.PREFS_NAME, Context.MODE_PRIVATE);
+        return HostPackages.base(context)
+                .getSharedPreferences(UiSettings.PREFS_NAME, Context.MODE_PRIVATE);
     }
 
     private static void deliver(Callback callback, State state) {

@@ -34,9 +34,9 @@ public final class ZaloArtifactGateTest {
         ZaloArtifactState.Decision decision = ZaloArtifactState.decide(
                 true, "", "cached", SIGNER, MAPPED_APK, SIGNER, MAPPED_APK);
 
-        assertEquals("ready", decision.status);
-        assertEquals(ZaloArtifactState.EVIDENCE_EXACT_APK, decision.evidence);
-        assertEquals("", decision.error);
+        assertEquals("ready", decision.status());
+        assertEquals(ZaloArtifactState.EVIDENCE_EXACT_APK, decision.evidence());
+        assertEquals("", decision.error());
     }
 
     @Test
@@ -44,9 +44,9 @@ public final class ZaloArtifactGateTest {
         ZaloArtifactState.Decision decision = ZaloArtifactState.decide(
                 true, "", "cached", SIGNER, MAPPED_APK, SIGNER, VARIANT_APK);
 
-        assertEquals("ready", decision.status);
-        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_SIGNER, decision.evidence);
-        assertEquals("", decision.error);
+        assertEquals("ready", decision.status());
+        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_SIGNER, decision.evidence());
+        assertEquals("", decision.error());
     }
 
     @Test
@@ -54,9 +54,9 @@ public final class ZaloArtifactGateTest {
         ZaloArtifactState.Decision decision = ZaloArtifactState.decide(
                 true, "", "cached", SIGNER, MAPPED_APK, FOREIGN_SIGNER, VARIANT_APK);
 
-        assertEquals("ready", decision.status);
-        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_ONLY, decision.evidence);
-        assertEquals("", decision.error);
+        assertEquals("ready", decision.status());
+        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_ONLY, decision.evidence());
+        assertEquals("", decision.error());
     }
 
     /**
@@ -68,7 +68,7 @@ public final class ZaloArtifactGateTest {
         ZaloArtifactState.Decision decision = ZaloArtifactState.decide(
                 true, "", "cached", SIGNER, MAPPED_APK, FOREIGN_SIGNER, MAPPED_APK);
 
-        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_ONLY, decision.evidence);
+        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_ONLY, decision.evidence());
     }
 
     @Test
@@ -102,8 +102,8 @@ public final class ZaloArtifactGateTest {
                 false, "no exact profile for installed Zalo", "missing",
                 "", "", SIGNER, VARIANT_APK);
 
-        assertEquals("unsupported", decision.status);
-        assertEquals(ZaloArtifactState.EVIDENCE_NONE, decision.evidence);
-        assertEquals("no exact profile for installed Zalo; catalog missing", decision.error);
+        assertEquals("unsupported", decision.status());
+        assertEquals(ZaloArtifactState.EVIDENCE_NONE, decision.evidence());
+        assertEquals("no exact profile for installed Zalo; catalog missing", decision.error());
     }
 }

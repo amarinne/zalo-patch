@@ -200,4 +200,15 @@ public final class NotificationPromoClassifierTest {
         assertFalse(NotificationPromoClassifier.isProtectedNotification(
                 SOCIAL_CHANNEL, "msg", 0, false, null, "new_story"));
     }
+
+    @Test
+    public void listenerPassesPersistedRulesToClassifier() throws Exception {
+        assertFalse(NotificationPromoClassifier.isPromoNotification(null, NotificationRuleStore.RuleSet.empty()));
+        java.nio.file.Path listener = java.nio.file.Paths.get(
+                "src/main/java/com/ez/zalopatch/PromoNotificationListenerService.java");
+        String source = java.nio.file.Files.readString(listener);
+        assertTrue("Listener must pass NotificationRuleStore.load(this) instead of relying on HookConfig",
+                source.contains("NotificationPromoClassifier.isPromoNotification(\n"
+                        + "                sbn.getNotification(), NotificationRuleStore.load(this))"));
+    }
 }

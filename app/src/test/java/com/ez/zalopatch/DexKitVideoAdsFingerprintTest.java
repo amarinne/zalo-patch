@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 import static com.ez.zalopatch.DexKitVideoAdsFingerprint.*;
@@ -20,7 +21,7 @@ public class DexKitVideoAdsFingerprintTest {
         List<MethodShape> methods = new java.util.ArrayList<>(Arrays.asList(more));
         methods.add(marker);
         return new Candidate("com.zing.zalo.shortvideo.ui.ads." + route.ownerSuffix,
-                marker, concrete, methods);
+                marker, concrete, methods, List.of());
     }
 
     private static MethodShape bind(String name) {
@@ -43,20 +44,20 @@ public class DexKitVideoAdsFingerprintTest {
                 ? method("a", "void", "com.zing.zalo.shortvideo.domain.entity.ads.AdsNativeData$AdsNativeInfo", "callback.Type")
                 : method("a", "void", CONTENT, "java.lang.String", "state.Model", "callback.Type");
         List<MethodShape> methods = new java.util.ArrayList<>();
-        methods.add(new MethodShape(binder.name, binder.returns, binder.parameters, false, true));
+        methods.add(new MethodShape(binder.name(), binder.returns(), binder.parameters(), false, true));
         if (route == Route.TEMPLATE) methods.add(new MethodShape("b", "void",
                 Arrays.asList(CONTENT, "callback.Payload"), false, true));
         Candidate base = candidate(route, false, methods.toArray(new MethodShape[0]));
-        return new Candidate(base.owner, base.marker, false, base.declaredMethods, Arrays.asList(implementations));
+        return new Candidate(base.owner(), base.marker(), false, base.declaredMethods(), Arrays.asList(implementations));
     }
 
     private static Candidate implementation(Route route, String name) {
         List<MethodShape> methods = new java.util.ArrayList<>();
-        for (MethodShape method : family(route).declaredMethods) {
-            if (method.isAbstract) methods.add(new MethodShape(method.name, method.returns,
-                    method.parameters, false, false));
+        for (MethodShape method : family(route).declaredMethods()) {
+            if (method.isAbstract()) methods.add(new MethodShape(method.name(), method.returns(),
+                    method.parameters(), false, false));
         }
-        return new Candidate("com.zing.zalo.shortvideo.ui.ads." + name, null, true, methods);
+        return new Candidate("com.zing.zalo.shortvideo.ui.ads." + name, null, true, methods, List.of());
     }
 
     @Test public void abstractFamiliesRequireCompleteConcreteImplementations() {
@@ -66,12 +67,12 @@ public class DexKitVideoAdsFingerprintTest {
         assertFalse(evaluate(Route.NATIVE, Collections.singletonList(candidate(Route.NATIVE, true)), true).resolved());
         for (Route route : Arrays.asList(Route.TEMPLATE, Route.NATIVE)) {
             Candidate base = family(route, implementation(route, "LayoutZ"), implementation(route, "LayoutA"));
-            Resolution result = evaluate(route, Collections.singletonList(base), true);
-            assertTrue(result.status, result.resolved());
+            DexMatch<Map<String, String>> result = evaluate(route, Collections.singletonList(base), true);
+            assertTrue(result.status(), result.resolved());
             assertEquals("com.zing.zalo.shortvideo.ui.ads.LayoutA,com.zing.zalo.shortvideo.ui.ads.LayoutZ",
-                    result.descriptors.get(route.anchor("implementation_classes")));
-            assertEquals("a", result.descriptors.get(route.anchor("bind_method")));
-            if (route == Route.TEMPLATE) assertEquals("b", result.descriptors.get(route.anchor("payload_bind_method")));
+                    result.get().get(route.anchor("implementation_classes")));
+            assertEquals("a", result.get().get(route.anchor("bind_method")));
+            if (route == Route.TEMPLATE) assertEquals("b", result.get().get(route.anchor("payload_bind_method")));
             assertFalse(evaluate(route, Collections.singletonList(base), false).resolved());
             assertFalse(evaluate(route, Collections.singletonList(family(route)), true).resolved());
         }
@@ -80,19 +81,19 @@ public class DexKitVideoAdsFingerprintTest {
     @Test public void changedMissingStaticAbstractAndOverloadedOverridesFailClosed() {
         for (Route route : Arrays.asList(Route.TEMPLATE, Route.NATIVE)) {
             Candidate good = implementation(route, "LayoutA");
-            MethodShape bind = good.declaredMethods.get(0);
+            MethodShape bind = good.declaredMethods().get(0);
             List<List<MethodShape>> invalid = Arrays.asList(
                     Collections.emptyList(),
-                    Collections.singletonList(method(bind.name, "void", CONTENT, "wrong.Callback")),
-                    Collections.singletonList(new MethodShape(bind.name, bind.returns, bind.parameters, true, false)),
-                    Collections.singletonList(new MethodShape(bind.name, bind.returns, bind.parameters, false, true)),
-                    Arrays.asList(bind, method(bind.name, "void", "int")));
+                    Collections.singletonList(method(bind.name(), "void", CONTENT, "wrong.Callback")),
+                    Collections.singletonList(new MethodShape(bind.name(), bind.returns(), bind.parameters(), true, false)),
+                    Collections.singletonList(new MethodShape(bind.name(), bind.returns(), bind.parameters(), false, true)),
+                    Arrays.asList(bind, method(bind.name(), "void", "int")));
             for (List<MethodShape> methods : invalid) {
-                Candidate bad = new Candidate(good.owner, null, true, methods);
+                Candidate bad = new Candidate(good.owner(), null, true, methods, List.of());
                 assertFalse(evaluate(route, Collections.singletonList(family(route, bad)), true).resolved());
             }
             assertFalse(evaluate(route, Collections.singletonList(family(route, good, good)), true).resolved());
-            Candidate nonconcrete = new Candidate(good.owner, null, false, good.declaredMethods);
+            Candidate nonconcrete = new Candidate(good.owner(), null, false, good.declaredMethods(), List.of());
             assertFalse(evaluate(route, Collections.singletonList(family(route, nonconcrete)), true).resolved());
             Candidate[] many = new Candidate[9];
             for (int i = 0; i < many.length; i++) many[i] = implementation(route, "Layout" + i);
@@ -102,10 +103,10 @@ public class DexKitVideoAdsFingerprintTest {
 
     @Test public void interfacesNonviewsAndOrdinaryVideoOwnersAreRejected() {
         Candidate good = candidate(Route.VIDEO_ITEM, true, bind("bindContent"), payload("bindPayload"));
-        assertFalse(evaluate(Route.VIDEO_ITEM, Collections.singletonList(new Candidate("cr0.a0", good.marker, false,
-                good.declaredMethods)), true).resolved());
+        assertFalse(evaluate(Route.VIDEO_ITEM, Collections.singletonList(new Candidate("cr0.a0", good.marker(), false,
+                good.declaredMethods(), List.of())), true).resolved());
         assertFalse(evaluate(Route.VIDEO_ITEM, Collections.singletonList(new Candidate(
-                "com.zing.zalo.shortvideo.ui.ads.NormalVideoItem", good.marker, true, good.declaredMethods)), true).resolved());
+                "com.zing.zalo.shortvideo.ui.ads.NormalVideoItem", good.marker(), true, good.declaredMethods(), List.of())), true).resolved());
         assertFalse(evaluate(Route.VIDEO_ITEM, Collections.singletonList(candidate(Route.VIDEO_ITEM, false,
                 bind("bindContent"), payload("bindPayload"))), true).resolved());
     }
@@ -113,18 +114,18 @@ public class DexKitVideoAdsFingerprintTest {
     @Test public void eachItemHasItsOwnCompleteBindingContract() {
         Candidate photo = candidate(Route.PHOTO_ITEM, true, bind("bindContent"), payload("bindPayload"));
         Candidate video = candidate(Route.VIDEO_ITEM, true, bind("bindVideo"), payload("bindVideoPayload"));
-        assertEquals(4, evaluate(Route.PHOTO_ITEM, Arrays.asList(photo, video), true).descriptors.size());
+        assertEquals(4, evaluate(Route.PHOTO_ITEM, Arrays.asList(photo, video), true).get().size());
         assertEquals("bindVideo", evaluate(Route.VIDEO_ITEM, Arrays.asList(photo, video), true)
-                .descriptors.get(Route.VIDEO_ITEM.anchor("bind_method")));
+                .get().get(Route.VIDEO_ITEM.anchor("bind_method")));
         assertFalse(evaluate(Route.PHOTO_ITEM, Collections.singletonList(candidate(Route.PHOTO_ITEM, true,
                 bind("onlyBind"))), true).resolved());
     }
 
     @Test public void ambiguousOwnersAndOverloadedNamesFailClosed() {
         Candidate first = candidate(Route.OUTSTREAM, true);
-        Candidate second = new Candidate("com.zing.zalo.shortvideo.ui.other.OutstreamAdsLayout", first.marker,
-                true, first.declaredMethods);
-        assertEquals("ambiguous_ad_view", evaluate(Route.OUTSTREAM, Arrays.asList(first, second), true).status);
+        Candidate second = new Candidate("com.zing.zalo.shortvideo.ui.other.OutstreamAdsLayout", first.marker(),
+                true, first.declaredMethods(), List.of());
+        assertEquals("ambiguous_ad_view", evaluate(Route.OUTSTREAM, Arrays.asList(first, second), true).status());
         assertFalse(evaluate(Route.OUTSTREAM, Collections.singletonList(candidate(Route.OUTSTREAM, true,
                 method("bind", "void", "int"))), true).resolved());
         assertFalse(evaluate(Route.VIDEO_ITEM, Collections.singletonList(candidate(Route.VIDEO_ITEM, true,
@@ -136,9 +137,9 @@ public class DexKitVideoAdsFingerprintTest {
                 method("payloadBind", "void", CONTENT, "java.util.List", "java.lang.String", "int", "other.Model", CONTENT, PLAYLIST));
         assertFalse(evaluate(Route.VIDEO_ITEM, Collections.singletonList(video), true).resolved());
         Candidate first = candidate(Route.OUTSTREAM, true);
-        MethodShape staticMarker = new MethodShape("bind", "void", first.marker.parameters, true, false);
-        assertFalse(evaluate(Route.OUTSTREAM, Collections.singletonList(new Candidate(first.owner, staticMarker,
-                true, Collections.singletonList(staticMarker))), true).resolved());
+        MethodShape staticMarker = new MethodShape("bind", "void", first.marker().parameters(), true, false);
+        assertFalse(evaluate(Route.OUTSTREAM, Collections.singletonList(new Candidate(first.owner(), staticMarker,
+                true, Collections.singletonList(staticMarker), List.of())), true).resolved());
     }
 
     @Test public void defaultPackageObfuscatedTypesAreHostReferences() {
@@ -148,11 +149,11 @@ public class DexKitVideoAdsFingerprintTest {
                 "j0s", "boolean", CONTENT, PLAYLIST);
         MethodShape payload = method("payloadBind", "void", CONTENT, "java.util.List",
                 "java.lang.String", "int", "j0s", CONTENT, PLAYLIST);
-        Resolution item = evaluate(Route.PHOTO_ITEM, Collections.singletonList(
+        DexMatch<Map<String, String>> item = evaluate(Route.PHOTO_ITEM, Collections.singletonList(
                 candidate(Route.PHOTO_ITEM, true, bind, payload)), true);
-        assertTrue(item.status, item.resolved());
-        assertEquals("contentBind", item.descriptors.get(Route.PHOTO_ITEM.anchor("bind_method")));
-        assertEquals("payloadBind", item.descriptors.get(Route.PHOTO_ITEM.anchor("payload_bind_method")));
+        assertTrue(item.status(), item.resolved());
+        assertEquals("contentBind", item.get().get(Route.PHOTO_ITEM.anchor("bind_method")));
+        assertEquals("payloadBind", item.get().get(Route.PHOTO_ITEM.anchor("payload_bind_method")));
         Candidate primitiveState = candidate(Route.PHOTO_ITEM, true, method("contentBind", "void",
                 CONTENT, "java.lang.String", "int", "int", "boolean", CONTENT, PLAYLIST), payload);
         assertFalse(evaluate(Route.PHOTO_ITEM, Collections.singletonList(primitiveState), true).resolved());
@@ -163,15 +164,15 @@ public class DexKitVideoAdsFingerprintTest {
                 new MethodShape("b", "void", Arrays.asList(CONTENT, "cg"), false, true));
         Candidate implementation = new Candidate("com.zing.zalo.shortvideo.ui.ads.LayoutA", null, true,
                 Arrays.asList(method("a", "void", CONTENT, "java.lang.String", "j0s", "f0"),
-                        method("b", "void", CONTENT, "cg")));
-        Resolution resolved = evaluate(Route.TEMPLATE, Collections.singletonList(new Candidate(
-                family.owner, family.marker, false, family.declaredMethods,
+                        method("b", "void", CONTENT, "cg")), List.of());
+        DexMatch<Map<String, String>> resolved = evaluate(Route.TEMPLATE, Collections.singletonList(new Candidate(
+                family.owner(), family.marker(), false, family.declaredMethods(),
                 Collections.singletonList(implementation))), true);
-        assertTrue(resolved.status, resolved.resolved());
+        assertTrue(resolved.status(), resolved.resolved());
     }
 
     @Test public void anchorsAndRetryFamiliesRoundTripForEveryRoute() {
-        java.util.Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+        Map<String, String> descriptors = new java.util.LinkedHashMap<>();
         for (Route route : Route.values()) {
             assertTrue(DexKitFamilyRetry.FAMILIES.contains(route.family()));
             for (String anchor : route.anchors()) {

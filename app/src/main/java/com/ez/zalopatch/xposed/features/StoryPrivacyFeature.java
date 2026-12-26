@@ -49,18 +49,16 @@ public final class StoryPrivacyFeature extends Feature {
                 : DexKitStoryFingerprint.ANCHOR_SEEN_CLASS, "");
         String method = schema.string(suggested ? DexKitStoryFingerprint.ANCHOR_SUGGESTED_METHOD
                 : DexKitStoryFingerprint.ANCHOR_SEEN_METHOD, "");
-        String target = "source=" + schema.source + " " + owner + "#" + method;
+        String target = "source=" + schema.source() + " " + owner + "#" + method;
         try {
             XpHooks.findAndHookMethod(feature, owner, classLoader, method,
-                    DexKitStoryFingerprint.parameterTypes(suggested), new XpHooks.Before() {
-                        @Override public void before(XpHooks.HookParam param) {
-                            try {
-                                param.setResult(null);
-                                SelfCheckRegistry.incrementHit(feature, target,
-                                        "blocked outbound story view request");
-                            } catch (Throwable throwable) {
-                                SelfCheckRegistry.markFailed(feature, target, throwable);
-                            }
+                    DexKitStoryFingerprint.parameterTypes(suggested), param -> {
+                        try {
+                            param.setResult(null);
+                            SelfCheckRegistry.incrementHit(feature, target,
+                                    "blocked outbound story view request");
+                        } catch (Throwable throwable) {
+                            SelfCheckRegistry.markFailed(feature, target, throwable);
                         }
                     }, null);
             SelfCheckRegistry.markInstalled(feature, target, 1);

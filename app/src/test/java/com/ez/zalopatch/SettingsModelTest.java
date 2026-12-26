@@ -5,10 +5,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -21,6 +24,19 @@ public final class SettingsModelTest {
             assertTrue("Duplicate setting: " + setting.key(), keys.add(setting.key()));
             assertEquals(setting, Tweaks.find(setting.key()));
         }
+    }
+
+    /** Release installs accept a newly added row only when it matches this file. */
+    @Test
+    public void declaredDefaultsMatchTheInstallContract() throws Exception {
+        TreeSet<String> declared = new TreeSet<>();
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            Object value = setting.defaultValue();
+            declared.add("key=" + setting.key() + ", type=" + value.getClass().getSimpleName()
+                    + ", value=" + value);
+        }
+        assertEquals("Update src/test/resources/settings-defaults.txt", String.join("\n", declared),
+                Files.readString(Paths.get("src/test/resources/settings-defaults.txt")).stripTrailing());
     }
 
     @Test

@@ -6,7 +6,8 @@
     "com.ez.zalopatch.CallRecordingTranscoderTest",
     "com.ez.zalopatch.SymbolSchemaProfileTest",
     "com.ez.zalopatch.DiagnosticReportingTest",
-    "com.ez.zalopatch.TweakHookInfoCoverageTest"
+    "com.ez.zalopatch.TweakHookInfoCoverageTest",
+    "com.ez.zalopatch.ApplicationLanguageTest"
   ],
   "ui": [
     "com.ez.zalopatch.SettingsUiSmokeTest",

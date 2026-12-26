@@ -115,18 +115,5 @@ public final class DexKitMiniChatFingerprint {
         return method;
     }
 
-    public static final class Binding {
-        public final Field legacy, configured;
-        public final Method reload, eligible;
-        public final Class<?> task;
-
-        Binding(Field legacy, Field configured, Method reload, Method eligible,
-                Class<?> task) {
-            this.legacy = legacy;
-            this.configured = configured;
-            this.reload = reload;
-            this.eligible = eligible;
-            this.task = task;
-        }
-    }
+    public record Binding(Field legacy, Field configured, Method reload, Method eligible, Class<?> task) {}
 }

@@ -91,7 +91,7 @@ public final class InstanceConfigScopeTest {
         assertTrue(TweakStore.preferences(module).edit()
                 .putString(ConfigSnapshot.KEY, original).commit());
         FrameworkConfig.acknowledge(module, "original");
-        assertEquals("original", SettingsChanges.active(module).id);
+        assertEquals("original", SettingsChanges.active(module).id());
         assertTrue(FrameworkConfig.hasPublishedSnapshot(module));
 
         assertFalse(FrameworkConfig.hasPublishedSnapshot(clone));
@@ -131,7 +131,7 @@ public final class InstanceConfigScopeTest {
         assertEquals(1, SettingsChanges.pendingCount(clone));
         FrameworkConfig.acknowledge(clone, "clone");
         assertEquals(0, SettingsChanges.pendingCount(clone));
-        assertEquals("clone", SettingsChanges.active(clone).id);
+        assertEquals("clone", SettingsChanges.active(clone).id());
     }
 
     @Test public void applyPublishesOnlyTheSelectedScope() throws Exception {
@@ -166,10 +166,10 @@ public final class InstanceConfigScopeTest {
                 .getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
         assertNotNull(original);
         assertNotNull(clone);
-        assertEquals("true", original.values.get(A));
-        assertEquals("false", clone.values.get(A));
-        assertEquals("true", clone.values.get(B));
-        assertNotEquals(original.id, clone.id);
+        assertEquals("true", original.values().get(A));
+        assertEquals("false", clone.values().get(A));
+        assertEquals("true", clone.values().get(B));
+        assertNotEquals(original.id(), clone.id());
         assertFalse(FrameworkConfig.hasPublishedSnapshot(cloneB));
         assertEquals(0, SettingsChanges.pendingCount(cloneB));
     }

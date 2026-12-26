@@ -109,7 +109,7 @@ final class DexKitStore {
     private static boolean saveUnsynchronized(StoreIo io, Context context, String json) {
         try {
             DexKitCache.Entry entry = DexKitCache.parse(json);
-            if (entry.versionCode <= 0L || entry.moduleVersion <= 0) {
+            if (entry.versionCode() <= 0L || entry.moduleVersion() <= 0) {
                 android.util.Log.i("ZaloPatch", "DexKit cache rejected: entry binding");
                 return false;
             }
@@ -117,9 +117,9 @@ final class DexKitStore {
                 // The scan reuses the previous entry as its base, so a stale module or host
                 // field here is the difference between a rebaseline and a silent drop.
                 android.util.Log.i("ZaloPatch", "DexKit cache rejected: host mismatch"
-                        + " entry=" + entry.versionCode + ":" + entry.lastUpdateTime + ":"
-                        + entry.apkSize + ":" + entry.queryRevision + ":"
-                        + entry.resolverFormat + ":" + entry.moduleVersion);
+                        + " entry=" + entry.versionCode() + ":" + entry.lastUpdateTime() + ":"
+                        + entry.apkSize() + ":" + entry.queryRevision() + ":"
+                        + entry.resolverFormat() + ":" + entry.moduleVersion());
                 releaseScanSlot(context);
                 return false;
             }
@@ -127,8 +127,8 @@ final class DexKitStore {
             if (context != null) {
                 ModulePreferences.open(context).edit()
                         .putString(KEY_SCAN_SCOPE, DexKitPilotPolicy.budgetScope(
-                                entry.versionCode, entry.lastUpdateTime, entry.queryRevision,
-                                entry.resolverFormat, entry.moduleVersion))
+                                entry.versionCode(), entry.lastUpdateTime(), entry.queryRevision(),
+                                entry.resolverFormat(), entry.moduleVersion()))
                         .putInt(KEY_SCAN_FAILURES, 0)
                         .putLong(KEY_SCAN_LAST_ATTEMPT_MS, 0L)
                         .putLong(KEY_SCAN_SLOT_MS, 0L)
@@ -226,14 +226,14 @@ final class DexKitStore {
                 normalized.commit();
             }
             DexKitPilotPolicy.ScanState state = scanState(context, now, scope);
-            if (!state.allowed) {
+            if (!state.allowed()) {
                 return state;
             }
             preferences.edit()
                     .putLong(KEY_SCAN_LAST_ATTEMPT_MS, now)
                     .putLong(KEY_SCAN_SLOT_MS, now)
                     .commit();
-            return new DexKitPilotPolicy.ScanState(true, state.failures, "");
+            return new DexKitPilotPolicy.ScanState(true, state.failures(), "");
         }
     }
 

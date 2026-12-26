@@ -11,9 +11,9 @@ import static org.junit.Assert.assertTrue;
 
 /** JVM tests for the chat seen/typing repository fingerprint. */
 public final class DexKitChatFingerprintTest {
-    private static DexKitChatFingerprint.MethodHit hit(String owner, String name,
+    private static DexMethod hit(String owner, String name,
                                                        List<String> params) {
-        return new DexKitChatFingerprint.MethodHit(owner, name, params);
+        return new DexMethod(owner, name, "void", params, false);
     }
 
     private static final List<String> ACK =
@@ -23,53 +23,52 @@ public final class DexKitChatFingerprintTest {
 
     @Test
     public void resolvesUniqueRepository() {
-        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit("c20.r", "Q", ACK),
                 hit("c20.r", "S", TYPING),
                 hit("other.x", "j", Arrays.asList("java.util.List", "boolean", "boolean",
                         "boolean")));
-        DexKitChatFingerprint.Resolution resolution = DexKitChatFingerprint.evaluate(hits);
+        DexMatch<DexKitChatFingerprint.Repository> resolution = DexKitChatFingerprint.evaluate(hits);
         assertTrue(resolution.resolved());
-        assertEquals("c20.r", resolution.repositoryClass);
-        assertEquals("Q", resolution.ackMethod);
-        assertEquals("S", resolution.typingMethod);
+        assertEquals("c20.r", resolution.get().ack().owner());
+        assertEquals("Q", resolution.get().ack().name());
+        assertEquals("S", resolution.get().typing().name());
     }
 
     @Test
     public void ambiguousWhenSeveralOwnersMatch() {
-        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit("a.a", "Q", ACK),
                 hit("a.a", "S", TYPING),
                 hit("b.b", "Q", ACK),
                 hit("b.b", "S", TYPING));
-        DexKitChatFingerprint.Resolution resolution = DexKitChatFingerprint.evaluate(hits);
+        DexMatch<DexKitChatFingerprint.Repository> resolution = DexKitChatFingerprint.evaluate(hits);
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_repository", resolution.status);
+        assertEquals("ambiguous_repository", resolution.status());
     }
 
     @Test
     public void ackOnlyStaysUnavailable() {
-        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit("a.a", "Q", ACK));
-        DexKitChatFingerprint.Resolution resolution = DexKitChatFingerprint.evaluate(hits);
+        DexMatch<DexKitChatFingerprint.Repository> resolution = DexKitChatFingerprint.evaluate(hits);
         assertFalse(resolution.resolved());
-        assertEquals("no_repository", resolution.status);
+        assertEquals("no_repository", resolution.status());
     }
 
     @Test
     public void duplicateAckMethodStaysUnavailable() {
-        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit("a.a", "Q", ACK),
                 hit("a.a", "R", ACK),
                 hit("a.a", "S", TYPING));
-        DexKitChatFingerprint.Resolution resolution = DexKitChatFingerprint.evaluate(hits);
+        DexMatch<DexKitChatFingerprint.Repository> resolution = DexKitChatFingerprint.evaluate(hits);
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_ack_method", resolution.status);
+        assertEquals("ambiguous_ack_method", resolution.status());
     }
 
     @Test
     public void emptyStaysUnavailable() {
-        assertFalse(DexKitChatFingerprint.evaluate(null).resolved());
         assertFalse(DexKitChatFingerprint.evaluate(Arrays.asList()).resolved());
     }
     static class Ack { int renamedType; int other; static int shared; }
@@ -146,34 +145,34 @@ public final class DexKitChatFingerprintTest {
     }
 
     @Test public void evaluateAckResolvesUniqueRepository() {
-        DexKitChatFingerprint.Resolution ok = DexKitChatFingerprint.evaluateAck(Arrays.asList(
+        DexMatch<DexMethod> ok = DexKitChatFingerprint.evaluateAck(Arrays.asList(
                 hit("xng", "E", ACK),
                 hit("other", "x", Arrays.asList("java.lang.String", "boolean", "boolean", "boolean"))));
         assertTrue(ok.resolved());
-        assertEquals("xng", ok.repositoryClass);
-        assertEquals("E", ok.ackMethod);
+        assertEquals("xng", ok.get().owner());
+        assertEquals("E", ok.get().name());
 
         assertEquals("ambiguous_repository", DexKitChatFingerprint.evaluateAck(Arrays.asList(
-                hit("xng", "E", ACK), hit("yng", "E", ACK))).status);
+                hit("xng", "E", ACK), hit("yng", "E", ACK))).status());
         assertEquals("ambiguous_ack_method", DexKitChatFingerprint.evaluateAck(Arrays.asList(
-                hit("xng", "E", ACK), hit("xng", "F", ACK))).status);
-        assertEquals("no_repository", DexKitChatFingerprint.evaluateAck(Arrays.asList()).status);
+                hit("xng", "E", ACK), hit("xng", "F", ACK))).status());
+        assertEquals("no_repository", DexKitChatFingerprint.evaluateAck(Arrays.asList()).status());
     }
 
     @Test public void evaluateTypingUseCaseRequiresRepositoryFieldAndParamsShape() {
         ClassLoader loader = DexKitChatFingerprintTest.class.getClassLoader();
-        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit(SplitTypingUseCase.class.getName(), "a",
                         Arrays.asList(TypingParams.class.getName(), "boolean")),
                 hit(UnrelatedUseCase.class.getName(), "a",
                         Arrays.asList(TypingParams.class.getName(), "boolean")),
                 hit(WrongParamUseCase.class.getName(), "a",
                         Arrays.asList(WrongParams.class.getName(), "boolean")));
-        DexKitChatFingerprint.Resolution ok =
+        DexMatch<DexMethod> ok =
                 DexKitChatFingerprint.evaluateTypingUseCase(hits, loader, Repository.class);
         assertTrue(ok.resolved());
-        assertEquals(SplitTypingUseCase.class.getName(), ok.typingClass);
-        assertEquals("a", ok.typingMethod);
+        assertEquals(SplitTypingUseCase.class.getName(), ok.get().owner());
+        assertEquals("a", ok.get().name());
     }
 
     @Test public void typingMethodSupportsLegacyAndUseCaseAndRejectsAmbiguity() {
@@ -185,13 +184,13 @@ public final class DexKitChatFingerprintTest {
 
     @Test public void splitTypingRejectsWrongTwoArgOverloadEvenWhenLegacyFourArgSharesName() {
         ClassLoader loader = DexKitChatFingerprintTest.class.getClassLoader();
-        List<DexKitChatFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit(MixedOverloadUseCase.class.getName(), "a",
                         Arrays.asList(WrongParams.class.getName(), "boolean")));
-        DexKitChatFingerprint.Resolution result =
+        DexMatch<DexMethod> result =
                 DexKitChatFingerprint.evaluateTypingUseCase(hits, loader, Repository.class);
         assertFalse(result.resolved());
-        assertEquals("no_typing_use_case", result.status);
+        assertEquals("no_typing_use_case", result.status());
         assertEquals(null, DexKitChatFingerprint.typingMethod(MixedOverloadUseCase.class, "a", true));
         assertEquals(null, DexKitChatFingerprint.typingMethod(LegacyRepository.class, "T", true));
         assertEquals(null, DexKitChatFingerprint.typingMethod(SplitTypingUseCase.class, "a", false));

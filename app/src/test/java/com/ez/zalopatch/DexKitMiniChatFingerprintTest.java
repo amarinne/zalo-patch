@@ -53,7 +53,7 @@ public final class DexKitMiniChatFingerprintTest {
     @Test public void renamedFamilyBindsWithoutChangingHostFlags() throws Exception {
         Capability.nativeHeads = false; Capability.bubbles = true; Config.configured = true;
         DexKitMiniChatFingerprint.Binding bound = DexKitMiniChatFingerprint.bind(route(), getClass().getClassLoader());
-        assertEquals(Task.class, bound.task);
+        assertEquals(Task.class, bound.task());
         assertFalse(Capability.nativeHeads); assertTrue(Capability.bubbles); assertTrue(Config.configured);
     }
     @Test public void everyMissingLeafRejectsWholeRoute() {
@@ -71,7 +71,7 @@ public final class DexKitMiniChatFingerprintTest {
         Map<String, String> values = route();
         values.put(DexKitMiniChatFingerprint.PREFIX + "legacy_field", "constant");
         assertTrue(java.lang.reflect.Modifier.isFinal(DexKitMiniChatFingerprint.bind(values,
-                getClass().getClassLoader()).legacy.getModifiers()));
+                getClass().getClassLoader()).legacy().getModifiers()));
     }
     @Test public void wrongReloadAndControllerCannotBind() {
         Map<String, String> values = route();

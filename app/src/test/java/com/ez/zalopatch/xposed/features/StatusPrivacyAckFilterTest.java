@@ -20,10 +20,10 @@ public final class StatusPrivacyAckFilterTest {
         StatusPrivacyAckFilter.Result result = StatusPrivacyAckFilter.filterSeen(
                 Arrays.asList(delivered, seen, other), 3, entry -> ((Entry) entry).type);
 
-        assertEquals(1, result.dropped);
-        assertEquals(2, result.kept.size());
-        assertSame(delivered, result.kept.get(0));
-        assertSame(other, result.kept.get(1));
+        assertEquals(1, result.dropped());
+        assertEquals(2, result.kept().size());
+        assertSame(delivered, result.kept().get(0));
+        assertSame(other, result.kept().get(1));
     }
 
     @Test
@@ -33,9 +33,9 @@ public final class StatusPrivacyAckFilterTest {
         StatusPrivacyAckFilter.Result result = StatusPrivacyAckFilter.filterSeen(
                 Arrays.asList(new Entry(3, "100"), unknown), 3, entry -> ((Entry) entry).type);
 
-        assertEquals(1, result.dropped);
-        assertEquals(1, result.kept.size());
-        assertSame(unknown, result.kept.get(0));
+        assertEquals(1, result.dropped());
+        assertEquals(1, result.kept().size());
+        assertSame(unknown, result.kept().get(0));
     }
 
     @Test
@@ -47,26 +47,26 @@ public final class StatusPrivacyAckFilterTest {
         StatusPrivacyAckFilter.Result deliveryOnly = StatusPrivacyAckFilter.filterAckTypes(
                 Arrays.asList(delivered, seen, other), false, true,
                 entry -> ((Entry) entry).type, entry -> ((Entry) entry).owner, null);
-        assertEquals(1, deliveryOnly.dropped);
-        assertEquals(0, deliveryOnly.droppedSeen);
-        assertEquals(1, deliveryOnly.droppedDelivery);
-        assertTrue(deliveryOnly.droppedSeenEntries.isEmpty());
-        assertEquals(Arrays.asList(seen, other), deliveryOnly.kept);
+        assertEquals(1, deliveryOnly.dropped());
+        assertEquals(0, deliveryOnly.droppedSeen());
+        assertEquals(1, deliveryOnly.droppedDelivery());
+        assertTrue(deliveryOnly.droppedSeenEntries().isEmpty());
+        assertEquals(Arrays.asList(seen, other), deliveryOnly.kept());
 
         StatusPrivacyAckFilter.Result both = StatusPrivacyAckFilter.filterAckTypes(
                 Arrays.asList(delivered, seen, other), true, true,
                 entry -> ((Entry) entry).type, entry -> ((Entry) entry).owner, null);
-        assertEquals(2, both.dropped);
-        assertEquals(1, both.droppedSeen);
-        assertEquals(1, both.droppedDelivery);
-        assertEquals(Arrays.asList(seen), both.droppedSeenEntries);
-        assertEquals(Arrays.asList(other), both.kept);
+        assertEquals(2, both.dropped());
+        assertEquals(1, both.droppedSeen());
+        assertEquals(1, both.droppedDelivery());
+        assertEquals(Arrays.asList(seen), both.droppedSeenEntries());
+        assertEquals(Arrays.asList(other), both.kept());
 
         StatusPrivacyAckFilter.Result neither = StatusPrivacyAckFilter.filterAckTypes(
                 Arrays.asList(delivered, seen, other), false, false,
                 entry -> ((Entry) entry).type, entry -> ((Entry) entry).owner, null);
-        assertEquals(0, neither.dropped);
-        assertEquals(3, neither.kept.size());
+        assertEquals(0, neither.dropped());
+        assertEquals(3, neither.kept().size());
     }
 
     @Test
@@ -89,15 +89,15 @@ public final class StatusPrivacyAckFilterTest {
         StatusPrivacyAckFilter.Result filtered = StatusPrivacyAckFilter.filterAckTypes(
                 Arrays.asList(seenA, seenB, deliveryA), true, true,
                 entry -> ((Entry) entry).type, entry -> ((Entry) entry).owner, bypass);
-        assertEquals(Arrays.asList(seenA), filtered.kept);
-        assertEquals(1, filtered.droppedSeen);
-        assertEquals(1, filtered.droppedDelivery);
-        assertEquals(Arrays.asList(seenB), filtered.droppedSeenEntries);
+        assertEquals(Arrays.asList(seenA), filtered.kept());
+        assertEquals(1, filtered.droppedSeen());
+        assertEquals(1, filtered.droppedDelivery());
+        assertEquals(Arrays.asList(seenB), filtered.droppedSeenEntries());
 
         StatusPrivacyAckFilter.Result batch = StatusPrivacyAckFilter.filterTransportSeenBatch(
                 Arrays.asList(seenA, seenB), entry -> ((Entry) entry).owner, bypass);
-        assertEquals(Arrays.asList(seenA), batch.kept);
-        assertEquals(Arrays.asList(seenB), batch.droppedSeenEntries);
+        assertEquals(Arrays.asList(seenA), batch.kept());
+        assertEquals(Arrays.asList(seenB), batch.droppedSeenEntries());
 
         now.set(6_001L);
         assertFalse(bypass.isAllowed("peer_a"));

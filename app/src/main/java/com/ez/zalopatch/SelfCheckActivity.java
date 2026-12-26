@@ -17,7 +17,7 @@ public final class SelfCheckActivity {
 
     /** Runtime environment in the same words as the Module updates page. */
     static String runtimeEnvironmentLabel(Context context, Context target) {
-        if (!RuntimeEnvironment.current(target).reported) {
+        if (!RuntimeEnvironment.current(target).reported()) {
             return context.getString(R.string.zp_runtime_environment_pending);
         }
         return ModuleUpdateUiCopy.modeLabel(context.getResources(),
@@ -49,10 +49,13 @@ public final class SelfCheckActivity {
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
 
             SymbolProfile schema = SymbolSchema.active(target);
+            String aboutMeta = schema != null && schema.valid()
+                    ? getString(R.string.zp_about_meta, BuildConfig.VERSION_CODE,
+                            schema.schemaVersion(), schema.schemaRevision(), schema.source())
+                    : getString(R.string.zp_about_meta_unmapped, BuildConfig.VERSION_CODE);
             screen.addPreference(PreferenceUi.info(context,
                     getString(R.string.zp_about_version, BuildConfig.VERSION_NAME),
-                    getString(R.string.zp_about_meta, BuildConfig.VERSION_CODE,
-                            schema.schemaVersion, schema.schemaRevision, schema.source)));
+                    aboutMeta));
             runtimeEnvironment = PreferenceUi.info(context,
                     getString(R.string.zp_runtime_environment_title), null);
             nextCard(screen).add(runtimeEnvironment);
@@ -82,18 +85,18 @@ public final class SelfCheckActivity {
                     ? getString(R.string.zp_self_check_empty_summary)
                     : latest > 0L
                     ? headline(counts) + " · " + getString(
-                            R.string.zp_updated_relative, SelfCheckData.formatRelativeTime(requireContext(), latest))
+                            R.string.zp_updated_relative, RelativeTime.ago(getResources(), latest))
                     : headline(counts);
             metrics.setSummary(runtime);
             metrics.chips(rows.isEmpty() ? new ZpRowStyle.Chip[0] : countChips(counts));
             metrics.refreshStyle();
-            refreshAttentionCategory(failedCategory, rows, "failed");
-            refreshAttentionCategory(staleCategory, rows, "stale");
+            refreshAttentionCategory(failedCategory, rows, SelfCheckStatus.FAILED);
+            refreshAttentionCategory(staleCategory, rows, SelfCheckStatus.STALE);
             refreshActiveCategory(activeCategory, rows);
         }
 
         private String headline(SelfCheckData.Counts counts) {
-            int attention = counts.failed + counts.stale;
+            int attention = counts.of(SelfCheckStatus.FAILED) + counts.of(SelfCheckStatus.STALE);
             if (attention == 0) {
                 return getString(R.string.zp_self_check_no_attention);
             }
@@ -103,39 +106,28 @@ public final class SelfCheckActivity {
 
         private ZpRowStyle.Chip[] countChips(SelfCheckData.Counts counts) {
             List<ZpRowStyle.Chip> chips = new ArrayList<>();
-            if (counts.failed > 0) {
-                chips.add(new ZpRowStyle.Chip(getString(R.string.zp_status_failed, counts.failed),
-                        R.color.zp_status_error));
+            for (SelfCheckStatus status : SelfCheckStatus.values()) {
+                if (status == SelfCheckStatus.OTHER) continue;
+                if (status.needsAttention() && counts.of(status) == 0) continue;
+                chips.add(counts.chip(this, status));
             }
-            if (counts.stale > 0) {
-                chips.add(new ZpRowStyle.Chip(getString(R.string.zp_status_stale, counts.stale),
-                        R.color.zp_status_warn));
-            }
-            chips.add(new ZpRowStyle.Chip(getString(R.string.zp_status_active, counts.active),
-                    R.color.zp_status_active));
-            chips.add(new ZpRowStyle.Chip(
-                    getString(R.string.zp_status_installed, counts.installedNoHits),
-                    R.color.zp_status_neutral));
-            chips.add(new ZpRowStyle.Chip(getString(R.string.zp_status_disabled, counts.disabled),
-                    R.color.zp_status_neutral));
             chips.add(new ZpRowStyle.Chip(getString(R.string.zp_status_total, counts.total()),
                     R.color.zp_status_neutral));
             return chips.toArray(new ZpRowStyle.Chip[0]);
         }
 
         private void refreshAttentionCategory(
-                PreferenceCategory category, List<SelfCheckData.Row> rows, String status) {
+                PreferenceCategory category, List<SelfCheckData.Row> rows, SelfCheckStatus status) {
             List<SelfCheckData.Row> statusRows = SelfCheckData.rowsForStatus(rows, status);
             category.removeAll();
             category.setVisible(!statusRows.isEmpty());
             category.setTitle(getString(R.string.zp_self_check_status_count,
-                    SelfCheckData.statusTitle(requireContext(), status), statusRows.size()));
+                    getString(status.titleRes), statusRows.size()));
             ZpSection section = ZpSection.in(category);
-            int color = "failed".equals(status) ? R.color.zp_status_error : R.color.zp_status_warn;
             for (SelfCheckData.Row row : statusRows) {
-                ZpRowPreference preference = PreferenceUi.action(requireContext(), row.feature,
+                ZpRowPreference preference = PreferenceUi.action(requireContext(), row.feature(),
                         row.listSummary(requireContext()));
-                preference.dot(color);
+                preference.dot(status.colorRes);
                 preference.setOnPreferenceClickListener(clicked -> {
                     showDetails(row);
                     return true;
@@ -146,21 +138,21 @@ public final class SelfCheckActivity {
 
         private void refreshActiveCategory(
                 PreferenceCategory category, List<SelfCheckData.Row> rows) {
-            List<SelfCheckData.Row> activeRows = SelfCheckData.rowsForStatus(rows, "active");
+            List<SelfCheckData.Row> activeRows = SelfCheckData.rowsForStatus(rows, SelfCheckStatus.ACTIVE);
             activeRows.sort((a, b) -> {
-                int byHits = Integer.compare(b.hitCount, a.hitCount);
-                return byHits != 0 ? byHits : Long.compare(b.updatedAt, a.updatedAt);
+                int byHits = Integer.compare(b.hitCount(), a.hitCount());
+                return byHits != 0 ? byHits : Long.compare(b.updatedAt(), a.updatedAt());
             });
             category.removeAll();
             category.setVisible(!activeRows.isEmpty());
             category.setTitle(getString(R.string.zp_self_check_status_count,
-                    SelfCheckData.statusTitle(requireContext(), "active"), activeRows.size()));
+                    getString(SelfCheckStatus.ACTIVE.titleRes), activeRows.size()));
             ZpSection section = ZpSection.in(category);
             for (SelfCheckData.Row row : activeRows) {
-                String rel = row.updatedAt > 0L
-                        ? SelfCheckData.formatRelativeTime(requireContext(), row.updatedAt) : null;
-                ZpRowPreference preference = PreferenceUi.action(requireContext(), row.feature, rel);
-                if (row.hitCount > 0) preference.value(getString(R.string.zp_hits_short, row.hitCount));
+                String rel = row.updatedAt() > 0L
+                        ? RelativeTime.ago(getResources(), row.updatedAt()) : null;
+                ZpRowPreference preference = PreferenceUi.action(requireContext(), row.feature(), rel);
+                if (row.hitCount() > 0) preference.value(getString(R.string.zp_hits_short, row.hitCount()));
                 preference.dot(R.color.zp_status_active);
                 preference.setOnPreferenceClickListener(clicked -> {
                     showDetails(row);
@@ -172,7 +164,7 @@ public final class SelfCheckActivity {
 
         private void showDetails(SelfCheckData.Row row) {
             new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(row.feature)
+                    .setTitle(row.feature())
                     .setMessage(row.debugDetails(requireContext()))
                     .setPositiveButton(R.string.zp_close, null)
                     .show();

@@ -12,22 +12,13 @@ import static org.junit.Assert.*;
 
 public final class StoryAdDiscoveryWiringTest {
     @Test
-    @SuppressWarnings("unchecked")
-    public void coldDiscoveryRunsTheSemanticQueryInItsOwnRetryFamily() throws Exception {
-        Method specsMethod = DexKitFamilyResolver.class.getDeclaredMethod("familySpecs");
-        specsMethod.setAccessible(true);
-        List<DexKitBridgeRunner.MethodSpec> specs =
-                (List<DexKitBridgeRunner.MethodSpec>) specsMethod.invoke(null);
-        int found = 0;
-        for (DexKitBridgeRunner.MethodSpec spec : specs) {
-            if (!DexKitStoryAdFingerprint.QUERY_BIND.equals(spec.id)) continue;
-            found++;
-            assertEquals("void", spec.returnType);
-            assertEquals(DexKitStoryAdFingerprint.MARKERS, spec.exactStrings);
-            assertFalse(spec.withInvokes);
-            assertEquals("story_ads", DexKitFamilyResolver.queryFamily(spec.id));
-        }
-        assertEquals(1, found);
+    public void coldDiscoveryRunsTheSemanticQueryInItsOwnRetryFamily() {
+        List<DexKitBridgeRunner.StringSpec> specs = DexKitFamilyResolver.stringSpecs("story_ads");
+        assertEquals(1, specs.size());
+        assertEquals(DexKitStoryAdFingerprint.QUERY_BIND, specs.get(0).id);
+        assertEquals("void", specs.get(0).returnType);
+        assertEquals(DexKitStoryAdFingerprint.MARKERS, specs.get(0).values);
+        assertTrue(specs.get(0).exact);
         assertTrue(DexKitFamilyRetry.pending(null).contains("story_ads"));
         assertTrue(DexKitZinstantFingerprint.QUERY_REVISION > 19);
     }
@@ -35,14 +26,8 @@ public final class StoryAdDiscoveryWiringTest {
     @Test
     public void missingStoryAdRoutePreventsCompleteExactShortCircuit() throws Exception {
         SymbolPreflight.Result checked = new SymbolPreflight.Result();
-        for (java.lang.reflect.Field field : SymbolPreflight.Result.class.getDeclaredFields()) {
-            if (field.getType() == boolean.class) field.setBoolean(checked, true);
-        }
-        for (com.ez.zalopatch.DexKitVideoAdsFingerprint.Route route
-                : com.ez.zalopatch.DexKitVideoAdsFingerprint.Route.values()) {
-            checked.videoAds.put(route, true);
-        }
-        checked.storyAds = false;
+        for (PreflightFamily family : PreflightFamily.values()) checked.set(family, true);
+        checked.set(PreflightFamily.STORY_ADS, false);
         String profile = com.ez.zalopatch.DexKitOverlay.buildProfile(1L,
                 "a".repeat(64), "b".repeat(64), new org.json.JSONObject(), "static-verified").toString();
         Method select = com.ez.zalopatch.SymbolSchema.class.getDeclaredMethod(
@@ -50,9 +35,9 @@ public final class StoryAdDiscoveryWiringTest {
         select.setAccessible(true);
         com.ez.zalopatch.SymbolProfile exact =
                 (com.ez.zalopatch.SymbolProfile) select.invoke(null, profile, "fixture", 1L);
-        assertTrue(exact.valid);
+        assertTrue(exact.valid());
         assertFalse(DexKitFamilyResolver.completeExactCoverage(exact, checked));
-        checked.storyAds = true;
+        checked.set(PreflightFamily.STORY_ADS, true);
         assertTrue(DexKitFamilyResolver.completeExactCoverage(exact, checked));
     }
 }

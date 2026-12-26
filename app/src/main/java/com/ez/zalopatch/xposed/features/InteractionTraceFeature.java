@@ -42,58 +42,46 @@ public final class InteractionTraceFeature extends Feature {
     }
 
     private void hookDispatchTouch() {
-        XpHooks.hookAllMethods("trace", View.class, "dispatchTouchEvent", new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (!(param.thisObject instanceof View) || param.args.length == 0
-                        || !(param.args[0] instanceof MotionEvent)) {
-                    return;
-                }
-                MotionEvent event = (MotionEvent) param.args[0];
-                int action = event.getActionMasked();
-                if (action != MotionEvent.ACTION_DOWN
-                        && action != MotionEvent.ACTION_UP
-                        && action != MotionEvent.ACTION_CANCEL) {
-                    return;
-                }
-                View view = (View) param.thisObject;
-                trace("touch " + actionName(action)
-                        + " raw=" + (int) event.getRawX() + "," + (int) event.getRawY()
-                        + " view=" + describe(view));
+        XpHooks.hookAllMethods("trace", View.class, "dispatchTouchEvent", (XpHooks.Before) param -> {
+            if (!(param.thisObject instanceof View) || param.args.length == 0
+                    || !(param.args[0] instanceof MotionEvent)) {
+                return;
             }
+            MotionEvent event = (MotionEvent) param.args[0];
+            int action = event.getActionMasked();
+            if (action != MotionEvent.ACTION_DOWN
+                    && action != MotionEvent.ACTION_UP
+                    && action != MotionEvent.ACTION_CANCEL) {
+                return;
+            }
+            View view = (View) param.thisObject;
+            trace("touch " + actionName(action)
+                    + " raw=" + (int) event.getRawX() + "," + (int) event.getRawY()
+                    + " view=" + describe(view));
         });
     }
 
     private void hookClickMethods() {
-        XpHooks.hookAllMethods("trace", View.class, "performClick", new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (param.thisObject instanceof View) {
-                    trace("performClick " + describe((View) param.thisObject));
-                }
+        XpHooks.hookAllMethods("trace", View.class, "performClick", (XpHooks.Before) param -> {
+            if (param.thisObject instanceof View) {
+                trace("performClick " + describe((View) param.thisObject));
             }
         });
-        XpHooks.hookAllMethods("trace", View.class, "performLongClick", new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (param.thisObject instanceof View) {
-                    trace("performLongClick " + describe((View) param.thisObject));
-                }
+        XpHooks.hookAllMethods("trace", View.class, "performLongClick", (XpHooks.Before) param -> {
+            if (param.thisObject instanceof View) {
+                trace("performLongClick " + describe((View) param.thisObject));
             }
         });
     }
 
     private void hookAddView() {
-        XpHooks.hookAllMethods("trace", ViewGroup.class, "addView", new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (!(param.thisObject instanceof ViewGroup) || param.args.length == 0
-                        || !(param.args[0] instanceof View)) {
-                    return;
-                }
-                trace("ViewGroup.addView parent=" + describe((ViewGroup) param.thisObject)
-                        + " child=" + describe((View) param.args[0]));
+        XpHooks.hookAllMethods("trace", ViewGroup.class, "addView", (XpHooks.Before) param -> {
+            if (!(param.thisObject instanceof ViewGroup) || param.args.length == 0
+                    || !(param.args[0] instanceof View)) {
+                return;
             }
+            trace("ViewGroup.addView parent=" + describe((ViewGroup) param.thisObject)
+                    + " child=" + describe((View) param.args[0]));
         });
     }
 
@@ -110,12 +98,9 @@ public final class InteractionTraceFeature extends Feature {
             }
             try {
                 method.setAccessible(true);
-                XpHooks.hookMethod("trace", method, new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (param.args.length > 0 && param.args[0] instanceof View) {
-                            trace("WindowManager.addView " + describe((View) param.args[0]));
-                        }
+                XpHooks.hookMethod("trace", method, (XpHooks.Before) param -> {
+                    if (param.args.length > 0 && param.args[0] instanceof View) {
+                        trace("WindowManager.addView " + describe((View) param.args[0]));
                     }
                 });
             } catch (Throwable throwable) {

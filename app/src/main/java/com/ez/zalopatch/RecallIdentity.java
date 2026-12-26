@@ -6,20 +6,13 @@ import java.util.Objects;
  * Exact local identity for one message. Host {@code MessageId} equality accepts partial
  * matches and sender wildcards, so qualification reads every component explicitly.
  */
-public final class RecallIdentity {
-    public final String account;
-    public final String client;
-    public final String global;
-    public final String owner;
-    public final String sender;
-
-    public RecallIdentity(String account, String client, String global, String owner,
-                          String sender) {
-        this.account = Objects.requireNonNull(account);
-        this.client = Objects.requireNonNull(client);
-        this.global = Objects.requireNonNull(global);
-        this.owner = Objects.requireNonNull(owner);
-        this.sender = Objects.requireNonNull(sender);
+public record RecallIdentity(String account, String client, String global, String owner, String sender) {
+    public RecallIdentity {
+        Objects.requireNonNull(account);
+        Objects.requireNonNull(client);
+        Objects.requireNonNull(global);
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(sender);
     }
 
     /** Account, conversation owner, sender, and at least one message id are mandatory. */
@@ -50,21 +43,5 @@ public final class RecallIdentity {
         } catch (Exception error) {
             return null;
         }
-    }
-
-    @Override
-    public boolean equals(Object other) {
-        if (!(other instanceof RecallIdentity)) {
-            return false;
-        }
-        RecallIdentity id = (RecallIdentity) other;
-        return account.equals(id.account) && client.equals(id.client)
-                && global.equals(id.global) && owner.equals(id.owner)
-                && sender.equals(id.sender);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(account, client, global, owner, sender);
     }
 }

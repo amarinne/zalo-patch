@@ -61,7 +61,7 @@ public final class CallRecordingTranscoderTest extends InstrumentationTestCase {
             assertTrue(CallRecordingTranscoder.isPcmWave(wav));
             assertTrue(CallRecordingStore.isNativeImportReady(wav));
 
-            CallRecordingTranscoder.wavToM4a(wav, m4a);
+            CallRecordingTranscoder.wavToM4a(wav, m4a, () -> {});
 
             assertTrue(m4a.isFile());
             assertTrue(m4a.length() > 0L);
@@ -150,7 +150,7 @@ public final class CallRecordingTranscoderTest extends InstrumentationTestCase {
         try {
             CallRecordingStore.Entry found = null;
             for (CallRecordingStore.Entry entry : CallRecordingStore.list(context)) {
-                if (entry.raw && entry.uri.equals(android.net.Uri.fromFile(raw))) {
+                if (entry.raw() && entry.uri().equals(android.net.Uri.fromFile(raw))) {
                     found = entry;
                     break;
                 }
@@ -342,7 +342,7 @@ public final class CallRecordingTranscoderTest extends InstrumentationTestCase {
             provider.attachInfo(context, info);
             java.util.List<CallRecordingStore.Entry> entries = CallRecordingStore.list(context);
             assertEquals(1, entries.size());
-            assertEquals("saved.m4a", entries.get(0).name);
+            assertEquals("saved.m4a", entries.get(0).name());
         } finally {
             new File(directory, "call_recordings").delete();
             directory.delete();

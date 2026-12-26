@@ -24,9 +24,9 @@ final class ModuleBootstrap {
                 }
                 Context context = (Context) param.args[0];
                 RuntimeMode.Decision mode = RuntimeMode.resolve(context);
-                XpLog.i(TAG + ": runtime_mode=" + mode.loader.wireValue
-                        + " config_owner=" + mode.owner.wireValue
-                        + " evidence=" + mode.evidence);
+                XpLog.i(TAG + ": runtime_mode=" + mode.loader().wireValue
+                        + " config_owner=" + mode.owner().wireValue
+                        + " evidence=" + mode.evidence());
                 if (!HostPackages.admitted(context)) return;
                 HookConfig.setAppContext(context);
                 ClassLoader appClassLoader = context.getClassLoader();

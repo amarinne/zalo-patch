@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.text.format.DateUtils;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -61,7 +60,7 @@ public final class ModuleUpdateActivity {
             ModuleUpdateStore.Snapshot snapshot = ModuleUpdateStore.load(context);
             ModuleUpdatePolicy.ModeInfo mode = ModuleUpdateStore.resolveCompanionMode(
                     target, FrameworkConfig.serviceFrameworkName(context));
-            ModuleUpdatePolicy.ReleaseInfo release = snapshot.release;
+            ModuleUpdatePolicy.ReleaseInfo release = snapshot.release();
             boolean updateAvailable = snapshot.isUpdateAvailable();
 
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
@@ -87,13 +86,13 @@ public final class ModuleUpdateActivity {
             modeRow.value(ModuleUpdateUiCopy.modeLabel(getResources(), mode));
             statusSection.add(modeRow);
 
-            if (release != null && ModuleUpdatePolicy.isAllowedReleaseUrl(release.releaseUrl)) {
+            if (release != null && ModuleUpdatePolicy.isAllowedReleaseUrl(release.releaseUrl())) {
                 ZpRowPreference openRelease = PreferenceUi.action(context,
                         getString(R.string.zp_update_open_release),
-                        release.tagName.isEmpty() ? null : release.tagName);
+                        release.tagName().isEmpty() ? null : release.tagName());
                 openRelease.setKey(KEY_OPEN_RELEASE);
                 openRelease.setOnPreferenceClickListener(preference -> {
-                    openExternalUrl(release.releaseUrl);
+                    openExternalUrl(release.releaseUrl());
                     return true;
                 });
                 statusSection.add(openRelease);
@@ -116,7 +115,7 @@ public final class ModuleUpdateActivity {
                 if (ModuleUpdatePolicy.canDirectInstall(mode, release)) {
                     File apk = ModuleUpdateStore.downloadTarget(context, release);
                     boolean downloaded = apk != null && apk.isFile()
-                            && release.assetSizeBytes > 0L && apk.length() == release.assetSizeBytes;
+                            && release.assetSizeBytes() > 0L && apk.length() == release.assetSizeBytes();
                     ZpRowPreference installRow = PreferenceUi.action(context,
                             getString(downloaded ? R.string.zp_update_install
                                     : R.string.zp_update_download_install),
@@ -142,14 +141,14 @@ public final class ModuleUpdateActivity {
                     downloadRow.setKey(KEY_ACTION);
                     downloadRow.setIcon(R.drawable.ic_zp_download);
                     downloadRow.setOnPreferenceClickListener(preference -> {
-                        openExternalUrl(release.downloadUrl);
+                        openExternalUrl(release.downloadUrl());
                         return true;
                     });
                     actionSection.add(downloadRow);
                 }
             }
 
-            if (release != null && !release.notes.isEmpty()) {
+            if (release != null && !release.notes().isEmpty()) {
                 String notesHeading = updateAvailable
                         ? getString(R.string.zp_update_release_notes_title)
                         : getString(R.string.zp_update_what_changed,
@@ -157,7 +156,7 @@ public final class ModuleUpdateActivity {
                 PreferenceCategory notesCategory = PreferenceUi.category(screen, notesHeading);
                 ZpSection notesSection = ZpSection.in(notesCategory);
                 ZpRowPreference notesRow = PreferenceUi.info(context,
-                        ModuleUpdateUiCopy.versionLabel(release), release.notes);
+                        ModuleUpdateUiCopy.versionLabel(release), release.notes());
                 notesRow.setKey(KEY_NOTES);
                 notesSection.add(notesRow);
             }
@@ -181,16 +180,15 @@ public final class ModuleUpdateActivity {
 
         private String statusSummary(
                 ModuleUpdateStore.Snapshot snapshot, boolean updateAvailable) {
-            if (updateAvailable && snapshot.release != null) {
+            if (updateAvailable && snapshot.release() != null) {
                 return getString(R.string.zp_update_latest_summary,
-                        ModuleUpdateUiCopy.versionLabel(snapshot.release));
+                        ModuleUpdateUiCopy.versionLabel(snapshot.release()));
             }
-            if ("error".equals(snapshot.status) || "rate_limited".equals(snapshot.status)) {
-                return ModuleUpdateUiCopy.errorMessage(getResources(), snapshot.error);
+            if ("error".equals(snapshot.status()) || "rate_limited".equals(snapshot.status())) {
+                return ModuleUpdateUiCopy.errorMessage(getResources(), snapshot.error());
             }
-            if ("up_to_date".equals(snapshot.status) && snapshot.checkedAtMs > 0L) {
-                CharSequence ago = DateUtils.getRelativeTimeSpanString(
-                        snapshot.checkedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
+            if ("up_to_date".equals(snapshot.status()) && snapshot.checkedAtMs() > 0L) {
+                String ago = RelativeTime.ago(getResources(), snapshot.checkedAtMs());
                 return getString(R.string.zp_update_checked_at, ago);
             }
             return getString(R.string.zp_update_not_checked);
@@ -202,16 +200,16 @@ public final class ModuleUpdateActivity {
                 return new ZpRowStyle.Chip(getString(R.string.zp_update_checking),
                         R.color.zp_status_neutral);
             }
-            if (updateAvailable && snapshot.release != null) {
+            if (updateAvailable && snapshot.release() != null) {
                 return new ZpRowStyle.Chip(
-                        getString(R.string.zp_update_available_chip, snapshot.release.versionName),
+                        getString(R.string.zp_update_available_chip, snapshot.release().versionName()),
                         R.color.zp_status_active);
             }
-            if ("up_to_date".equals(snapshot.status)) {
+            if ("up_to_date".equals(snapshot.status())) {
                 return new ZpRowStyle.Chip(getString(R.string.zp_update_up_to_date),
                         R.color.zp_status_neutral);
             }
-            if ("error".equals(snapshot.status) || "rate_limited".equals(snapshot.status)) {
+            if ("error".equals(snapshot.status()) || "rate_limited".equals(snapshot.status())) {
                 return new ZpRowStyle.Chip(getString(R.string.zp_update_check_failed_chip),
                         R.color.zp_status_warn);
             }
@@ -245,7 +243,7 @@ public final class ModuleUpdateActivity {
                     startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             Uri.parse("package:" + context.getPackageName())));
                 } catch (RuntimeException ignored) {
-                    openExternalUrl(release.downloadUrl);
+                    openExternalUrl(release.downloadUrl());
                 }
                 return;
             }
@@ -266,7 +264,7 @@ public final class ModuleUpdateActivity {
             new Thread(() -> {
                 ModuleUpdateStore.cleanupStaleDownloads(app, target);
                 ModuleUpdateClient.DownloadResult result = ModuleUpdateClient.downloadApk(
-                        release.downloadUrl, target, release.assetSha256,
+                        release.downloadUrl(), target, release.assetSha256(),
                         (done, total) -> main.post(() -> {
                             if (!isAdded() || !downloading || verifying) return;
                             int pct = total > 0L ? (int) Math.min(100L, (done * 100L) / total) : -1;
@@ -315,9 +313,9 @@ public final class ModuleUpdateActivity {
 
         private boolean isVerifiedDownload(
                 Context context, File file, ModuleUpdatePolicy.ReleaseInfo release) {
-            if (!release.assetSha256.isEmpty()) {
+            if (!release.assetSha256().isEmpty()) {
                 try {
-                    if (!release.assetSha256.equalsIgnoreCase(HashUtils.sha256(file))) {
+                    if (!release.assetSha256().equalsIgnoreCase(HashUtils.sha256(file))) {
                         file.delete();
                         return false;
                     }

@@ -49,8 +49,8 @@ public final class VideoAdsTargetsTest {
     @Test public void concreteOwnersBindTheirOwnExactOverrides() throws Exception {
         DexKitVideoAdsFingerprint.Candidate candidate = VideoAdsTargets.candidate(LOADER,
                 Base.class.getName(), "getStartTimeShow", Arrays.asList(First.class.getName(), Second.class.getName()));
-        assertFalse(candidate.concreteView);
-        assertEquals(2, candidate.implementations.size());
+        assertFalse(candidate.concreteView());
+        assertEquals(2, candidate.implementations().size());
         DexKitVideoAdsFingerprint.Route route = DexKitVideoAdsFingerprint.Route.NATIVE;
         Map<String, String> descriptors = new LinkedHashMap<>();
         descriptors.put(route.anchor("view_class"), Base.class.getName());

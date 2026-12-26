@@ -3,39 +3,24 @@ package com.ez.zalopatch;
 import org.junit.Test;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.*;
 
 public final class DexKitStoryAdFingerprintTest {
-    private static DexKitStoryAdFingerprint.Hit hit(boolean live, boolean isStatic) {
-        return new DexKitStoryAdFingerprint.Hit("fixture.StoryAdView", "bind", "void",
-                Collections.singletonList("fixture.StoryAd"), isStatic, live);
+    private static DexMethod hit(String name, String returnType, boolean isStatic, String... params) {
+        return new DexMethod(Fixture.class.getName(), name, returnType, List.of(params), isStatic);
     }
 
     @Test
-    public void uniqueCompleteLiveResultSelectsBinder() {
-        DexKitStoryAdFingerprint.Hit expected = hit(true, false);
-        assertSame(expected, DexKitStoryAdFingerprint.select(1,
-                Collections.singletonList(expected), ""));
-    }
-
-    @Test
-    public void missingAmbiguousTruncatedAndFailedQueriesStayUnavailable() {
-        List<DexKitStoryAdFingerprint.Hit> one = Collections.singletonList(hit(true, false));
-        assertNull(DexKitStoryAdFingerprint.select(0, Collections.emptyList(), ""));
-        assertNull(DexKitStoryAdFingerprint.select(2, Arrays.asList(one.get(0), one.get(0)), ""));
-        assertNull(DexKitStoryAdFingerprint.select(2, one, ""));
-        assertNull(DexKitStoryAdFingerprint.select(1, one, "native query failed"));
-    }
-
-    @Test
-    public void staticOrUnqualifiedOwnerCannotArm() {
-        assertNull(DexKitStoryAdFingerprint.select(1,
-                Collections.singletonList(hit(true, true)), ""));
-        assertNull(DexKitStoryAdFingerprint.select(1,
-                Collections.singletonList(hit(false, false)), ""));
+    public void scannedBinderMustMatchTheLiveDeclaredSignature() {
+        String[] live = Arrays.stream(DexKitStoryAdFingerprint.binding(Fixture.class, "bind")
+                .getParameterTypes()).map(Class::getName).toArray(String[]::new);
+        assertTrue(DexKitStoryAdFingerprint.isLiveBinder(hit("bind", "void", false, live), Fixture.class));
+        assertFalse(DexKitStoryAdFingerprint.isLiveBinder(hit("bind", "void", true, live), Fixture.class));
+        assertFalse(DexKitStoryAdFingerprint.isLiveBinder(hit("bind", "int", false, live), Fixture.class));
+        assertFalse(DexKitStoryAdFingerprint.isLiveBinder(hit("bind", "void", false, "other.Type"), Fixture.class));
+        assertFalse(DexKitStoryAdFingerprint.isLiveBinder(hit("missing", "void", false, live), Fixture.class));
     }
 
     @Test

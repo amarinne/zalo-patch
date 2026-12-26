@@ -129,14 +129,11 @@ public final class ZinstantFeature extends Feature {
         if (messageViewCompatible) {
         try {
             Class<?> adViewClass = XpReflect.findClass(ZINSTANT_AD_ITEM_VIEW_CLASS, classLoader);
-            XpHooks.hookAllConstructors(FEATURE_MESSAGE_AD, adViewClass, null, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (shouldHideMessageAds()) {
-                        messageOutcome.afterBind(FEATURE_MESSAGE_AD, "message_ad", (View) param.thisObject, () -> true);
-                        collapseView((View) param.thisObject);
-                        SelfCheckRegistry.markSuppressed(FEATURE_MESSAGE_AD, ZINSTANT_AD_ITEM_VIEW_CLASS, "constructor collapse");
-                    }
+            XpHooks.hookAllConstructors(FEATURE_MESSAGE_AD, adViewClass, null, param -> {
+                if (shouldHideMessageAds()) {
+                    messageOutcome.afterBind(FEATURE_MESSAGE_AD, "message_ad", (View) param.thisObject, () -> true);
+                    collapseView((View) param.thisObject);
+                    SelfCheckRegistry.markSuppressed(FEATURE_MESSAGE_AD, ZINSTANT_AD_ITEM_VIEW_CLASS, "constructor collapse");
                 }
             });
             int hooked = hookVoidViewMethods(adViewClass, adBindMethod(), 3, this::shouldHideMessageAds);
@@ -155,14 +152,11 @@ public final class ZinstantFeature extends Feature {
         if (feedViewCompatible) {
         try {
             Class<?> feedAdsClass = XpReflect.findClass(ZINSTANT_FEED_ADS_CLASS, classLoader);
-            XpHooks.hookAllConstructors(FEATURE_FEED_AD, feedAdsClass, null, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (shouldHideFeedAds()) {
-                        feedOutcome.afterBind(FEATURE_FEED_AD, "feed_ad", (View) param.thisObject, () -> true);
-                        collapseView((View) param.thisObject);
-                        SelfCheckRegistry.markSuppressed(FEATURE_FEED_AD, ZINSTANT_FEED_ADS_CLASS, "constructor collapse");
-                    }
+            XpHooks.hookAllConstructors(FEATURE_FEED_AD, feedAdsClass, null, param -> {
+                if (shouldHideFeedAds()) {
+                    feedOutcome.afterBind(FEATURE_FEED_AD, "feed_ad", (View) param.thisObject, () -> true);
+                    collapseView((View) param.thisObject);
+                    SelfCheckRegistry.markSuppressed(FEATURE_FEED_AD, ZINSTANT_FEED_ADS_CLASS, "constructor collapse");
                 }
             });
             int hooked = hookVoidViewMethods(feedAdsClass, feedBindMethod(), 4, this::shouldHideFeedAds);
@@ -190,16 +184,13 @@ public final class ZinstantFeature extends Feature {
                 continue;
             }
             method.setAccessible(true);
-            XpHooks.hookMethod(feature, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (enabled.getAsBoolean() && param.thisObject instanceof View) {
-                        (FEATURE_MESSAGE_AD.equals(feature) ? messageOutcome : feedOutcome).afterBind(feature,
-                                FEATURE_MESSAGE_AD.equals(feature) ? "message_ad" : "feed_ad", (View) param.thisObject, () -> true);
-                        collapseView((View) param.thisObject);
-                        param.setResult(null);
-                        SelfCheckRegistry.markSuppressed(feature, clazz.getName() + "#" + method.getName(), "bind collapse");
-                    }
+            XpHooks.hookMethod(feature, method, (XpHooks.Before) param -> {
+                if (enabled.getAsBoolean() && param.thisObject instanceof View) {
+                    (FEATURE_MESSAGE_AD.equals(feature) ? messageOutcome : feedOutcome).afterBind(feature,
+                            FEATURE_MESSAGE_AD.equals(feature) ? "message_ad" : "feed_ad", (View) param.thisObject, () -> true);
+                    collapseView((View) param.thisObject);
+                    param.setResult(null);
+                    SelfCheckRegistry.markSuppressed(feature, clazz.getName() + "#" + method.getName(), "bind collapse");
                 }
             });
             hooked++;
@@ -222,12 +213,10 @@ public final class ZinstantFeature extends Feature {
                 for (Method method : communicatorClass.getDeclaredMethods()) {
                     if (!network.contains(method.getName())) continue;
                     method.setAccessible(true);
-                    XpHooks.hookMethod(FEATURE_NETWORK, method, new XpHooks.Before() {
-                        @Override public void before(XpHooks.HookParam param) {
-                            if (shouldHidePromoServices()) {
-                                param.setResult(fallbackFor(method.getReturnType()));
-                                SelfCheckRegistry.markSuppressed(FEATURE_NETWORK, communicatorName + "#" + method.getName(), firstStringArg(param));
-                            }
+                    XpHooks.hookMethod(FEATURE_NETWORK, method, (XpHooks.Before) param -> {
+                        if (shouldHidePromoServices()) {
+                            param.setResult(fallbackFor(method.getReturnType()));
+                            SelfCheckRegistry.markSuppressed(FEATURE_NETWORK, communicatorName + "#" + method.getName(), firstStringArg(param));
                         }
                     });
                     hooked++;
@@ -284,13 +273,10 @@ public final class ZinstantFeature extends Feature {
                 continue;
             }
             method.setAccessible(true);
-            XpHooks.hookMethod(FEATURE_SCRIPT, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (shouldHidePromoServices()) {
-                        param.setResult(null);
-                        SelfCheckRegistry.markSuppressed(FEATURE_SCRIPT, label, firstStringArg(param));
-                    }
+            XpHooks.hookMethod(FEATURE_SCRIPT, method, (XpHooks.Before) param -> {
+                if (shouldHidePromoServices()) {
+                    param.setResult(null);
+                    SelfCheckRegistry.markSuppressed(FEATURE_SCRIPT, label, firstStringArg(param));
                 }
             });
             hooked++;
@@ -307,13 +293,10 @@ public final class ZinstantFeature extends Feature {
                 continue;
             }
             method.setAccessible(true);
-            XpHooks.hookMethod(FEATURE_SCRIPT, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (shouldHidePromoServices()) {
-                        param.setResult(fallbackValue);
-                        SelfCheckRegistry.markSuppressed(FEATURE_SCRIPT, label, firstStringArg(param));
-                    }
+            XpHooks.hookMethod(FEATURE_SCRIPT, method, (XpHooks.Before) param -> {
+                if (shouldHidePromoServices()) {
+                    param.setResult(fallbackValue);
+                    SelfCheckRegistry.markSuppressed(FEATURE_SCRIPT, label, firstStringArg(param));
                 }
             });
             hooked++;
@@ -323,17 +306,14 @@ public final class ZinstantFeature extends Feature {
     }
 
     private void hookActivityViewScan() {
-        XpHooks.hookAllMethods("zinstant", Activity.class, "onResume", null, new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!(param.thisObject instanceof Activity)) {
-                    return;
-                }
-                View root = ((Activity) param.thisObject).getWindow() == null
-                        ? null
-                        : ((Activity) param.thisObject).getWindow().getDecorView();
-                scanAndCollapse(root);
+        XpHooks.hookAllMethods("zinstant", Activity.class, "onResume", null, param -> {
+            if (!(param.thisObject instanceof Activity)) {
+                return;
             }
+            View root = ((Activity) param.thisObject).getWindow() == null
+                    ? null
+                    : ((Activity) param.thisObject).getWindow().getDecorView();
+            scanAndCollapse(root);
         });
         int count = 0;
         if (shouldHideMessageAds()) {

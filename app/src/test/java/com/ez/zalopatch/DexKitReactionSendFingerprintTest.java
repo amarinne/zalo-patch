@@ -113,11 +113,10 @@ public final class DexKitReactionSendFingerprintTest {
         }
     }
 
-    private static DexKitReactionSendFingerprint.MethodHit hit(String owner, String name,
+    private static DexMethod hit(String owner, String name,
                                                                String returnType,
                                                                String... params) {
-        return new DexKitReactionSendFingerprint.MethodHit(owner, name, returnType,
-                Arrays.asList(params));
+        return new DexMethod(owner, name, returnType, Arrays.asList(params), false);
     }
 
     private static List<String> errors() {
@@ -128,83 +127,82 @@ public final class DexKitReactionSendFingerprintTest {
 
     @Test
     public void callbackFollowsTheRenameRatherThanTheOldName() {
-        List<DexKitReactionSendFingerprint.MethodHit> hits = Collections.singletonList(
+        List<DexMethod> hits = Collections.singletonList(
                 hit("lo1.r", "renamedCallback", "void", Reaction.class.getName(),
                         "java.lang.String"));
-        DexKitReactionSendFingerprint.CallbackResolution resolution =
+        DexMatch<DexMethod> resolution =
                 DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r");
-        assertTrue(resolution.status, resolution.resolved());
-        assertEquals("renamedCallback", resolution.callbackMethod);
-        assertEquals(Reaction.class.getName(), resolution.reactionClass);
+        assertTrue(resolution.status(), resolution.resolved());
+        assertEquals("renamedCallback", resolution.get().name());
+        assertEquals(Reaction.class.getName(), resolution.get().paramTypes().get(0));
     }
 
     @Test
     public void ambiguousCallbacksStayUnavailable() {
-        List<DexKitReactionSendFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit("lo1.r", "first", "void", Reaction.class.getName(), "java.lang.String"),
                 hit("lo1.r", "second", "void", Reaction.class.getName(), "java.lang.String"));
-        DexKitReactionSendFingerprint.CallbackResolution resolution =
+        DexMatch<DexMethod> resolution =
                 DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r");
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_callback", resolution.status);
+        assertEquals("ambiguous_callback", resolution.status());
     }
 
     @Test
     public void callbackWithWrongShapeIsRejected() {
-        List<DexKitReactionSendFingerprint.MethodHit> hits = Arrays.asList(
+        List<DexMethod> hits = Arrays.asList(
                 hit("lo1.r", "callback", "void", "java.lang.String", "java.lang.String"),
                 hit("lo1.r", "callback", "void", Reaction.class.getName()));
         assertFalse(DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r").resolved());
         assertEquals("no_callback",
-                DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r").status);
+                DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r").status());
     }
 
     @Test
     public void callbackOnAnotherOwnerIsIgnored() {
-        List<DexKitReactionSendFingerprint.MethodHit> hits = Collections.singletonList(
+        List<DexMethod> hits = Collections.singletonList(
                 hit("other.Owner", "callback", "void", Reaction.class.getName(),
                         "java.lang.String"));
         assertEquals("no_callback",
-                DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r").status);
-        assertEquals("no_listener",
-                DexKitReactionSendFingerprint.evaluateCallback(hits, "").status);
+                DexKitReactionSendFingerprint.evaluateCallback(hits, "lo1.r").status());
+        assertFalse(DexKitReactionSendFingerprint.evaluateCallback(hits, "").resolved());
     }
 
     // ---- Factory fingerprint.
 
     @Test
     public void factoryFollowsTheRenameAndStillRejectsAmbiguity() {
-        List<DexKitReactionSendFingerprint.MethodHit> renamed = Collections.singletonList(
+        List<DexMethod> renamed = Collections.singletonList(
                 hit(Factory.class.getName(), "renamedFactory", Reaction.class.getName(),
                         "int", "java.lang.String"));
-        DexKitReactionSendFingerprint.FactoryResolution resolution =
+        DexMatch<DexMethod> resolution =
                 DexKitReactionSendFingerprint.evaluateFactory(renamed, Reaction.class.getName(),
                         Factory.class.getName());
-        assertTrue(resolution.status, resolution.resolved());
-        assertEquals("renamedFactory", resolution.factoryMethod);
+        assertTrue(resolution.status(), resolution.resolved());
+        assertEquals("renamedFactory", resolution.get().name());
 
-        List<DexKitReactionSendFingerprint.MethodHit> ambiguous = Arrays.asList(
+        List<DexMethod> ambiguous = Arrays.asList(
                 hit(Factory.class.getName(), "a", Reaction.class.getName(),
                         "int", "java.lang.String"),
                 hit(Factory.class.getName(), "b", Reaction.class.getName(),
                         "int", "java.lang.String"));
         assertEquals("ambiguous_factory", DexKitReactionSendFingerprint.evaluateFactory(
-                ambiguous, Reaction.class.getName(), Factory.class.getName()).status);
+                ambiguous, Reaction.class.getName(), Factory.class.getName()).status());
     }
 
     @Test
     public void factoryWithWrongReceiverOrSignatureIsRejected() {
-        List<DexKitReactionSendFingerprint.MethodHit> wrongReceiver = Collections.singletonList(
+        List<DexMethod> wrongReceiver = Collections.singletonList(
                 hit(BaseFactory.class.getName(), "a", WrongReceiverReaction.class.getName(),
                         "int", "java.lang.String"));
         assertEquals("no_factory", DexKitReactionSendFingerprint.evaluateFactory(wrongReceiver,
-                WrongReceiverReaction.class.getName(), ChildFactory.class.getName()).status);
+                WrongReceiverReaction.class.getName(), ChildFactory.class.getName()).status());
 
-        List<DexKitReactionSendFingerprint.MethodHit> wrongSignature = Collections.singletonList(
+        List<DexMethod> wrongSignature = Collections.singletonList(
                 hit(Factory.class.getName(), "b", Reaction.class.getName(),
                         "int", "int", "java.lang.String", "long"));
         assertEquals("no_factory", DexKitReactionSendFingerprint.evaluateFactory(wrongSignature,
-                Reaction.class.getName(), Factory.class.getName()).status);
+                Reaction.class.getName(), Factory.class.getName()).status());
     }
 
     // ---- Live shape gate (cached descriptors are re-validated, not trusted).
@@ -273,8 +271,8 @@ public final class DexKitReactionSendFingerprintTest {
 
     @Test
     public void resolutionIsNullSafeAndReactionParameterRuleIsExplicit() {
-        assertFalse(DexKitReactionSendFingerprint.evaluateCallback(null, null).resolved());
-        assertFalse(DexKitReactionSendFingerprint.evaluateFactory(null, null, null).resolved());
+        assertFalse(DexKitReactionSendFingerprint.evaluateCallback(List.of(), "a.B").resolved());
+        assertFalse(DexKitReactionSendFingerprint.evaluateFactory(List.of(), "a.B", "a.C").resolved());
         assertEquals("", DexKitReactionSendFingerprint.listenerClassOf(null));
         assertEquals("", DexKitReactionSendFingerprint.companionClassOf(null, "a.B"));
         assertEquals("expand",

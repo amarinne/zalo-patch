@@ -19,22 +19,22 @@ public final class SymbolPartialExactProfileTest {
     public void validExactProfileDoesNotEstablishMissingRouteCoverage() throws Exception {
         SymbolProfile partial = SymbolSchema.select(profile().toString(),
                 "Remote catalog 14", OCTOBER);
-        assertTrue(partial.valid);
-        assertEquals(OCTOBER, partial.minCode);
-        assertEquals(OCTOBER, partial.maxCode);
-        JSONObject inbox = partial.root.getJSONObject("symbols").getJSONObject("inbox");
+        assertTrue(partial.valid());
+        assertEquals(OCTOBER, partial.minCode());
+        assertEquals(OCTOBER, partial.maxCode());
+        JSONObject inbox = partial.root().getJSONObject("symbols").getJSONObject("inbox");
         assertEquals("b", inbox.getString("conversation_uid_field"));
         // UID is not evidence of complete Conversation extraction.
         assertFalse(inbox.has("conversation_field"));
         assertFalse(inbox.has("category_int_field"));
-        assertFalse(partial.root.getJSONObject("symbols").has("bottom_tabs"));
+        assertFalse(partial.root().getJSONObject("symbols").has("bottom_tabs"));
     }
 
     @Test
     public void partialProfileCannotAuthorizeAnotherArtifactVersion() throws Exception {
         SymbolProfile wrongVersion = SymbolSchema.select(profile().toString(),
                 "Remote catalog 14", OCTOBER + 1L);
-        assertFalse(wrongVersion.valid);
+        assertFalse(wrongVersion.valid());
     }
 
     private static JSONObject profile() throws Exception {

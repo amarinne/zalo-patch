@@ -47,8 +47,8 @@ public final class DexKitScanOutcomeTest {
         DexKitPilotPolicy.ScanOutcome outcome =
                 DexKitPilotPolicy.resolveScanOutcome(inputs);
         assertTrue(outcome.record);
-        assertTrue(outcome.entry.negative);
-        assertEquals("ad:no_candidates feed:ambiguous_margin", outcome.entry.reason);
+        assertTrue(outcome.entry.negative());
+        assertEquals("ad:no_candidates feed:ambiguous_margin", outcome.entry.reason());
         assertTrue(DexKitCache.bindsTo(outcome.entry, 260802903L,
                 "5736dd272918b73d689d11ff62e9399d80effaad85b30f2180b24ab8809a09ed",
                 "2222222222222222222222222222222222222222222222222222222222222222",
@@ -64,11 +64,11 @@ public final class DexKitScanOutcomeTest {
         DexKitPilotPolicy.ScanOutcome outcome =
                 DexKitPilotPolicy.resolveScanOutcome(inputs);
         assertTrue(outcome.record);
-        assertFalse(outcome.entry.negative);
-        assertEquals("c", outcome.entry.adBind);
-        assertEquals("", outcome.entry.feedBind);
-        assertEquals("ad only; feed ambiguous_margin", outcome.entry.reason);
-        assertEquals(1, outcome.entry.partialAttempts);
+        assertFalse(outcome.entry.negative());
+        assertEquals("c", outcome.entry.adBind());
+        assertEquals("", outcome.entry.feedBind());
+        assertEquals("ad only; feed ambiguous_margin", outcome.entry.reason());
+        assertEquals(1, outcome.entry.partialAttempts());
     }
 
     @Test
@@ -80,7 +80,7 @@ public final class DexKitScanOutcomeTest {
         DexKitPilotPolicy.ScanOutcome outcome =
                 DexKitPilotPolicy.resolveScanOutcome(inputs);
         assertTrue(outcome.record);
-        assertEquals(3, outcome.entry.partialAttempts);
+        assertEquals(3, outcome.entry.partialAttempts());
     }
 
     @Test
@@ -88,14 +88,14 @@ public final class DexKitScanOutcomeTest {
         DexKitPilotPolicy.ScanOutcome outcome =
                 DexKitPilotPolicy.resolveScanOutcome(resolved("c", "c"));
         assertTrue(outcome.record);
-        assertFalse(outcome.entry.negative);
-        assertEquals("c", outcome.entry.adBind);
-        assertEquals("c", outcome.entry.feedBind);
-        assertEquals("", outcome.entry.reason);
-        assertEquals(1, outcome.entry.matchAd);
-        assertEquals(1, outcome.entry.matchFeed);
+        assertFalse(outcome.entry.negative());
+        assertEquals("c", outcome.entry.adBind());
+        assertEquals("c", outcome.entry.feedBind());
+        assertEquals("", outcome.entry.reason());
+        assertEquals(1, outcome.entry.matchAd());
+        assertEquals(1, outcome.entry.matchFeed());
         assertTrue(DexKitCache.fullyResolved(outcome.entry));
-        assertEquals(0, outcome.entry.partialAttempts);
+        assertEquals(0, outcome.entry.partialAttempts());
     }
 
     private DexKitPilotPolicy.ScanInputs resolved(String ad, String feed) {

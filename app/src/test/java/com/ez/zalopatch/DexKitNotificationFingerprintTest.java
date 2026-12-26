@@ -113,32 +113,21 @@ public final class DexKitNotificationFingerprintTest {
         }
     }
 
-    private static DexKitNotificationFingerprint.Hit hit(boolean hasCtor, boolean isStatic) {
-        return new DexKitNotificationFingerprint.Hit(
-                "d94", "toString", "java.lang.String", 0, isStatic, hasCtor);
+    private static DexMethod toStringHit(String name, String returnType, boolean isStatic) {
+        return new DexMethod("d94", name, returnType, List.of(), isStatic);
     }
 
     @Test
-    public void selectsUniqueValidInputDataHolderHit() {
-        DexKitNotificationFingerprint.Hit expected = hit(true, false);
-        assertSame(expected, DexKitNotificationFingerprint.select(
-                1, Collections.singletonList(expected), ""));
-    }
-
-    @Test
-    public void rejectsMissingAmbiguousErroredOrMalformedHits() {
-        List<DexKitNotificationFingerprint.Hit> one = Collections.singletonList(hit(true, false));
-        assertNull(DexKitNotificationFingerprint.select(0, Collections.emptyList(), ""));
-        assertNull(DexKitNotificationFingerprint.select(2, Arrays.asList(one.get(0), one.get(0)), ""));
-        assertNull(DexKitNotificationFingerprint.select(2, one, ""));
-        assertNull(DexKitNotificationFingerprint.select(1, one, "native query failed"));
-        assertNull(DexKitNotificationFingerprint.select(
-                1, Collections.singletonList(hit(false, false)), ""));
-        assertNull(DexKitNotificationFingerprint.select(
-                1, Collections.singletonList(hit(true, true)), ""));
-        assertNull(DexKitNotificationFingerprint.select(
-                1, Collections.singletonList(new DexKitNotificationFingerprint.Hit(
-                        "d94", "other", "java.lang.String", 0, false, true)), ""));
+    public void inputHolderNeedsInstanceToStringAndVerifiedConstructor() {
+        DexMethod valid = toStringHit("toString", "java.lang.String", false);
+        assertTrue(DexKitNotificationFingerprint.isInputHolder(valid, ValidSevenBoolHolder.class));
+        assertFalse(DexKitNotificationFingerprint.isInputHolder(valid, AbstractInputHolder.class));
+        for (DexMethod wrong : new DexMethod[]{toStringHit("other", "java.lang.String", false),
+                toStringHit("toString", "java.lang.String", true), toStringHit("toString", "int", false),
+                new DexMethod("d94", "toString", "java.lang.String", List.of("int"), false)}) {
+            assertFalse(wrong.toString(),
+                    DexKitNotificationFingerprint.isInputHolder(wrong, ValidSevenBoolHolder.class));
+        }
     }
 
     @Test

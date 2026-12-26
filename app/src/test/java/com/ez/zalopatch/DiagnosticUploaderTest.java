@@ -22,10 +22,10 @@ public final class DiagnosticUploaderTest {
         assertTrue(result.successful());
         assertFalse(result.idempotentRetry);
         assertNull(result.failure);
-        assertEquals(REPORT_ID, result.receipt.reportId);
-        assertEquals(RECEIVED, result.receipt.receivedAtUtc);
-        assertEquals(EXPIRES, result.receipt.rawExpiresAtUtc);
-        assertEquals("finite", result.receipt.retentionPolicy);
+        assertEquals(REPORT_ID, result.receipt.reportId());
+        assertEquals(RECEIVED, result.receipt.receivedAtUtc());
+        assertEquals(EXPIRES, result.receipt.rawExpiresAtUtc());
+        assertEquals("finite", result.receipt.retentionPolicy());
     }
 
     @Test
@@ -36,7 +36,7 @@ public final class DiagnosticUploaderTest {
 
         assertTrue(result.successful());
         assertTrue(result.idempotentRetry);
-        assertEquals("2001-01-02T00:00:00Z", result.receipt.rawExpiresAtUtc);
+        assertEquals("2001-01-02T00:00:00Z", result.receipt.rawExpiresAtUtc());
     }
 
     @Test
@@ -47,8 +47,8 @@ public final class DiagnosticUploaderTest {
 
             assertTrue(result.successful());
             assertEquals(status == 200, result.idempotentRetry);
-            assertNull(result.receipt.rawExpiresAtUtc);
-            assertEquals("indefinite", result.receipt.retentionPolicy);
+            assertNull(result.receipt.rawExpiresAtUtc());
+            assertEquals("indefinite", result.receipt.retentionPolicy());
         }
     }
 
@@ -61,7 +61,7 @@ public final class DiagnosticUploaderTest {
         DiagnosticUploader.Result result = response(201, json);
 
         assertTrue(result.successful());
-        assertEquals(expires, result.receipt.rawExpiresAtUtc);
+        assertEquals(expires, result.receipt.rawExpiresAtUtc());
     }
 
     @Test
@@ -71,8 +71,8 @@ public final class DiagnosticUploaderTest {
                 receipt("service_policy_v2", "2027-10-13T07:00:00Z"));
 
         assertTrue(result.successful());
-        assertEquals("service_policy_v2", result.receipt.retentionPolicy);
-        assertEquals("2027-10-13T07:00:00Z", result.receipt.rawExpiresAtUtc);
+        assertEquals("service_policy_v2", result.receipt.retentionPolicy());
+        assertEquals("2027-10-13T07:00:00Z", result.receipt.rawExpiresAtUtc());
     }
 
     @Test

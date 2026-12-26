@@ -22,13 +22,13 @@ public final class DexKitCallPeerFingerprintTest {
         List<DexKitCallPeerFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("lj.a", "a", "a", "e"),
                 candidate("other.b", "", "", ""));
-        DexKitCallPeerFingerprint.Resolution resolution =
+        DexMatch<DexKitCallPeerFingerprint.Candidate> resolution =
                 DexKitCallPeerFingerprint.evaluate(candidates);
         assertTrue(resolution.resolved());
-        assertEquals("lj.a", resolution.className);
-        assertEquals("a", resolution.accessor);
-        assertEquals("a", resolution.containerField);
-        assertEquals("e", resolution.handleField);
+        assertEquals("lj.a", resolution.get().className());
+        assertEquals("a", resolution.get().accessor());
+        assertEquals("a", resolution.get().containerField());
+        assertEquals("e", resolution.get().handleField());
     }
 
     @Test
@@ -36,10 +36,10 @@ public final class DexKitCallPeerFingerprintTest {
         List<DexKitCallPeerFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("lj.a", "a", "", "e"),
                 candidate("other.b", "", "", ""));
-        DexKitCallPeerFingerprint.Resolution resolution =
+        DexMatch<DexKitCallPeerFingerprint.Candidate> resolution =
                 DexKitCallPeerFingerprint.evaluate(candidates);
         assertFalse(resolution.resolved());
-        assertEquals("no_peer_handle_shape", resolution.status);
+        assertEquals("no_peer_handle_shape", resolution.status());
     }
 
     @Test
@@ -47,11 +47,10 @@ public final class DexKitCallPeerFingerprintTest {
         List<DexKitCallPeerFingerprint.Candidate> candidates = Arrays.asList(
                 candidate("lj.a", "a", "a", "e"),
                 candidate("other.b", "c", "d", "f"));
-        DexKitCallPeerFingerprint.Resolution resolution =
+        DexMatch<DexKitCallPeerFingerprint.Candidate> resolution =
                 DexKitCallPeerFingerprint.evaluate(candidates);
         assertFalse(resolution.resolved());
-        assertEquals("ambiguous_peer_manager", resolution.status);
-        assertFalse(DexKitCallPeerFingerprint.evaluate(null).resolved());
+        assertEquals("ambiguous_peer_manager", resolution.status());
         assertFalse(DexKitCallPeerFingerprint.evaluate(new ArrayList<>()).resolved());
     }
 }

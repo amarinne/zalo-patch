@@ -35,22 +35,12 @@ public final class ModuleUpdateStore {
         void onComplete(Snapshot snapshot);
     }
 
-    public static final class Snapshot {
-        public final String status;
-        public final String error;
-        public final long checkedAtMs;
-        public final long retryAfterMs;
-        public final String etag;
-        public final ModuleUpdatePolicy.ReleaseInfo release;
-
-        Snapshot(String status, String error, long checkedAtMs, long retryAfterMs,
-                 String etag, ModuleUpdatePolicy.ReleaseInfo release) {
-            this.status = status == null ? "idle" : status;
-            this.error = error == null ? "" : error;
-            this.checkedAtMs = checkedAtMs;
-            this.retryAfterMs = retryAfterMs;
-            this.etag = etag == null ? "" : etag;
-            this.release = release;
+    public record Snapshot(String status, String error, long checkedAtMs, long retryAfterMs, String etag,
+            ModuleUpdatePolicy.ReleaseInfo release) {
+        public Snapshot {
+            status = status == null ? "idle" : status;
+            error = error == null ? "" : error;
+            etag = etag == null ? "" : etag;
         }
 
         public boolean isUpdateAvailable() {
@@ -66,10 +56,10 @@ public final class ModuleUpdateStore {
             Context targetContext, String serviceFrameworkName) {
         RuntimeEnvironment.Snapshot runtime = targetContext == null
                 ? null : RuntimeEnvironment.current(targetContext);
-        boolean reported = runtime != null && runtime.reported;
-        String loader = reported ? runtime.loader.wireValue : RuntimeMode.Loader.UNKNOWN.wireValue;
-        String owner = reported ? runtime.owner.wireValue : RuntimeMode.ConfigOwner.COMPANION.wireValue;
-        String reportedName = reported ? runtime.frameworkName : "";
+        boolean reported = runtime != null && runtime.reported();
+        String loader = reported ? runtime.loader().wireValue : RuntimeMode.Loader.UNKNOWN.wireValue;
+        String owner = reported ? runtime.owner().wireValue : RuntimeMode.ConfigOwner.COMPANION.wireValue;
+        String reportedName = reported ? runtime.frameworkName() : "";
         return ModuleUpdatePolicy.classifyMode(
                 BuildConfig.LSPATCH, reported, loader, owner, reportedName, serviceFrameworkName);
     }
@@ -79,8 +69,8 @@ public final class ModuleUpdateStore {
         return ModuleUpdatePolicy.classifyMode(
                 BuildConfig.LSPATCH,
                 RuntimeMode.isResolved(),
-                decision.loader.wireValue,
-                decision.owner.wireValue,
+                decision.loader().wireValue,
+                decision.owner().wireValue,
                 RuntimeMode.frameworkName(),
                 "");
     }
@@ -175,8 +165,8 @@ public final class ModuleUpdateStore {
     public static File downloadTarget(Context context, ModuleUpdatePolicy.ReleaseInfo release) {
         if (context == null || release == null) return null;
         File dir = new File(safeAppContext(context).getCacheDir(), UPDATES_CACHE_DIR);
-        String name = sanitizeFileName(release.assetName.isEmpty()
-                ? "zalo-patch-" + release.versionName + ".apk" : release.assetName);
+        String name = sanitizeFileName(release.assetName().isEmpty()
+                ? "zalo-patch-" + release.versionName() + ".apk" : release.assetName());
         return new File(dir, name);
     }
 
@@ -229,16 +219,16 @@ public final class ModuleUpdateStore {
                     .putLong(KEY_CHECKED_AT, now)
                     .putLong(KEY_RETRY_AFTER, 0L)
                     .putString(KEY_ETAG, result.etag)
-                    .putString(KEY_VERSION_NAME, result.release.versionName)
-                    .putInt(KEY_VERSION_CODE, result.release.versionCode)
-                    .putString(KEY_TAG_NAME, result.release.tagName)
-                    .putString(KEY_RELEASE_URL, result.release.releaseUrl)
-                    .putString(KEY_ASSET_NAME, result.release.assetName)
-                    .putString(KEY_DOWNLOAD_URL, result.release.downloadUrl)
-                    .putString(KEY_ASSET_SHA256, result.release.assetSha256)
-                    .putLong(KEY_ASSET_SIZE, result.release.assetSizeBytes)
-                    .putString(KEY_NOTES, result.release.notes)
-                    .putBoolean(KEY_LEGACY_ASSET, result.release.legacyAsset);
+                    .putString(KEY_VERSION_NAME, result.release.versionName())
+                    .putInt(KEY_VERSION_CODE, result.release.versionCode())
+                    .putString(KEY_TAG_NAME, result.release.tagName())
+                    .putString(KEY_RELEASE_URL, result.release.releaseUrl())
+                    .putString(KEY_ASSET_NAME, result.release.assetName())
+                    .putString(KEY_DOWNLOAD_URL, result.release.downloadUrl())
+                    .putString(KEY_ASSET_SHA256, result.release.assetSha256())
+                    .putLong(KEY_ASSET_SIZE, result.release.assetSizeBytes())
+                    .putString(KEY_NOTES, result.release.notes())
+                    .putBoolean(KEY_LEGACY_ASSET, result.release.legacyAsset());
         } else if ("not_modified".equals(result.status)) {
             boolean available = previous.isUpdateAvailable();
             editor.putString(KEY_STATUS, available ? "update_available" : "up_to_date")

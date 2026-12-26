@@ -88,37 +88,31 @@ public final class ConversationProtectionFeature extends Feature {
         int count = 0;
         try {
             Method setFlags = Window.class.getDeclaredMethod("setFlags", int.class, int.class);
-            XpHooks.hookMethod(FEATURE, setFlags, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE) || param.args == null || param.args.length < 2
-                            || !(param.args[0] instanceof Number flagsNum)) {
-                        return;
-                    }
-                    int flags = flagsNum.intValue();
-                    if (hasSecureFlag(flags)) {
-                        param.args[0] = stripSecureFlag(flags);
-                        SelfCheckRegistry.incrementHit(FEATURE, "Window#setFlags",
-                                "FLAG_SECURE stripped");
-                    }
+            XpHooks.hookMethod(FEATURE, setFlags, (XpHooks.Before) param -> {
+                if (!HookConfig.isEnabled(FEATURE) || param.args == null || param.args.length < 2
+                        || !(param.args[0] instanceof Number flagsNum)) {
+                    return;
+                }
+                int flags = flagsNum.intValue();
+                if (hasSecureFlag(flags)) {
+                    param.args[0] = stripSecureFlag(flags);
+                    SelfCheckRegistry.incrementHit(FEATURE, "Window#setFlags",
+                            "FLAG_SECURE stripped");
                 }
             });
             count++;
 
             Method addFlags = Window.class.getDeclaredMethod("addFlags", int.class);
-            XpHooks.hookMethod(FEATURE, addFlags, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE) || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof Number flagsNum)) {
-                        return;
-                    }
-                    int flags = flagsNum.intValue();
-                    if (hasSecureFlag(flags)) {
-                        param.args[0] = stripSecureFlag(flags);
-                        SelfCheckRegistry.incrementHit(FEATURE, "Window#addFlags",
-                                "FLAG_SECURE stripped");
-                    }
+            XpHooks.hookMethod(FEATURE, addFlags, (XpHooks.Before) param -> {
+                if (!HookConfig.isEnabled(FEATURE) || param.args == null || param.args.length < 1
+                        || !(param.args[0] instanceof Number flagsNum)) {
+                    return;
+                }
+                int flags = flagsNum.intValue();
+                if (hasSecureFlag(flags)) {
+                    param.args[0] = stripSecureFlag(flags);
+                    SelfCheckRegistry.incrementHit(FEATURE, "Window#addFlags",
+                            "FLAG_SECURE stripped");
                 }
             });
             count++;
@@ -142,18 +136,15 @@ public final class ConversationProtectionFeature extends Feature {
             }
             DexKitConversationProtectionFingerprint.Binding binding =
                     DexKitConversationProtectionFingerprint.bind(symbols, classLoader);
-            String desc = binding.guardClass.getName() + "#" + binding.guardMethod.getName() + "(Z)V";
-            XpHooks.hookMethod(FEATURE, binding.guardMethod, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE) || param.args == null || param.args.length < 1) {
-                        return;
-                    }
-                    if (shouldRewriteScreenshotGuard(param.args[0])) {
-                        param.args[0] = Boolean.FALSE;
-                        SelfCheckRegistry.incrementHit(FEATURE, desc,
-                                "screenshot guard disabled");
-                    }
+            String desc = binding.guardClass().getName() + "#" + binding.guardMethod().getName() + "(Z)V";
+            XpHooks.hookMethod(FEATURE, binding.guardMethod(), (XpHooks.Before) param -> {
+                if (!HookConfig.isEnabled(FEATURE) || param.args == null || param.args.length < 1) {
+                    return;
+                }
+                if (shouldRewriteScreenshotGuard(param.args[0])) {
+                    param.args[0] = Boolean.FALSE;
+                    SelfCheckRegistry.incrementHit(FEATURE, desc,
+                            "screenshot guard disabled");
                 }
             });
             appendTarget(target, desc);
@@ -183,19 +174,16 @@ public final class ConversationProtectionFeature extends Feature {
             }
             reader.setAccessible(true);
             String desc = ownerName + "#" + methodName + "(String,int)int";
-            XpHooks.hookMethod(FEATURE, reader, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE) || param.hasThrowable()
-                            || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof String key)
-                            || !isBlockSharingConfigKey(key)) {
-                        return;
-                    }
-                    param.setResult(0);
-                    SelfCheckRegistry.incrementHit(FEATURE, desc,
-                            "block-sharing gate bypassed");
+            XpHooks.hookMethod(FEATURE, reader, (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(FEATURE) || param.hasThrowable()
+                        || param.args == null || param.args.length < 1
+                        || !(param.args[0] instanceof String key)
+                        || !isBlockSharingConfigKey(key)) {
+                    return;
                 }
+                param.setResult(0);
+                SelfCheckRegistry.incrementHit(FEATURE, desc,
+                        "block-sharing gate bypassed");
             });
             appendTarget(target, desc);
             return 1;

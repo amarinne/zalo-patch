@@ -1,9 +1,15 @@
 package com.ez.zalopatch.xposed.core;
 
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Reflection helpers for hook-side code.
@@ -38,16 +44,8 @@ public final class XpReflect {
         return findField(target == null ? null : target.getClass(), fieldName).get(target);
     }
 
-    public static boolean getBooleanField(Object target, String fieldName) throws Throwable {
-        return findField(target.getClass(), fieldName).getBoolean(target);
-    }
-
     public static int getIntField(Object target, String fieldName) throws Throwable {
         return findField(target.getClass(), fieldName).getInt(target);
-    }
-
-    public static long getLongField(Object target, String fieldName) throws Throwable {
-        return findField(target.getClass(), fieldName).getLong(target);
     }
 
     public static Object getStaticObjectField(Class<?> clazz, String fieldName) throws Throwable {
@@ -93,14 +91,52 @@ public final class XpReflect {
                 clazz.getName() + "#<init>(" + args.length + " args) not found");
     }
 
-    private static Field findField(Class<?> clazz, String fieldName) throws Throwable {
-        for (Class<?> current = clazz; current != null; current = current.getSuperclass()) {
+    /** Remembers one member per key, including that none exists, so hook callbacks scan a class once. */
+    public static final class MemberCache<T extends AccessibleObject> {
+        private final Map<String, Optional<T>> members = new ConcurrentHashMap<>();
+
+        public T get(String key, Supplier<T> lookup) {
+            return members.computeIfAbsent(key, ignored -> {
+                T member = lookup.get();
+                if (member != null) member.setAccessible(true);
+                return Optional.ofNullable(member);
+            }).orElse(null);
+        }
+    }
+
+    private static final MemberCache<Field> FIELDS = new MemberCache<>();
+
+    /** Cached {@link #declaredField}; null when the owner, the name, or the field is missing. */
+    public static Field cachedField(Class<?> owner, String name) {
+        return owner == null || name == null || name.isEmpty() ? null
+                : FIELDS.get(owner.getName() + "#" + name, () -> declaredField(owner, name));
+    }
+
+    /** First declared field with this name walking up the hierarchy, or null. */
+    private static Field declaredField(Class<?> owner, String name) {
+        for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
             for (Field field : current.getDeclaredFields()) {
-                if (fieldName.equals(field.getName())) {
-                    field.setAccessible(true);
-                    return field;
-                }
+                if (name.equals(field.getName())) return field;
             }
+        }
+        return null;
+    }
+
+    /** Tests instance fields up the hierarchy, below Object, until one matches. */
+    public static boolean anyInstanceField(Class<?> type, Predicate<Field> test) {
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) && test.test(field)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Field findField(Class<?> clazz, String fieldName) throws Throwable {
+        Field field = declaredField(clazz, fieldName);
+        if (field != null) {
+            field.setAccessible(true);
+            return field;
         }
         throw new NoSuchFieldException(
                 (clazz == null ? "<null>" : clazz.getName()) + "#" + fieldName + " not found");

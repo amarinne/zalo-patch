@@ -92,9 +92,9 @@ public final class CanonicalPrimitivesTest {
                 + "\"commonMetadata\":{},\"productMetadata\":{},\"capture\":{},"
                 + "\"rawDiagnostics\":{\"runtimeSettings\":{}}}";
         DiagnosticReportDraft parsed = DiagnosticReportDraft.fromJson(json);
-        assertEquals(id, parsed.reportId);
-        assertEquals("other", parsed.category);
-        assertEquals("sample issue", parsed.description);
+        assertEquals(id, parsed.reportId());
+        assertEquals("other", parsed.category());
+        assertEquals("sample issue", parsed.description());
         assertNull(DiagnosticReportDraft.fromJson("{\"reportId\":\"\"}"));
         assertNull(DiagnosticReportDraft.fromJson("not-json"));
     }

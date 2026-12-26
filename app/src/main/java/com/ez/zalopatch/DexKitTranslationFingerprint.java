@@ -28,7 +28,6 @@ public final class DexKitTranslationFingerprint {
     public static final String CHAT_INPUT_BAR = "com.zing.zalo.ui.chat.widget.inputbar.ChatInputBar";
     public static final String ZDS_ACTION_BAR =
             "com.zing.zalo.zdesign.component.header.ZdsActionBar";
-    public static final String ACTION_EDIT_TEXT = "com.zing.zalo.uicontrol.ActionEditText";
     public static final String MESSAGE_ID = "com.zing.zalo.data.entity.chat.message.MessageId";
     public static final String CORE_UTILITY = "com.zing.zalocore.CoreUtility";
     public static final String RECYCLER_VIEW = "androidx.recyclerview.widget.RecyclerView";

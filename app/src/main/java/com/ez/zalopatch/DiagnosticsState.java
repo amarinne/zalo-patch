@@ -12,10 +12,6 @@ public final class DiagnosticsState {
     private DiagnosticsState() {
     }
 
-    public static boolean isRuntimeDiscoveryRequested(Context context) {
-        return ModulePreferences.open(context).getBoolean(KEY_RUNTIME_DISCOVERY_REQUESTED, false);
-    }
-
     public static long runtimeDiscoveryLastVersionCode(Context context) {
         return ModulePreferences.open(context).getLong(KEY_RUNTIME_DISCOVERY_LAST_VERSION_CODE, -1L);
     }
@@ -52,5 +48,4 @@ public final class DiagnosticsState {
         TweakStore.initialize(context);
         FrameworkConfig.refreshState(context);
     }
-
 }

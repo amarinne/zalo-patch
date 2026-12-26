@@ -76,8 +76,8 @@ public final class TranslationLanguagePicker {
         List<Option> out = new ArrayList<>(TranslationModes.LANGUAGES.size() + 1);
         out.add(new Option(String.valueOf(TranslationModes.LANG_AUTO), "", autoLabel, "auto default"));
         for (TranslationModes.Language lang : TranslationModes.LANGUAGES) {
-            out.add(new Option(String.valueOf(lang.id), lang.code, lang.label,
-                    TranslationModes.searchAliasesForCode(lang.code)));
+            out.add(new Option(String.valueOf(lang.id()), lang.code(), lang.label(),
+                    TranslationModes.searchAliasesForCode(lang.code())));
         }
         return out;
     }

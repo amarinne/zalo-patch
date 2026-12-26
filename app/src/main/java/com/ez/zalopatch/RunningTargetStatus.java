@@ -129,22 +129,15 @@ final class RunningTargetStatus {
         }
     }
 
-    static final class Summary {
-        final SummaryState state;
-        final List<Target> matchingTargets;
-        final List<Integer> androidUserIds;
-        final boolean versionMismatch;
-
-        Summary(SummaryState state, List<Target> matchingTargets,
-                List<Integer> androidUserIds, boolean versionMismatch) {
-            this.state = state;
-            this.matchingTargets = matchingTargets == null
+    record Summary(SummaryState state, List<Target> matchingTargets, List<Integer> androidUserIds,
+            boolean versionMismatch) {
+        Summary {
+            matchingTargets = matchingTargets == null
                     ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(matchingTargets));
-            this.androidUserIds = androidUserIds == null
+            androidUserIds = androidUserIds == null
                     ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(androidUserIds));
-            this.versionMismatch = versionMismatch;
         }
 
         static Summary unavailable() {

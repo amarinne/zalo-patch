@@ -21,7 +21,6 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.DateFormat;
-import java.util.Date;
 import java.util.List;
 
 public final class NotificationHistoryActivity {
@@ -84,7 +83,7 @@ public final class NotificationHistoryActivity {
                 ((ZpSettingsActivity) requireActivity()).reserveApplyBarSpace(list);
             }
             adapter = new HistoryAdapter(entry -> HistoryDetailSheet.show(
-                    getParentFragmentManager(), entry.id));
+                    getParentFragmentManager(), entry.id()));
             list.setAdapter(adapter);
             export.setOnClickListener(clicked ->
                     host().exportHistory());
@@ -193,17 +192,7 @@ public final class NotificationHistoryActivity {
         }
     }
 
-    private static final class HistorySnapshot {
-        final List<NotificationHistoryStore.Entry> entries;
-        final int total;
-        final long storageBytes;
-
-        HistorySnapshot(List<NotificationHistoryStore.Entry> entries, int total, long storageBytes) {
-            this.entries = entries;
-            this.total = total;
-            this.storageBytes = storageBytes;
-        }
-    }
+    private record HistorySnapshot(List<NotificationHistoryStore.Entry> entries, int total, long storageBytes) {}
 
     private static final class HistoryAdapter extends
             ListAdapter<NotificationHistoryStore.Entry, HistoryAdapter.Holder> {
@@ -216,15 +205,15 @@ public final class NotificationHistoryActivity {
                     @Override
                     public boolean areItemsTheSame(@NonNull NotificationHistoryStore.Entry oldItem,
                             @NonNull NotificationHistoryStore.Entry newItem) {
-                        return oldItem.id == newItem.id;
+                        return oldItem.id() == newItem.id();
                     }
 
                     @Override
                     public boolean areContentsTheSame(@NonNull NotificationHistoryStore.Entry oldItem,
                             @NonNull NotificationHistoryStore.Entry newItem) {
-                        return oldItem.cancelled == newItem.cancelled
-                                && oldItem.promo == newItem.promo
-                                && oldItem.title.equals(newItem.title)
+                        return oldItem.cancelled() == newItem.cancelled()
+                                && oldItem.promo() == newItem.promo()
+                                && oldItem.title().equals(newItem.title())
                                 && oldItem.summary().equals(newItem.summary());
                     }
                 };
@@ -245,16 +234,17 @@ public final class NotificationHistoryActivity {
         @Override
         public void onBindViewHolder(@NonNull Holder holder, int position) {
             NotificationHistoryStore.Entry entry = getItem(position);
-            String title = entry.title.isEmpty()
+            String title = entry.title().isEmpty()
                     ? holder.itemView.getContext().getString(R.string.zp_history_notification)
-                    : entry.title;
+                    : entry.title();
             holder.title.setText(title);
-            String state = entry.cancelled
+            String state = entry.cancelled()
                     ? holder.itemView.getContext().getString(R.string.zp_history_suppressed_label)
-                    : entry.promo
+                    : entry.promo()
                     ? holder.itemView.getContext().getString(R.string.zp_history_promo_label) : "";
-            String time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
-                    .format(new Date(entry.postedAt));
+            String time = RelativeTime.dateTime(
+                    holder.itemView.getContext().getResources(), entry.postedAt(),
+                    DateFormat.SHORT, DateFormat.MEDIUM);
             String message = entry.summary();
             holder.summary.setText(message.isEmpty()
                     ? holder.itemView.getContext().getString(
@@ -313,8 +303,8 @@ public final class NotificationHistoryActivity {
                         body.setText("");
                         return;
                     }
-                    title.setText(entry.title.isEmpty()
-                            ? getString(R.string.zp_history_notification) : entry.title);
+                    title.setText(entry.title().isEmpty()
+                            ? getString(R.string.zp_history_notification) : entry.title());
                     body.setText(details(entry));
                 });
             }, "notification-history-detail").start();
@@ -323,15 +313,15 @@ public final class NotificationHistoryActivity {
         private String details(NotificationHistoryStore.Entry entry) {
             StringBuilder builder = new StringBuilder();
             append(builder, getString(R.string.zp_detail_time),
-                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
-                            .format(new Date(entry.postedAt)));
+                    RelativeTime.dateTime(
+                            getResources(), entry.postedAt(), DateFormat.SHORT, DateFormat.MEDIUM));
             append(builder, getString(R.string.zp_detail_message), entry.summary());
-            append(builder, getString(R.string.zp_detail_result), entry.cancelled
+            append(builder, getString(R.string.zp_detail_result), entry.cancelled()
                     ? getString(R.string.zp_history_suppressed)
                     : getString(R.string.zp_history_allowed));
-            append(builder, getString(R.string.zp_detail_channel), entry.channelId);
-            append(builder, getString(R.string.zp_detail_template), entry.template);
-            append(builder, getString(R.string.zp_detail_metadata), entry.metadata);
+            append(builder, getString(R.string.zp_detail_channel), entry.channelId());
+            append(builder, getString(R.string.zp_detail_template), entry.template());
+            append(builder, getString(R.string.zp_detail_metadata), entry.metadata());
             return builder.toString();
         }
 

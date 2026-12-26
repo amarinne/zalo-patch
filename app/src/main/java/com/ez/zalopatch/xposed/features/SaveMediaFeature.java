@@ -84,66 +84,60 @@ public final class SaveMediaFeature extends Feature {
             return;
         }
 
-        hookViewer(binding, schema.source);
-        hookBottomSheetMenu(binding, schema.source);
-        hookStoryViewer(binding, schema.source);
+        hookViewer(binding, schema.source());
+        hookBottomSheetMenu(binding, schema.source());
+        hookStoryViewer(binding, schema.source());
     }
 
     private void hookViewer(DexKitSaveMediaFingerprint.Binding binding, String source) {
         String target = "source=" + source + " BaseImageViewer/FeedImageViewer#"
-                + binding.baseViewerArgs.getName() + "/" + binding.feedViewerRestore.getName();
+                + binding.baseViewerArgs().getName() + "/" + binding.feedViewerRestore().getName();
         runGuarded("save media viewer", FEATURE_VIEWER, target, () -> {
-            XpHooks.Before bundleFixer = new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(Tweaks.KEY_ENABLE_SAVE_MEDIA)
-                            || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof Bundle bundle)) {
-                        return;
-                    }
-                    boolean changed = false;
-                    if (SaveMediaPolicy.shouldClearPreventScreenshot(
-                            true, bundle.getBoolean(DexKitSaveMediaFingerprint.LITERAL_PREVENT_SCREENSHOT, false))) {
-                        bundle.putBoolean(DexKitSaveMediaFingerprint.LITERAL_PREVENT_SCREENSHOT, false);
-                        changed = true;
-                    }
-                    if (SaveMediaPolicy.shouldEnableDownloadPhoto(
-                            true,
-                            bundle.containsKey(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD),
-                            bundle.getBoolean(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD, true))) {
-                        bundle.putBoolean(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD, true);
-                        changed = true;
-                    }
-                    if (changed) {
-                        SelfCheckRegistry.incrementHit(FEATURE_VIEWER,
-                                param.thisObject != null ? param.thisObject.getClass().getSimpleName() : "ImageViewer",
-                                "viewer download and screenshot enabled");
-                    }
+            XpHooks.Before bundleFixer = param -> {
+                if (!HookConfig.isEnabled(Tweaks.KEY_ENABLE_SAVE_MEDIA)
+                        || param.args == null || param.args.length < 1
+                        || !(param.args[0] instanceof Bundle bundle)) {
+                    return;
+                }
+                boolean changed = false;
+                if (SaveMediaPolicy.shouldClearPreventScreenshot(
+                        true, bundle.getBoolean(DexKitSaveMediaFingerprint.LITERAL_PREVENT_SCREENSHOT, false))) {
+                    bundle.putBoolean(DexKitSaveMediaFingerprint.LITERAL_PREVENT_SCREENSHOT, false);
+                    changed = true;
+                }
+                if (SaveMediaPolicy.shouldEnableDownloadPhoto(
+                        true,
+                        bundle.containsKey(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD),
+                        bundle.getBoolean(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD, true))) {
+                    bundle.putBoolean(DexKitSaveMediaFingerprint.LITERAL_ENABLE_DOWNLOAD, true);
+                    changed = true;
+                }
+                if (changed) {
+                    SelfCheckRegistry.incrementHit(FEATURE_VIEWER,
+                            param.thisObject != null ? param.thisObject.getClass().getSimpleName() : "ImageViewer",
+                            "viewer download and screenshot enabled");
                 }
             };
-            XpHooks.hookMethod(FEATURE_VIEWER, binding.baseViewerArgs, bundleFixer);
-            XpHooks.hookMethod(FEATURE_VIEWER, binding.feedViewerArgs, bundleFixer);
-            XpHooks.hookMethod(FEATURE_VIEWER, binding.feedViewerRestore, bundleFixer);
+            XpHooks.hookMethod(FEATURE_VIEWER, binding.baseViewerArgs(), bundleFixer);
+            XpHooks.hookMethod(FEATURE_VIEWER, binding.feedViewerArgs(), bundleFixer);
+            XpHooks.hookMethod(FEATURE_VIEWER, binding.feedViewerRestore(), bundleFixer);
             SelfCheckRegistry.markInstalled(FEATURE_VIEWER, target, 3);
         });
     }
 
     private void hookBottomSheetMenu(DexKitSaveMediaFingerprint.Binding binding, String source) {
         String target = "source=" + source + " BottomSheetMenuView#"
-                + binding.bottomSheetCreate.getName();
+                + binding.bottomSheetCreate().getName();
         runGuarded("save media menu", FEATURE_MENU, target, () -> {
-            XpHooks.hookMethod(FEATURE_MENU, binding.bottomSheetCreate, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(Tweaks.KEY_ENABLE_SAVE_MEDIA)
-                            || param.hasThrowable() || param.thisObject == null) {
-                        return;
-                    }
-                    try {
-                        maybeInjectDownloadMenuItem(param.thisObject, binding);
-                    } catch (Throwable throwable) {
-                        XpLog.e("ZaloPatch: save-media menu injection failed", throwable);
-                    }
+            XpHooks.hookMethod(FEATURE_MENU, binding.bottomSheetCreate(), (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(Tweaks.KEY_ENABLE_SAVE_MEDIA)
+                        || param.hasThrowable() || param.thisObject == null) {
+                    return;
+                }
+                try {
+                    maybeInjectDownloadMenuItem(param.thisObject, binding);
+                } catch (Throwable throwable) {
+                    XpLog.e("ZaloPatch: save-media menu injection failed", throwable);
                 }
             });
             SelfCheckRegistry.markInstalled(FEATURE_MENU, target, 1);
@@ -153,29 +147,29 @@ public final class SaveMediaFeature extends Feature {
     @SuppressWarnings("unchecked")
     private static void maybeInjectDownloadMenuItem(Object menuView,
                                                     DexKitSaveMediaFingerprint.Binding binding) throws Throwable {
-        Object presenter = binding.presenterGetter.invoke(menuView);
+        Object presenter = binding.presenterGetter().invoke(menuView);
         if (presenter == null) {
             return;
         }
-        Object bundleData = binding.presenterBundleData.get(presenter);
-        Object rawItems = binding.presenterMenuItems.get(presenter);
+        Object bundleData = binding.presenterBundleData().get(presenter);
+        Object rawItems = binding.presenterMenuItems().get(presenter);
         if (bundleData == null || !(rawItems instanceof List<?> rawList)) {
             return;
         }
-        Object photoData = binding.bundlePhotoDataField.get(bundleData);
+        Object photoData = binding.bundlePhotoDataField().get(bundleData);
         if (photoData == null) {
             return;
         }
-        int menuType = binding.bundleTypeField.getInt(bundleData);
-        int photoMode = binding.photoModeField.getInt(photoData);
-        Object itemAlbum = binding.photoItemField.get(photoData);
-        int itemMediaType = itemAlbum != null ? binding.itemMediaTypeField.getInt(itemAlbum) : 0;
-        boolean allowVideoFlag = binding.photoAllowVideoDownloadField.getBoolean(photoData);
+        int menuType = binding.bundleTypeField().getInt(bundleData);
+        int photoMode = binding.photoModeField().getInt(photoData);
+        Object itemAlbum = binding.photoItemField().get(photoData);
+        int itemMediaType = itemAlbum != null ? binding.itemMediaTypeField().getInt(itemAlbum) : 0;
+        boolean allowVideoFlag = binding.photoAllowVideoDownloadField().getBoolean(photoData);
 
         List<Integer> existingIds = new ArrayList<>(rawList.size());
         for (Object entry : rawList) {
-            if (entry != null && binding.menuItemIdField.getDeclaringClass().isInstance(entry)) {
-                existingIds.add(binding.menuItemIdField.getInt(entry));
+            if (entry != null && binding.menuItemIdField().getDeclaringClass().isInstance(entry)) {
+                existingIds.add(binding.menuItemIdField().getInt(entry));
             }
         }
         SaveMediaPolicy.MenuInjection injection = SaveMediaPolicy.menuInjection(
@@ -197,11 +191,11 @@ public final class SaveMediaFeature extends Feature {
             return;
         }
         String label = context.getString(labelRes);
-        Object companion = binding.companionField.get(null);
+        Object companion = binding.companionField().get(null);
         if (companion == null) {
             return;
         }
-        Object item = binding.factoryMethod.invoke(null,
+        Object item = binding.factoryMethod().invoke(null,
                 companion, injection.itemId(), iconRes, label,
                 null, Boolean.FALSE, null, null, null, SaveMediaPolicy.FACTORY_DEFAULT_MASK);
         if (item == null) {
@@ -211,33 +205,30 @@ public final class SaveMediaFeature extends Feature {
         int index = Math.max(0, Math.min(injection.insertIndex(), items.size()));
         items.add(index, item);
         SelfCheckRegistry.incrementHit(FEATURE_MENU,
-                "BottomSheetMenuView#" + binding.bottomSheetCreate.getName(),
+                "BottomSheetMenuView#" + binding.bottomSheetCreate().getName(),
                 "injected save item id=" + injection.itemId());
     }
 
     private void hookStoryViewer(DexKitSaveMediaFingerprint.Binding binding, String source) {
         String target = "source=" + source + " StoryDetailsView#"
-                + binding.storyDialog.getName() + " -> #" + binding.storySave.getName();
+                + binding.storyDialog().getName() + " -> #" + binding.storySave().getName();
         runGuarded("save media story", FEATURE_STORY, target, () -> {
-            XpHooks.hookMethod(FEATURE_STORY, binding.storyDialog, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(Tweaks.KEY_ENABLE_SAVE_MEDIA)
-                            || param.hasThrowable()
-                            || param.thisObject == null
-                            || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof Integer dialogId)
-                            || param.getResult() == null) {
-                        return;
-                    }
-                    if (dialogId != SaveMediaPolicy.STORY_DIALOG_OTHER_USER) {
-                        return;
-                    }
-                    try {
-                        maybeAugmentStoryDialog(param.thisObject, param.getResult(), dialogId, binding);
-                    } catch (Throwable throwable) {
-                        XpLog.e("ZaloPatch: story save menu augmentation failed", throwable);
-                    }
+            XpHooks.hookMethod(FEATURE_STORY, binding.storyDialog(), (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(Tweaks.KEY_ENABLE_SAVE_MEDIA)
+                        || param.hasThrowable()
+                        || param.thisObject == null
+                        || param.args == null || param.args.length < 1
+                        || !(param.args[0] instanceof Integer dialogId)
+                        || param.getResult() == null) {
+                    return;
+                }
+                if (dialogId != SaveMediaPolicy.STORY_DIALOG_OTHER_USER) {
+                    return;
+                }
+                try {
+                    maybeAugmentStoryDialog(param.thisObject, param.getResult(), dialogId, binding);
+                } catch (Throwable throwable) {
+                    XpLog.e("ZaloPatch: story save menu augmentation failed", throwable);
                 }
             });
             SelfCheckRegistry.markInstalled(FEATURE_STORY, target, 1);
@@ -247,11 +238,11 @@ public final class SaveMediaFeature extends Feature {
     private static void maybeAugmentStoryDialog(Object storyDetailsView, Object dialog,
                                                 int dialogId,
                                                 DexKitSaveMediaFingerprint.Binding binding) throws Throwable {
-        Object itemView = binding.storyCurrentView.invoke(storyDetailsView);
+        Object itemView = binding.storyCurrentView().invoke(storyDetailsView);
         if (itemView == null) {
             return;
         }
-        Object storyItem = binding.lastStoryItemGetter.invoke(itemView);
+        Object storyItem = binding.lastStoryItemGetter().invoke(itemView);
         if (storyItem == null) {
             return;
         }
@@ -292,13 +283,13 @@ public final class SaveMediaFeature extends Feature {
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 if (position == 1) {
                     try {
-                        binding.storyDialogDismiss.invoke(dialog);
+                        binding.storyDialogDismiss().invoke(dialog);
                     } catch (Throwable ignored) {
                     }
                     try {
-                        binding.storySave.invoke(storyDetailsView, storyItem);
+                        binding.storySave().invoke(storyDetailsView, storyItem);
                         SelfCheckRegistry.incrementHit(FEATURE_STORY,
-                                "StoryDetailsView#" + binding.storySave.getName(),
+                                "StoryDetailsView#" + binding.storySave().getName(),
                                 "triggered native story save");
                     } catch (Throwable throwable) {
                         XpLog.e("ZaloPatch: native story save invocation failed", throwable);
@@ -311,7 +302,7 @@ public final class SaveMediaFeature extends Feature {
             }
         });
         SelfCheckRegistry.incrementHit(FEATURE_STORY,
-                "StoryDetailsView#" + binding.storyDialog.getName(),
+                "StoryDetailsView#" + binding.storyDialog().getName(),
                 "added save action to story menu");
     }
 
@@ -351,19 +342,8 @@ public final class SaveMediaFeature extends Feature {
         return HookConfig.resolveFallbackContextForHooks();
     }
 
-    private static final class DialogListParts {
-        final Object controller;
-        final Field adapterField;
-        final ListView listView;
-        final ListAdapter adapter;
-
-        DialogListParts(Object controller, Field adapterField, ListView listView, ListAdapter adapter) {
-            this.controller = controller;
-            this.adapterField = adapterField;
-            this.listView = listView;
-            this.adapter = adapter;
-        }
-    }
+    private record DialogListParts(Object controller, Field adapterField, ListView listView,
+            ListAdapter adapter) {}
 
     private static DialogListParts findDialogListParts(Object dialog) {
         for (Class<?> current = dialog.getClass(); current != null && current != Object.class;

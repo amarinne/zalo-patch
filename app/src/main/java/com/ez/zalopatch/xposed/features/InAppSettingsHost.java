@@ -45,6 +45,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.ez.zalopatch.BuildConfig;
+import com.ez.zalopatch.CallReliability;
+import com.ez.zalopatch.SelfCheckStatus;
 import com.ez.zalopatch.EmbeddedConfig;
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.ModuleUpdateStore;
@@ -72,6 +74,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -99,12 +102,6 @@ final class InAppSettingsHost {
             RuntimeMode.Loader.LSPOSED, R.string.zp_runtime_framework_lsposed,
             RuntimeMode.Loader.LSPATCH_MANAGER, R.string.zp_runtime_framework_lspatch,
             RuntimeMode.Loader.LSPATCH_INTEGRATED, R.string.zp_runtime_framework_lspatch);
-    private static final Map<String, Integer> SELF_CHECK_STATUS_LABELS = Map.of(
-            "active", R.string.zp_state_active,
-            "installed_no_hits", R.string.zp_state_installed_no_hits,
-            "disabled", R.string.zp_state_disabled,
-            "failed", R.string.zp_state_failed,
-            "stale", R.string.zp_state_stale);
     private static final Map<NotificationRuleStore.Type, Integer> RULE_ICONS = Map.of(
             NotificationRuleStore.Type.KEYWORD_BLOCKLIST, R.drawable.ic_zp_ban,
             NotificationRuleStore.Type.ACCOUNT_BLOCKLIST, R.drawable.ic_zp_ban,
@@ -112,7 +109,8 @@ final class InAppSettingsHost {
             NotificationRuleStore.Type.ACCOUNT_EXCEPTIONS, R.drawable.ic_zp_at_sign);
 
     private enum PageKind {
-        DASHBOARD, SEARCH, SECTION, NOTIFICATION_FILTER, RULE_LIST, SELF_CHECK, COMPATIBILITY, BACKUP
+        DASHBOARD, SEARCH, SECTION, NOTIFICATION_FILTER, RULE_LIST, SELF_CHECK, COMPATIBILITY,
+        BACKUP, CALL_RELIABILITY
     }
 
     private record Page(PageKind kind, String arg, String title, String focusKey) {
@@ -162,7 +160,7 @@ final class InAppSettingsHost {
             RuntimeMode.Decision mode = RuntimeMode.current();
             String body = themed.getString(R.string.zp_embedded_companion_open_failed) + "\n\n"
                     + "Mode: " + host.runtimeModeLabel() + "\n"
-                    + "Evidence: " + mode.evidence + "\n"
+                    + "Evidence: " + mode.evidence() + "\n"
                     + "Config source: " + HookConfig.snapshotSource()
                     + (TextUtils.isEmpty(HookConfig.snapshotId()) ? ""
                             : "\nSnapshot: " + HookConfig.snapshotId());
@@ -264,6 +262,13 @@ final class InAppSettingsHost {
 
         contentContainer = new FrameLayout(themedContext);
         contentContainer.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
+        contentContainer.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+            if (!hasFocus || dialog == null || !dialog.isShowing()) return;
+            Page current = backStack.peek();
+            if (current != null && current.kind == PageKind.CALL_RELIABILITY) {
+                renderCurrentPage(true);
+            }
+        });
         stack.addView(contentContainer);
 
         applyBar = new LinearLayout(themedContext);
@@ -370,6 +375,7 @@ final class InAppSettingsHost {
             case SELF_CHECK -> buildSelfCheckPage();
             case COMPATIBILITY -> buildCompatibilityPage();
             case BACKUP -> buildBackupPage();
+            case CALL_RELIABILITY -> buildCallReliabilityPage();
             case DASHBOARD -> buildDashboardPage();
         };
         contentContainer.addView(pageView);
@@ -570,6 +576,12 @@ final class InAppSettingsHost {
 
     private View buildSectionPage(String section) {
         LinearLayout list = createPageColumn();
+        if (Tweaks.Section.CALLS.id.equals(section)) {
+            String title = str(R.string.zp_call_reliability_title);
+            addCardGroup(list, Collections.singletonList(buildRow(R.drawable.ic_zp_bell_ring, title,
+                    str(R.string.zp_call_reliability_nav_summary), null, null, true,
+                    () -> navigateTo(new Page(PageKind.CALL_RELIABILITY, null, title)))));
+        }
         Map<String, SelfCheckRegistry.SnapshotRow> liveRows = liveRowMap();
         for (Tweaks.Group group : Tweaks.Group.in(section)) {
             addCategoryHeader(list, str(group.titleRes));
@@ -652,13 +664,13 @@ final class InAppSettingsHost {
                 () -> navigateTo(new Page(PageKind.SELF_CHECK, null, str(R.string.zp_self_check_page_title)))));
         SymbolProfile active = SymbolSchema.activeForHooks(hostActivity);
         rows.add(buildRow(0, str(R.string.zp_compatibility_catalog_title),
-                active != null && active.valid ? active.source + " · r" + active.schemaRevision
+                active != null && active.valid() ? active.source() + " · r" + active.schemaRevision()
                         : str(R.string.zp_state_not_observed),
                 null, null, true,
                 () -> navigateTo(new Page(PageKind.COMPATIBILITY, null, str(R.string.zp_compatibility_catalog_title)))));
         RuntimeMode.Decision mode = RuntimeMode.current();
         rows.add(buildRow(0, str(R.string.zp_runtime_environment_title),
-                joinLines(runtimeModeLabel() + " · " + HookConfig.snapshotSource(), mode.evidence),
+                joinLines(runtimeModeLabel() + " · " + HookConfig.snapshotSource(), mode.evidence()),
                 null, null, false, null));
         String dexkitCache = EmbeddedConfig.readDexKitCache(hostActivity);
         rows.add(buildRow(0, str(R.string.zp_embedded_dexkit_clear),
@@ -1007,6 +1019,18 @@ final class InAppSettingsHost {
             resultsColumn.removeAllViews();
             String q = java.util.Objects.requireNonNullElse(lastSearchQuery, "").trim();
             List<View> rows = new ArrayList<>();
+            String relTitle = str(R.string.zp_call_reliability_title);
+            String relSummary = str(R.string.zp_call_reliability_nav_summary);
+            if (SearchMatcher.matches(q, relTitle, relSummary,
+                    str(R.string.zp_calls_title), str(R.string.zp_notification_filter_title))) {
+                rows.add(buildRow(0, relTitle, str(R.string.zp_calls_title) + " · " + relSummary,
+                        null, null, true, () -> {
+                            InputMethodManager imm = (InputMethodManager) hostActivity.getSystemService(
+                                    Context.INPUT_METHOD_SERVICE);
+                            if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+                            navigateTo(new Page(PageKind.CALL_RELIABILITY, null, relTitle));
+                        }));
+            }
             for (Tweaks.SettingDef item : Tweaks.ALL) {
                 if (!isSearchableInEmbedded(item)) continue;
                 String title = str(item.titleRes());
@@ -1064,12 +1088,12 @@ final class InAppSettingsHost {
         LinearLayout list = createPageColumn();
         SymbolProfile schema = SymbolSchema.activeForHooks(hostActivity);
         List<SelfCheckRegistry.SnapshotRow> rows = SelfCheckRegistry.snapshotRows();
-        String aboutMeta = schema == null
-                ? str(R.string.zp_about_meta, BuildConfig.VERSION_CODE, 0, 0, "none")
-                : str(R.string.zp_about_meta, BuildConfig.VERSION_CODE,
-                        schema.schemaVersion, schema.schemaRevision, schema.source);
+        String aboutMeta = schema != null && schema.valid()
+                ? str(R.string.zp_about_meta, BuildConfig.VERSION_CODE,
+                        schema.schemaVersion(), schema.schemaRevision(), schema.source())
+                : str(R.string.zp_about_meta_unmapped, BuildConfig.VERSION_CODE);
         String env = joinLines(joinLines(runtimeModeLabel() + " · " + HookConfig.snapshotSource(),
-                HookConfig.snapshotId()), RuntimeMode.current().evidence);
+                HookConfig.snapshotId()), RuntimeMode.current().evidence());
         addCardGroup(list, List.of(
                 buildRow(0, str(R.string.zp_about_version, BuildConfig.VERSION_NAME),
                         aboutMeta, null, null, false, null),
@@ -1078,38 +1102,36 @@ final class InAppSettingsHost {
                         rows.isEmpty() ? str(R.string.zp_self_check_empty_summary)
                                 : str(R.string.zp_status_total, rows.size()),
                         null, buildStatusChips(rows), false, null)));
-        addSelfCheckBucket(list, rows, "failed", str(R.string.zp_state_failed));
-        addSelfCheckBucket(list, rows, "stale", str(R.string.zp_state_stale));
-        addSelfCheckBucket(list, rows, "active", str(R.string.zp_state_active));
-        addSelfCheckBucket(list, rows, "installed_no_hits", str(R.string.zp_state_installed_no_hits));
-        addSelfCheckBucket(list, rows, "disabled", str(R.string.zp_state_disabled));
+        for (SelfCheckStatus status : SelfCheckStatus.values()) {
+            if (status != SelfCheckStatus.OTHER) addSelfCheckBucket(list, rows, status);
+        }
         return wrapScroll(list);
     }
 
     private void addSelfCheckBucket(LinearLayout list, List<SelfCheckRegistry.SnapshotRow> all,
-            String status, String heading) {
-        List<View> bucket = all.stream().filter(r -> status.equals(r.status)).map(row -> {
-            String summary = firstNonEmpty(row.error, row.detail, row.target);
-            String value = row.hitCount > 0 ? str(R.string.zp_hits_value, row.hitCount) : null;
-            return buildRow(0, row.feature, summary, value, null, false, () -> showSelfCheckDetail(row));
+            SelfCheckStatus status) {
+        List<View> bucket = all.stream().filter(r -> status == SelfCheckStatus.of(r.status())).map(row -> {
+            String summary = firstNonEmpty(row.error(), row.detail(), row.target());
+            String value = row.hitCount() > 0 ? str(R.string.zp_hits_value, row.hitCount()) : null;
+            return buildRow(0, row.feature(), summary, value, null, false, () -> showSelfCheckDetail(row));
         }).collect(java.util.stream.Collectors.toList());
         if (!bucket.isEmpty()) {
-            addCategoryHeader(list, heading + " (" + bucket.size() + ")");
+            addCategoryHeader(list, str(status.titleRes) + " (" + bucket.size() + ")");
             addCardGroup(list, bucket);
         }
     }
 
     private void showSelfCheckDetail(SelfCheckRegistry.SnapshotRow row) {
         StringBuilder details = new StringBuilder()
-                .append(str(R.string.zp_feature_value, row.feature)).append('\n')
+                .append(str(R.string.zp_feature_value, row.feature())).append('\n')
                 .append(str(R.string.zp_status_value,
-                        str(SELF_CHECK_STATUS_LABELS.getOrDefault(row.status, R.string.zp_state_unknown)))).append('\n')
-                .append(str(R.string.zp_installed_value, row.installCount)).append('\n')
-                .append(str(R.string.zp_hits_label_value, row.hitCount)).append('\n');
-        appendLine(details, R.string.zp_target_value, row.target);
-        appendLine(details, R.string.zp_detail_value, row.detail);
-        appendLine(details, R.string.zp_error_value, row.error);
-        showMonospaceDialog(row.feature, details.toString().trim());
+                        str(SelfCheckStatus.of(row.status()).titleRes))).append('\n')
+                .append(str(R.string.zp_installed_value, row.installCount())).append('\n')
+                .append(str(R.string.zp_hits_label_value, row.hitCount())).append('\n');
+        appendLine(details, R.string.zp_target_value, row.target());
+        appendLine(details, R.string.zp_detail_value, row.detail());
+        appendLine(details, R.string.zp_error_value, row.error());
+        showMonospaceDialog(row.feature(), details.toString().trim());
     }
 
     private void appendLine(StringBuilder out, int resId, String value) {
@@ -1124,25 +1146,25 @@ final class InAppSettingsHost {
         LinearLayout list = createPageColumn();
         long installed = SymbolSchema.installedZaloVersionCode(hostActivity);
         SymbolProfile active = SymbolSchema.activeForHooks(hostActivity);
-        addNoticeBanner(list, active != null && active.valid
-                ? str(R.string.zp_compatibility_catalog_mapped, installed, active.source)
+        addNoticeBanner(list, active != null && active.valid()
+                ? str(R.string.zp_compatibility_catalog_mapped, installed, active.source())
                 : str(R.string.zp_compatibility_catalog_unmapped, installed));
 
         addCategoryHeader(list, str(R.string.zp_compatibility_catalog_profiles));
         List<View> rows = new ArrayList<>();
         for (SymbolSchema.ProfileInfo profile : SymbolSchema.catalog(hostActivity)) {
-            String title = str(R.string.zp_compatibility_catalog_version, profile.versionCode);
+            String title = str(R.string.zp_compatibility_catalog_version, profile.versionCode());
             String summary = str(R.string.zp_compatibility_catalog_profile_summary,
-                    profile.source, profile.schemaRevision);
-            List<ChipSpec> chips = profile.versionCode == installed
+                    profile.source(), profile.schemaRevision());
+            List<ChipSpec> chips = profile.versionCode() == installed
                     ? Collections.singletonList(new ChipSpec(str(R.string.zp_state_installed), R.color.zp_status_active))
                     : null;
             rows.add(buildRow(0, title, summary, null, chips, false, () -> showMonospaceDialog(title,
-                    "versionCode: " + profile.versionCode + "\nsource: " + profile.source
-                            + "\nschemaRevision: " + profile.schemaRevision
-                            + "\nverification: " + profile.verification
-                            + "\nsymbols: " + profile.symbolPaths.size()
-                            + (TextUtils.isEmpty(profile.notes) ? "" : "\nnotes: " + profile.notes))));
+                    "versionCode: " + profile.versionCode() + "\nsource: " + profile.source()
+                            + "\nschemaRevision: " + profile.schemaRevision()
+                            + "\nverification: " + profile.verification()
+                            + "\nsymbols: " + profile.symbolPaths().size()
+                            + (TextUtils.isEmpty(profile.notes()) ? "" : "\nnotes: " + profile.notes()))));
         }
         if (!rows.isEmpty()) addCardGroup(list, rows);
         return wrapScroll(list);
@@ -1158,6 +1180,47 @@ final class InAppSettingsHost {
                         null, null, null, false, this::showImportDialog)));
         addNoticeBanner(list, str(R.string.zp_backup_footer));
         return wrapScroll(list);
+    }
+
+    private View buildCallReliabilityPage() {
+        LinearLayout list = createPageColumn();
+        String hostPackage = hostActivity.getPackageName();
+        CallReliability.DeviceInputs deviceInputs = CallReliability.readDevice(hostActivity, hostPackage);
+        addCategoryHeader(list, str(R.string.zp_reliability_group_device));
+        List<View> deviceRows = new ArrayList<>();
+        for (CallReliability.Check check : CallReliability.evaluateDevice(deviceInputs)) {
+            deviceRows.add(buildReliabilityRow(hostPackage, check));
+        }
+        if (!deviceRows.isEmpty()) addCardGroup(list, deviceRows);
+        addCategoryHeader(list, str(R.string.zp_reliability_group_app));
+        CallReliability.HostSnapshot liveHost = CallReliability.readHostLive(
+                hostActivity, BuildConfig.VERSION_CODE, SymbolSchema.installedZaloVersionCode(hostActivity));
+        List<View> appRows = new ArrayList<>();
+        appRows.add(buildReliabilityRow(hostPackage,
+                CallReliability.evaluateBattery(deviceInputs.batteryIgnoringOptimizations(), liveHost)));
+        for (CallReliability.Check check : CallReliability.evaluateHost(liveHost)) {
+            appRows.add(buildReliabilityRow(hostPackage, check));
+        }
+        if (CallReliability.isXiaomiDevice()) {
+            appRows.add(buildRow(0, str(R.string.zp_reliability_autostart_title),
+                    str(R.string.zp_reliability_autostart_summary), null, null, true,
+                    () -> openReliabilityAction(hostPackage, CallReliability.Action.OPEN_XIAOMI_AUTOSTART)));
+        }
+        if (!appRows.isEmpty()) addCardGroup(list, appRows);
+        return wrapScroll(list);
+    }
+
+    private View buildReliabilityRow(String hostPackage, CallReliability.Check check) {
+        return buildRow(0, str(check.titleRes()), CallReliability.formatSummary(themedContext, check), null,
+                Collections.singletonList(new ChipSpec(str(check.badgeRes()),
+                        CallReliability.statusColorRes(check.state()))),
+                true, () -> openReliabilityAction(hostPackage, check.action()));
+    }
+
+    private void openReliabilityAction(String hostPackage, CallReliability.Action action) {
+        if (!CallReliability.launchAction(hostActivity, hostPackage, action)) {
+            toast(R.string.zp_reliability_open_settings_failed);
+        }
     }
 
     private void exportEmbeddedSettings() {
@@ -1478,27 +1541,22 @@ final class InAppSettingsHost {
     }
 
     private List<ChipSpec> buildStatusChips(List<SelfCheckRegistry.SnapshotRow> rows) {
-        Map<String, Integer> counts = new HashMap<>();
-        for (SelfCheckRegistry.SnapshotRow row : rows) counts.merge(row.status, 1, Integer::sum);
+        Map<SelfCheckStatus, Integer> counts = new EnumMap<>(SelfCheckStatus.class);
+        for (SelfCheckRegistry.SnapshotRow row : rows) counts.merge(SelfCheckStatus.of(row.status()), 1, Integer::sum);
+        counts.remove(SelfCheckStatus.OTHER);
         List<ChipSpec> chips = new ArrayList<>();
-        addChipIfPositive(chips, counts.getOrDefault("failed", 0), R.string.zp_status_failed, R.color.zp_status_error);
-        addChipIfPositive(chips, counts.getOrDefault("stale", 0), R.string.zp_status_stale, R.color.zp_status_warn);
-        addChipIfPositive(chips, counts.getOrDefault("active", 0), R.string.zp_status_active, R.color.zp_status_active);
-        addChipIfPositive(chips, counts.getOrDefault("installed_no_hits", 0), R.string.zp_status_installed, R.color.zp_status_neutral);
-        if (chips.size() < 3) {
-            addChipIfPositive(chips, counts.getOrDefault("disabled", 0), R.string.zp_status_disabled, R.color.zp_status_neutral);
-        }
+        counts.forEach((status, count) -> {
+            // Disabled is the least useful count, so it yields when the row is already full.
+            if (status == SelfCheckStatus.DISABLED && chips.size() >= 3) return;
+            chips.add(new ChipSpec(str(status.countRes, count), status.colorRes));
+        });
         if (chips.isEmpty()) chips.add(new ChipSpec(str(R.string.zp_state_not_observed), R.color.zp_status_neutral));
         return chips;
     }
 
-    private void addChipIfPositive(List<ChipSpec> chips, int count, int labelRes, int colorRes) {
-        if (count > 0) chips.add(new ChipSpec(str(labelRes, count), colorRes));
-    }
-
     private Map<String, SelfCheckRegistry.SnapshotRow> liveRowMap() {
         Map<String, SelfCheckRegistry.SnapshotRow> map = new HashMap<>();
-        for (SelfCheckRegistry.SnapshotRow row : SelfCheckRegistry.snapshotRows()) map.put(row.feature, row);
+        for (SelfCheckRegistry.SnapshotRow row : SelfCheckRegistry.snapshotRows()) map.put(row.feature(), row);
         return map;
     }
 
@@ -1507,7 +1565,7 @@ final class InAppSettingsHost {
     }
 
     private String frameworkDisplayName() {
-        return str(FRAMEWORK_LABELS.getOrDefault(RuntimeMode.current().loader, R.string.zp_runtime_framework_unknown));
+        return str(FRAMEWORK_LABELS.getOrDefault(RuntimeMode.current().loader(), R.string.zp_runtime_framework_unknown));
     }
 
     private int loadedSnapshotVersion() {

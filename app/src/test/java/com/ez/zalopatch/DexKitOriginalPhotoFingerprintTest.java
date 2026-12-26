@@ -9,33 +9,25 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public final class DexKitOriginalPhotoFingerprintTest {
-    private static DexKitOriginalPhotoFingerprint.MethodShape method(String owner, String name,
+    private static DexMethod method(String owner, String name,
             String returns, boolean isStatic, java.util.List<String> parameters,
             java.util.List<String> fields, java.util.List<String> calls) {
-        return new DexKitOriginalPhotoFingerprint.MethodShape(owner, name, returns, isStatic, parameters, fields, calls);
+        return new DexMethod(owner, name, returns, parameters, isStatic, calls.stream()
+                .map(id -> id.split("#")).map(id -> new DexMethod(id[0], id[1], "boolean", java.util.List.of(), true))
+                .toList(), fields);
     }
 
     @Test public void nativeApplyRequiresPhotoCarrierSignatureAndBothSemanticStates() {
-        DexKitOriginalPhotoFingerprint.MethodShape apply = method(DexKitOriginalPhotoFingerprint.MEDIA_ITEM,
+        DexMethod apply = method(DexKitOriginalPhotoFingerprint.MEDIA_ITEM,
                 "rotated", "void", false, Arrays.asList("int"), Arrays.asList("xx.d#ORIGINAL", "xx.d#HD"), Collections.emptyList());
         assertTrue(DexKitOriginalPhotoFingerprint.isApply(apply, "xx.d"));
         assertFalse(DexKitOriginalPhotoFingerprint.isApply(apply, "old.d"));
         assertFalse(DexKitOriginalPhotoFingerprint.isApply(method("unrelated.Owner", "rotated", "void", false,
-                apply.parameters, apply.fields, apply.calls), "xx.d"));
-        assertFalse(DexKitOriginalPhotoFingerprint.isApply(method(apply.owner, "rotated", "void", true,
-                apply.parameters, apply.fields, apply.calls), "xx.d"));
-        assertFalse(DexKitOriginalPhotoFingerprint.isApply(method(apply.owner, "rotated", "void", false,
-                Arrays.asList("boolean"), apply.fields, apply.calls), "xx.d"));
-    }
-
-    @Test public void duplicatesAndAmbiguityNeverSelectFirstCandidate() {
-        DexKitOriginalPhotoFingerprint.MethodShape first = method("photo.Policy", "gate", "boolean", true,
-                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
-        assertSame(first, DexKitOriginalPhotoFingerprint.unique(Arrays.asList(first)));
-        assertNull(DexKitOriginalPhotoFingerprint.unique(Collections.emptyList()));
-        assertNull(DexKitOriginalPhotoFingerprint.unique(Arrays.asList(first, first)));
-        assertNull(DexKitOriginalPhotoFingerprint.unique(Arrays.asList(first, method(first.owner, "other", "boolean", true,
-                first.parameters, first.fields, first.calls))));
+                apply.paramTypes(), apply.usedFields(), Collections.emptyList()), "xx.d"));
+        assertFalse(DexKitOriginalPhotoFingerprint.isApply(method(apply.owner(), "rotated", "void", true,
+                apply.paramTypes(), apply.usedFields(), Collections.emptyList()), "xx.d"));
+        assertFalse(DexKitOriginalPhotoFingerprint.isApply(method(apply.owner(), "rotated", "void", false,
+                Arrays.asList("boolean"), apply.usedFields(), Collections.emptyList()), "xx.d"));
     }
 
     @Test public void eligibilityMustPairLocalGateAndLocalEntitlement() {
@@ -166,7 +158,7 @@ public final class DexKitOriginalPhotoFingerprintTest {
         java.util.List<String> both = Arrays.asList(
                 DexKitOriginalPhotoFingerprint.MEDIA_ITEM + "#p",
                 DexKitOriginalPhotoFingerprint.MEDIA_ITEM + "#q");
-        DexKitOriginalPhotoFingerprint.MethodShape conversion = method("conv.Run", "run", "void",
+        DexMethod conversion = method("conv.Run", "run", "void",
                 false, Collections.emptyList(), both, Collections.emptyList());
         assertTrue(DexKitOriginalPhotoFingerprint.isOutgoing(conversion,
                 DexKitOriginalPhotoFingerprint.MEDIA_ITEM, "p", "q"));
@@ -195,7 +187,7 @@ public final class DexKitOriginalPhotoFingerprintTest {
     @Test public void outgoingMethodAnchorSurvivesCacheVocabulary() {
         assertNotNull(DexKitAnchors.find(DexKitOriginalPhotoFingerprint.OUTGOING_METHOD));
         assertEquals(DexKitAnchors.Kind.METHOD,
-                DexKitAnchors.find(DexKitOriginalPhotoFingerprint.OUTGOING_METHOD).kind);
+                DexKitAnchors.find(DexKitOriginalPhotoFingerprint.OUTGOING_METHOD).kind());
     }
 
     @Test public void mediaListsReadsOnlyLiveListFields() throws Exception {

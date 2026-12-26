@@ -41,12 +41,12 @@ public final class ReactionEmojiCatalogTest {
                 ReactionEmojiCatalog.parse(CATALOG, "en");
         // The middle category has no valid entry left after filtering and is dropped.
         assertEquals(2, categories.size());
-        assertEquals("Faces", categories.get(0).title);
+        assertEquals("Faces", categories.get(0).title());
         assertEquals(List.of(SMILE, THUMB_SKIN, COPYRIGHT, KEYCAP_HASH, KEYCAP_ONE, HEART,
-                FAMILY, ENGLAND_FLAG), categories.get(0).emojis);
+                FAMILY, ENGLAND_FLAG), categories.get(0).emojis());
         // An untranslated title stays empty rather than borrowing another language.
-        assertEquals("", categories.get(1).title);
-        assertEquals(List.of(SMILE), categories.get(1).emojis);
+        assertEquals("", categories.get(1).title());
+        assertEquals(List.of(SMILE), categories.get(1).emojis());
     }
 
     @Test public void languageSelectionFallsBackToEnglishThenToNothing() {
@@ -54,11 +54,11 @@ public final class ReactionEmojiCatalogTest {
         assertEquals("en", ReactionEmojiCatalog.language(Locale.US));
         assertEquals("en", ReactionEmojiCatalog.language(null));
         assertEquals("Khuôn mặt",
-                ReactionEmojiCatalog.parse(CATALOG, "vi").get(0).title);
+                ReactionEmojiCatalog.parse(CATALOG, "vi").get(0).title());
         assertEquals("Không tên",
-                ReactionEmojiCatalog.parse(CATALOG, "vi").get(1).title);
+                ReactionEmojiCatalog.parse(CATALOG, "vi").get(1).title());
         assertEquals("", ReactionEmojiCatalog.parse(
-                "[{\"name\":{\"vi\":\"x\"},\"emojis\":[\"" + SMILE + "\"]}]", "en").get(0).title);
+                "[{\"name\":{\"vi\":\"x\"},\"emojis\":[\"" + SMILE + "\"]}]", "en").get(0).title());
     }
 
     @Test public void malformedOrMissingCatalogueFailsClosed() {
@@ -138,7 +138,7 @@ public final class ReactionEmojiCatalogTest {
         }
         wide.append("]}]");
         assertEquals(ReactionEmojiCatalog.MAX_EMOJI_PER_CATEGORY,
-                ReactionEmojiCatalog.parse(wide.toString(), "en").get(0).emojis.size());
+                ReactionEmojiCatalog.parse(wide.toString(), "en").get(0).emojis().size());
 
         StringBuilder many = new StringBuilder("[");
         for (int i = 0; i < ReactionEmojiCatalog.MAX_CATEGORIES + 4; i++) {

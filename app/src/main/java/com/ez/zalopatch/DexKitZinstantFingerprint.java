@@ -30,12 +30,7 @@ import java.util.List;
  *       the stable owner; offline fixtures carry the flag explicitly.</li>
  * </ol>
  *
- * <p>Scoring reuses {@link FingerprintResolver}: zero or multiple qualifying candidates stay
- * unavailable ({@code stale}); the winner must clear the normal threshold with the required
- * margin. Flag mapping is explicit: stable owner -&gt; {@code stableOwner}, all mandatory
- * predicates -&gt; {@code mandatorySemantic}, void-plus-arity -&gt; {@code methodShape},
- * constructor presence -&gt; {@code fieldRelations}, View boundary -&gt;
- * {@code frameworkReferences}, retained-version survival -&gt; {@code bothGoldenVersions}.
+ * <p>Zero or multiple qualifying candidates stay unavailable.
  *
  * <p>Public because the hook-process preflight ({@code SymbolPreflight}) and resolver live in
  * another package; the definition itself stays a closed vocabulary of constants and predicates.
@@ -82,53 +77,21 @@ public final class DexKitZinstantFingerprint {
     private DexKitZinstantFingerprint() {
     }
 
-    /** Minimal method shape shared by the DexKit adapter and offline fixtures. */
-    public static final class MethodHit {
-        public final String className;
-        public final String methodName;
-        public final String returnTypeName;
-        public final int paramCount;
-        public final boolean viewBoundary;
-        public final boolean hasConstructor;
-
-        public MethodHit(String className, String methodName, String returnTypeName, int paramCount,
-                  boolean viewBoundary, boolean hasConstructor) {
-            this.className = className == null ? "" : className;
-            this.methodName = methodName == null ? "" : methodName;
-            this.returnTypeName = returnTypeName == null ? "" : returnTypeName;
-            this.paramCount = paramCount;
-            this.viewBoundary = viewBoundary;
-            this.hasConstructor = hasConstructor;
-        }
-    }
-
-    /** Evaluates one anchor against candidate hits. Never returns a partial mapping. */
-    public static FingerprintResolver.Resolution evaluate(String anchor, List<MethodHit> hits,
-                                                   String expectedApkSha256,
-                                                   String actualApkSha256,
-                                                   boolean retainedVersion) {
-        int expectedParams = expectedParamCount(anchor);
-        List<FingerprintResolver.Candidate> candidates = new ArrayList<>();
-        if (hits != null) {
-            for (MethodHit hit : hits) {
-                if (hit == null) continue;
-                boolean stableOwner = expectedOwner(anchor).equals(hit.className);
-                boolean shape = RETURN_VOID.equals(hit.returnTypeName)
-                        && hit.paramCount == expectedParams;
-                boolean mandatory = stableOwner && shape && hit.viewBoundary && hit.hasConstructor;
-                candidates.add(new FingerprintResolver.Candidate(
-                        hit.methodName,
-                        stableOwner,
-                        mandatory,
-                        shape,
-                        hit.hasConstructor,
-                        hit.viewBoundary,
-                        retainedVersion && mandatory,
-                        0));
+    /**
+     * Evaluates one anchor against candidate hits. The owner must also be a live, constructible
+     * View, which the caller reads from the host loader.
+     */
+    public static DexMatch<String> evaluate(String anchor, List<DexMethod> hits, boolean constructibleView) {
+        List<String> matches = new ArrayList<>();
+        for (DexMethod hit : hits) {
+            if (constructibleView && expectedOwner(anchor).equals(hit.owner())
+                    && RETURN_VOID.equals(hit.returnType()) && hit.paramCount() == expectedParamCount(anchor)) {
+                matches.add(hit.name());
             }
         }
-        return FingerprintResolver.resolve(expectedApkSha256, actualApkSha256, anchor,
-                false, candidates);
+        return DexMatch.unique(matches,
+                hits.isEmpty() ? DexMatch.NO_CANDIDATES : DexMatch.NO_QUALIFYING_CANDIDATE,
+                DexMatch.AMBIGUOUS_CANDIDATES);
     }
 
     public static String expectedOwner(String anchor) {
@@ -137,16 +100,5 @@ public final class DexKitZinstantFingerprint {
 
     public static int expectedParamCount(String anchor) {
         return ANCHOR_FEED_BIND.equals(anchor) ? FEED_PARAM_COUNT : AD_PARAM_COUNT;
-    }
-
-    /**
-     * Returns whether the installed artifact has a retained exact profile. Bind names
-     * remain profile data and are never embedded in the resolver's Java logic.
-     */
-    public static boolean isRetainedVersion(long versionCode) {
-        return versionCode == 260602901L
-                || versionCode == 260701901L
-                || versionCode == 260801903L
-                || versionCode == 260802903L;
     }
 }

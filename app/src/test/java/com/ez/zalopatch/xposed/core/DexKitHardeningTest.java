@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitBottomTabsFingerprint;
 
 import org.junit.Test;
@@ -58,29 +59,29 @@ public final class DexKitHardeningTest {
         assertNotNull(all);
         assertEquals("", all.error);
         assertEquals(all.matchCount, all.hits.size());
-        for (DexKitBridgeRunner.RawHit hit : all.hits) {
-            assertFalse("<init>".equals(hit.methodName));
-            assertFalse("<clinit>".equals(hit.methodName));
+        for (DexMethod hit : all.hits) {
+            assertFalse("<init>".equals(hit.name()));
+            assertFalse("<clinit>".equals(hit.name()));
         }
 
         DexKitBridgeRunner.QueryResult staticOnly =
                 DexKitBridgeRunner.reflectMethods(loader, owner, "int[]", 2);
         assertNotNull(staticOnly);
         assertEquals(1, staticOnly.matchCount);
-        DexKitBridgeRunner.RawHit arrayHit = staticOnly.hits.get(0);
-        assertEquals("staticArrays", arrayHit.methodName);
-        assertTrue(arrayHit.isStatic);
-        assertEquals("int[]", arrayHit.returnTypeName);
-        assertEquals(Arrays.asList("java.lang.String[][]", "byte[]"), arrayHit.paramTypeNames);
+        DexMethod arrayHit = staticOnly.hits.get(0);
+        assertEquals("staticArrays", arrayHit.name());
+        assertTrue(arrayHit.isStatic());
+        assertEquals("int[]", arrayHit.returnType());
+        assertEquals(Arrays.asList("java.lang.String[][]", "byte[]"), arrayHit.paramTypes());
 
         DexKitBridgeRunner.QueryResult bind =
                 DexKitBridgeRunner.reflectMethods(loader, owner, "void", 3);
         assertNotNull(bind);
         assertEquals(1, bind.matchCount);
-        DexKitBridgeRunner.RawHit bindHit = bind.hits.get(0);
-        assertEquals("bind", bindHit.methodName);
-        assertFalse(bindHit.isStatic);
-        assertEquals(Arrays.asList("int", "java.lang.String", "boolean"), bindHit.paramTypeNames);
+        DexMethod bindHit = bind.hits.get(0);
+        assertEquals("bind", bindHit.name());
+        assertFalse(bindHit.isStatic());
+        assertEquals(Arrays.asList("int", "java.lang.String", "boolean"), bindHit.paramTypes());
 
         DexKitBridgeRunner.QueryResult none =
                 DexKitBridgeRunner.reflectMethods(loader, owner, "long", 5);

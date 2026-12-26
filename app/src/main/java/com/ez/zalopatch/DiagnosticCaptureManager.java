@@ -51,7 +51,7 @@ final class DiagnosticCaptureManager {
             return StartResult.failure(StartFailure.RESTORE_FAILED);
         }
         if (!scopedTarget && "compatibility".equals(category)
-                && !SymbolSchema.active(context).valid
+                && !SymbolSchema.active(context).valid()
                 && !DiagnosticsState.requestRuntimeDiscovery(context)) {
             DiagnosticsState.clearRuntimeDiscoveryRequest(context);
             if (session.debugLoggingManaged) {
@@ -95,13 +95,14 @@ final class DiagnosticCaptureManager {
         }
         DiagnosticCaptureCollector.CapturedData data =
                 new DiagnosticCaptureCollector(runner).collect(
-                        session.startedAtWallMs, session.rootState);
+                        session.startedAtWallMs, session.rootState,
+                        HostPackages.additional(HostPackages.base(context)));
         if (session.debugLoggingManaged
                 && !setDebugLogging(runner, session.previousDebugLogging)) {
             return null;
         }
         if ("compatibility".equals(session.category)
-                && !SymbolSchema.active(context).valid) {
+                && !SymbolSchema.active(context).valid()) {
             DiagnosticsState.clearRuntimeDiscoveryRequest(context);
         }
         clearSession(context);
@@ -168,7 +169,7 @@ final class DiagnosticCaptureManager {
         DiagnosticRootProcessRunner.Result read = runner.run(
                 "getprop debug.zalopatch", DiagnosticReportContract.COMMAND_TIMEOUT_MS);
         if (!read.successful()) return false;
-        String value = lastNonBlankLine(read.output);
+        String value = lastNonBlankLine(read.output());
         return enabled ? "1".equals(value) || "true".equalsIgnoreCase(value)
                 : !"1".equals(value) && !"true".equalsIgnoreCase(value);
     }
@@ -276,47 +277,16 @@ final class DiagnosticCaptureManager {
         }
     }
 
-    static final class Session {
-        final String reportId;
-        final String category;
-        final String description;
-        final long startedAtWallMs;
-        final long startedAtElapsedMs;
-        final boolean previousDebugLogging;
-        final RootAccess.State rootState;
-        final boolean debugLoggingManaged;
-        final String hostPackage;
-        final boolean scopedTarget;
-
-        Session(String reportId, String category, String description, long startedAtWallMs,
-                long startedAtElapsedMs, boolean previousDebugLogging,
-                RootAccess.State rootState, boolean debugLoggingManaged, String hostPackage,
-                boolean scopedTarget) {
-            this.reportId = reportId;
-            this.category = category;
-            this.description = description;
-            this.startedAtWallMs = startedAtWallMs;
-            this.startedAtElapsedMs = startedAtElapsedMs;
-            this.previousDebugLogging = previousDebugLogging;
-            this.rootState = rootState == null ? RootAccess.State.ABSENT : rootState;
-            this.debugLoggingManaged = debugLoggingManaged;
-            this.hostPackage = hostPackage == null ? HostPackages.ZALO : hostPackage;
-            this.scopedTarget = scopedTarget;
+    record Session(String reportId, String category, String description, long startedAtWallMs,
+            long startedAtElapsedMs, boolean previousDebugLogging, RootAccess.State rootState,
+            boolean debugLoggingManaged, String hostPackage, boolean scopedTarget) {
+        Session {
+            rootState = rootState == null ? RootAccess.State.ABSENT : rootState;
+            hostPackage = hostPackage == null ? HostPackages.ZALO : hostPackage;
         }
     }
 
-    static final class FinishedCapture {
-        final Session session;
-        final long finishedAtWallMs;
-        final DiagnosticCaptureCollector.CapturedData data;
-
-        FinishedCapture(Session session, long finishedAtWallMs,
-                        DiagnosticCaptureCollector.CapturedData data) {
-            this.session = session;
-            this.finishedAtWallMs = finishedAtWallMs;
-            this.data = data;
-        }
-    }
+    record FinishedCapture(Session session, long finishedAtWallMs, DiagnosticCaptureCollector.CapturedData data) {}
 
     private static final String KEY_ACTIVE = "active";
     private static final String KEY_REPORT_ID = "report_id";

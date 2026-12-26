@@ -157,12 +157,12 @@ public final class EmbeddedConfigTest {
 
         ConfigSnapshot published = EmbeddedConfig.readPublishedSnapshot(context);
         assertNotNull(published);
-        assertEquals("false", published.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-        assertEquals("120000", published.values.get(Tweaks.KEY_PASSCODE_GRACE_MS));
-        assertEquals(published.id, EmbeddedConfig.publishedSnapshotId(context));
+        assertEquals("false", published.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("120000", published.values().get(Tweaks.KEY_PASSCODE_GRACE_MS));
+        assertEquals(published.id(), EmbeddedConfig.publishedSnapshotId(context));
 
-        assertEquals(0, EmbeddedConfig.pendingCount(context, published.values));
-        assertFalse(EmbeddedConfig.needsRestart(context, published.values, published.moduleVersion));
+        assertEquals(0, EmbeddedConfig.pendingCount(context, published.values()));
+        assertFalse(EmbeddedConfig.needsRestart(context, published.values(), published.moduleVersion()));
     }
 
     @Test
@@ -194,8 +194,8 @@ public final class EmbeddedConfigTest {
         AttachHostContext attachBase = new AttachHostContext(hostRoot, HostPackages.ZALO, true);
         HookConfig.setAppContext(attachBase);
 
-        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, RuntimeMode.current().loader);
-        assertEquals(RuntimeMode.ConfigOwner.HOST, RuntimeMode.current().owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_INTEGRATED, RuntimeMode.current().loader());
+        assertEquals(RuntimeMode.ConfigOwner.HOST, RuntimeMode.current().owner());
         assertTrue(HookConfig.isStandaloneEmbedded());
         assertEquals("embedded-snapshot", HookConfig.snapshotSource());
         assertTrue(HookConfig.isEnabled(Tweaks.KEY_HIDE_DISCOVERY_TAB));
@@ -221,8 +221,8 @@ public final class EmbeddedConfigTest {
         AttachHostContext attachBase = new AttachHostContext(hostRoot, HostPackages.ZALO, true);
         HookConfig.setAppContext(attachBase);
 
-        assertEquals(RuntimeMode.Loader.LSPOSED, RuntimeMode.current().loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, RuntimeMode.current().owner);
+        assertEquals(RuntimeMode.Loader.LSPOSED, RuntimeMode.current().loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, RuntimeMode.current().owner());
         assertFalse(HookConfig.isStandaloneEmbedded());
         assertEquals("remote-unavailable", HookConfig.snapshotSource());
         assertFalse(HookConfig.isEnabled(Tweaks.KEY_HIDE_DISCOVERY_TAB));
@@ -252,8 +252,8 @@ public final class EmbeddedConfigTest {
                 hostRoot, HostPackages.ZALO, true, wrapperApk.getAbsolutePath());
         HookConfig.setAppContext(attachBase);
 
-        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, RuntimeMode.current().loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, RuntimeMode.current().owner);
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, RuntimeMode.current().loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, RuntimeMode.current().owner());
         assertFalse(HookConfig.isStandaloneEmbedded());
         // With no published provider snapshot, Manager stays fail-closed (never activates
         // unpublished drafts via ConfigProvider individual setting rows).
@@ -287,8 +287,8 @@ public final class EmbeddedConfigTest {
 
         ConfigSnapshot published = EmbeddedConfig.readPublishedSnapshot(context);
         assertNotNull(published);
-        assertEquals("false", published.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-        assertEquals("true", published.values.get(Tweaks.KEY_HIDE_TIMELINE_TAB));
+        assertEquals("false", published.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("true", published.values().get(Tweaks.KEY_HIDE_TIMELINE_TAB));
     }
 
     @Test
@@ -323,9 +323,9 @@ public final class EmbeddedConfigTest {
         AttachHostContext secondary = new AttachHostContext(hostRoot, HostPackages.ZALO, true);
         ConfigSnapshot loaded = EmbeddedConfig.readPublishedSnapshot(secondary);
         assertNotNull(loaded);
-        assertEquals(BuildConfig.VERSION_CODE, loaded.moduleVersion);
-        assertEquals("true", loaded.values.get(Tweaks.KEY_HIDE_TIMELINE_TAB));
-        assertEquals("false", loaded.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals(BuildConfig.VERSION_CODE, loaded.moduleVersion());
+        assertEquals("true", loaded.values().get(Tweaks.KEY_HIDE_TIMELINE_TAB));
+        assertEquals("false", loaded.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
     }
 
     @Test
@@ -377,10 +377,10 @@ public final class EmbeddedConfigTest {
         // while the unpublished Timeline draft stays pending!
         ConfigSnapshot migrated = EmbeddedConfig.readPublishedSnapshot(context);
         assertNotNull(migrated);
-        assertEquals(BuildConfig.VERSION_CODE, migrated.moduleVersion);
-        assertEquals("true", migrated.values.get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-        assertEquals("false", migrated.values.get(Tweaks.KEY_HIDE_TIMELINE_TAB));
-        assertEquals(1, EmbeddedConfig.pendingCount(context, migrated.values));
+        assertEquals(BuildConfig.VERSION_CODE, migrated.moduleVersion());
+        assertEquals("true", migrated.values().get(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("false", migrated.values().get(Tweaks.KEY_HIDE_TIMELINE_TAB));
+        assertEquals(1, EmbeddedConfig.pendingCount(context, migrated.values()));
     }
 
     @Test
@@ -394,9 +394,9 @@ public final class EmbeddedConfigTest {
 
         ConfigSnapshot snapshot = EmbeddedConfig.readPublishedSnapshot(context);
         assertNotNull(snapshot);
-        assertEquals("false", snapshot.values.get(Tweaks.KEY_AUTO_RECORD_CALLS));
-        assertEquals("false", snapshot.values.get(Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS));
-        assertEquals("false", snapshot.values.get(Tweaks.KEY_RECORD_NOTIFICATION_HISTORY));
+        assertEquals("false", snapshot.values().get(Tweaks.KEY_AUTO_RECORD_CALLS));
+        assertEquals("false", snapshot.values().get(Tweaks.KEY_CALL_RECORDING_NOTIFICATIONS));
+        assertEquals("false", snapshot.values().get(Tweaks.KEY_RECORD_NOTIFICATION_HISTORY));
     }
 
     @Test
@@ -418,7 +418,7 @@ public final class EmbeddedConfigTest {
         ConfigSnapshot snapshot = EmbeddedConfig.readPublishedSnapshot(context);
         assertNotNull(snapshot);
         NotificationRuleStore.RuleSet fromSnapshot = NotificationRuleStore.decode(
-                snapshot.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
+                snapshot.values().get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
         assertEquals(3, fromSnapshot.total());
     }
 
@@ -498,7 +498,7 @@ public final class EmbeddedConfigTest {
         RuntimeMode.resetForTests();
         RuntimeMode.setModuleApkPath(embeddedModuleApk);
         AttachHostContext context = new AttachHostContext(hostRoot, HostPackages.ZALO, false);
-        assertEquals(RuntimeMode.ConfigOwner.HOST, RuntimeMode.resolve(context).owner);
+        assertEquals(RuntimeMode.ConfigOwner.HOST, RuntimeMode.resolve(context).owner());
 
         TranslationApiConfig configured = new TranslationApiConfig(
                 "https://api.example.com/v1/chat/completions", "sk-test-123", "gpt-4o-mini", "Keep terse");
@@ -510,8 +510,8 @@ public final class EmbeddedConfigTest {
         ConfigSnapshot snapshot = EmbeddedConfig.readPublishedSnapshot(context);
         assertNotNull(snapshot);
         assertEquals(configured, TranslationApiConfig.decode(
-                snapshot.values.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR)));
-        assertEquals(0, EmbeddedConfig.pendingCount(context, snapshot.values));
+                snapshot.values().get(ModulePreferences.KEY_TRANSLATION_API_MIRROR)));
+        assertEquals(0, EmbeddedConfig.pendingCount(context, snapshot.values()));
 
         assertTrue(EmbeddedConfig.resetAll(context));
         assertFalse(TranslationApiStore.load(context).isConfigured());
@@ -526,6 +526,6 @@ public final class EmbeddedConfigTest {
         assertEquals(0, EmbeddedConfig.pendingCount(context, active));
         ConfigSnapshot live = EmbeddedConfig.readTranslationLiveSnapshot(context);
         assertNotNull(live);
-        assertEquals("en,ja", live.values.get(Tweaks.KEY_TRANSLATE_READ_LANGS));
+        assertEquals("en,ja", live.values().get(Tweaks.KEY_TRANSLATE_READ_LANGS));
     }
 }

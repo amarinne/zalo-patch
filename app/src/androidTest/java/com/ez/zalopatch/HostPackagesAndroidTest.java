@@ -41,8 +41,8 @@ public final class HostPackagesAndroidTest extends AndroidTestCase {
         assertEquals(getContext().getPackageName(), identity.packageName);
         assertEquals(BuildConfig.VERSION_CODE, identity.versionCode);
         SymbolProfile profile = SymbolSchema.active(clone);
-        assertFalse(profile.valid);
-        assertEquals(BuildConfig.VERSION_CODE, profile.installedVersionCode);
-        assertFalse(ZaloArtifactState.currentCompatibility(clone).compatible);
+        assertFalse(profile.valid());
+        assertEquals(BuildConfig.VERSION_CODE, profile.installedVersionCode());
+        assertFalse(ZaloArtifactState.currentCompatibility(clone).compatible());
     }
 }

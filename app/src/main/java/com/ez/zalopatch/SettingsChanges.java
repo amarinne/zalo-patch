@@ -4,7 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /** Persistent UI apply state. Kept outside portable settings backups. */
 final class SettingsChanges {
@@ -30,7 +33,7 @@ final class SettingsChanges {
 
     static boolean needsRestart(Context context) {
         ConfigSnapshot active = active(context);
-        return active == null || active.moduleVersion != BuildConfig.VERSION_CODE || pendingCount(context) > 0;
+        return active == null || active.moduleVersion() != BuildConfig.VERSION_CODE || pendingCount(context) > 0;
     }
 
     /** Compare saved intent with the snapshot acknowledged by Zalo, never a restart command. */
@@ -45,41 +48,60 @@ final class SettingsChanges {
                 keys.remove(Tweaks.KEY_NOTIFICATION_HISTORY_RETENTION);
                 return keys.size();
             }
-            boolean translationActive = Boolean.parseBoolean(active.values.get(Tweaks.KEY_AUTO_TRANSLATE));
-            int count = 0;
-            for (Tweaks.SettingDef setting : Tweaks.ALL) {
-                if (!setting.requiresRestart()
-                        || (translationActive && Tweaks.isLiveTranslationKey(setting.key()))) continue;
-                String saved = setting instanceof Tweaks.Toggle
-                        ? String.valueOf(SettingsStore.getBoolean(context, setting.key()))
-                        : (setting instanceof Tweaks.StringSetting
-                        ? SettingsStore.getString(context, setting.key())
-                        : String.valueOf(SettingsStore.getInt(context, setting.key())));
-                String loaded = active.values.getOrDefault(setting.key(), String.valueOf(setting.defaultValue()));
-                if (!saved.equals(loaded)) count++;
-            }
-            try {
-                String saved = NotificationRuleStore.encode(NotificationRuleStore.load(context));
-                String loaded = NotificationRuleStore.encode(NotificationRuleStore.decode(
-                        active.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR)));
-                if (!saved.equals(loaded)) count++;
-            } catch (Exception invalid) { count++; }
-            if (!translationActive) {
-                try {
-                    String savedApi = TranslationApiConfig.redactedJson(
-                            TranslationApiConfig.encode(TranslationApiStore.load(context)));
-                    String loadedApi = TranslationApiConfig.redactedJson(
-                            active.values.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR));
-                    if (!savedApi.equals(loadedApi)) count++;
-                } catch (Exception invalid) { count++; }
-            }
-            return count;
+            return differences(ModulePreferences.open(context), active.values(), setting -> false,
+                    TranslationApiConfig::redactedJson);
         }
+    }
+
+    /**
+     * Counts restart-applied settings and payloads whose saved value differs from the loaded one.
+     * An unreadable payload counts as changed.
+     *
+     * @param comparableApi form in which the two translation API payloads are compared; the
+     *                      companion only keeps a redacted copy of the loaded one
+     */
+    static int differences(SharedPreferences saved, Map<String, String> loaded,
+                           Predicate<Tweaks.SettingDef> excluded, UnaryOperator<String> comparableApi) {
+        boolean translationActive = Boolean.parseBoolean(loaded.get(Tweaks.KEY_AUTO_TRANSLATE));
+        int count = 0;
+        for (Tweaks.SettingDef setting : Tweaks.ALL) {
+            if (!setting.requiresRestart() || excluded.test(setting)
+                    || (translationActive && Tweaks.isLiveTranslationKey(setting.key()))) continue;
+            if (!savedValue(saved, setting).equals(loaded.getOrDefault(
+                    setting.key(), String.valueOf(setting.defaultValue())))) count++;
+        }
+        try {
+            String savedRules = NotificationRuleStore.encode(NotificationRuleStore.resolve(null,
+                    saved.getString(ModulePreferences.KEY_NOTIFICATION_RULES_PREF, null)));
+            if (!savedRules.equals(NotificationRuleStore.encode(NotificationRuleStore.decode(
+                    loaded.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR))))) count++;
+        } catch (Exception invalid) { count++; }
+        if (!translationActive) {
+            try {
+                if (!comparableApi.apply(saved.getString(ModulePreferences.KEY_TRANSLATION_API_PREF, null))
+                        .equals(comparableApi.apply(loaded.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR)))) count++;
+            } catch (Exception invalid) { count++; }
+        }
+        return count;
+    }
+
+    static String savedValue(SharedPreferences prefs, Tweaks.SettingDef setting) {
+        if (setting instanceof Tweaks.IntChoice c) return String.valueOf(c.coerce(prefs.getInt(c.key(), c.defaultValue())));
+        if (setting instanceof Tweaks.StringSetting s) return s.normalize(prefs.getString(s.key(), s.defaultValue()));
+        return String.valueOf(prefs.getBoolean(setting.key(), false));
+    }
+
+    /** Adds the saved notification rules and translation API settings in their published form. */
+    static void putPayloads(Map<String, String> values, String savedRules, String savedApi) throws Exception {
+        values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
+                NotificationRuleStore.encode(NotificationRuleStore.resolve(null, savedRules)));
+        values.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR,
+                TranslationApiConfig.encode(TranslationApiConfig.decode(savedApi)));
     }
 
     static boolean runtimeBoolean(Context context, String key) {
         ConfigSnapshot active = active(context);
-        return active != null && Boolean.parseBoolean(active.values.get(key));
+        return active != null && Boolean.parseBoolean(active.values().get(key));
     }
 
     static boolean acknowledge(Context context, ConfigSnapshot snapshot) {

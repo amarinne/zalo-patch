@@ -26,16 +26,11 @@ public final class DexKitFamilyState {
     private DexKitFamilyState() {
     }
 
-    public static final class State {
-        public final String status;
-        public final int attempts;
-
-        public State(String status, int attempts) {
+    public record State(String status, int attempts) {
+        public State {
             if (!STATUSES.contains(status) || attempts < 0 || attempts > MAX_ATTEMPTS) {
                 throw new IllegalArgumentException("invalid family recovery state");
             }
-            this.status = status;
-            this.attempts = attempts;
         }
     }
 

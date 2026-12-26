@@ -39,9 +39,9 @@ public final class CompatibilityCatalogActivity {
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
             long installed = SymbolSchema.installedZaloVersionCode(target);
             SymbolProfile active = SymbolSchema.active(target);
-            screen.addPreference(PreferenceUi.notice(context, active.valid
+            screen.addPreference(PreferenceUi.notice(context, active.valid()
                     ? getString(R.string.zp_compatibility_catalog_mapped,
-                            installed, active.source)
+                            installed, active.source())
                     : getString(R.string.zp_compatibility_catalog_unmapped, installed)));
 
             PreferenceCategory updates = PreferenceUi.category(screen,
@@ -76,11 +76,11 @@ public final class CompatibilityCatalogActivity {
             List<SymbolSchema.ProfileInfo> catalog = SymbolSchema.catalog(target);
             for (SymbolSchema.ProfileInfo profile : catalog) {
                 String title = getString(R.string.zp_compatibility_catalog_version,
-                        profile.versionCode);
+                        profile.versionCode());
                 ZpRowPreference row = PreferenceUi.action(context, title,
                         getString(R.string.zp_compatibility_catalog_profile_summary,
-                                profile.source, profile.schemaRevision));
-                if (profile.versionCode == installed) {
+                                profile.source(), profile.schemaRevision()));
+                if (profile.versionCode() == installed) {
                     row.value(getString(R.string.zp_state_installed));
                 }
                 row.setOnPreferenceClickListener(preference -> {
@@ -93,22 +93,22 @@ public final class CompatibilityCatalogActivity {
         }
 
         private String resultMessage(ZaloArtifactState.ManualCheckResult result) {
-            switch (result.catalogStatus) {
+            switch (result.catalogStatus()) {
                 case "updated":
                     return getString(R.string.zp_compatibility_catalog_check_updated);
                 case "current":
                     return getString(R.string.zp_compatibility_catalog_check_current);
                 case "pending":
                     return getString(R.string.zp_compatibility_catalog_check_pending,
-                            result.versionCode);
+                            result.versionCode());
                 case "unknown":
                     return getString(R.string.zp_compatibility_catalog_check_unknown,
-                            result.versionCode);
+                            result.versionCode());
                 case "suppressed":
                     return getString(R.string.zp_compatibility_catalog_check_suppressed);
                 default:
-                    String detail = result.error.isEmpty()
-                            ? result.catalogStatus : result.error;
+                    String detail = result.error().isEmpty()
+                            ? result.catalogStatus() : result.error();
                     return getString(R.string.zp_compatibility_catalog_check_failed, detail);
             }
         }
@@ -120,16 +120,16 @@ public final class CompatibilityCatalogActivity {
             text.setTypeface(Typeface.MONOSPACE);
             text.setTextIsSelectable(true);
             StringBuilder value = new StringBuilder();
-            value.append(profile.source).append(" · schema v1.")
-                    .append(profile.schemaRevision).append("\n\n");
-            if (!profile.notes.isEmpty()) value.append(profile.notes).append("\n\n");
-            for (String path : profile.symbolPaths) value.append(path).append('\n');
+            value.append(profile.source()).append(" · schema v1.")
+                    .append(profile.schemaRevision()).append("\n\n");
+            if (!profile.notes().isEmpty()) value.append(profile.notes()).append("\n\n");
+            for (String path : profile.symbolPaths()) value.append(path).append('\n');
             text.setText(value.toString());
             ScrollView scroll = new ScrollView(requireContext());
             scroll.addView(text);
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(getString(R.string.zp_compatibility_catalog_version,
-                            profile.versionCode))
+                            profile.versionCode()))
                     .setView(scroll)
                     .setPositiveButton(R.string.zp_close, null)
                     .show();

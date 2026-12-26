@@ -13,18 +13,9 @@ public final class CallRecordingMetadata {
             "(?<!\\d)(\\+?\\d[\\d .()\\-]{6,}\\d)(?!\\d)");
     private static volatile Snapshot latest = Snapshot.empty();
 
-    public static final class Snapshot {
-        public final String displayName;
-        public final String phoneNumber;
-        public final String peerUid;
-        public final long observedAt;
-
-        Snapshot(String displayName, String phoneNumber, String peerUid, long observedAt) {
-            this.displayName = displayName;
-            this.phoneNumber = phoneNumber;
-            this.peerUid = peerUid;
-            this.observedAt = observedAt;
-        }
+    public record Snapshot(String displayName, String phoneNumber, String peerUid, long observedAt) {
+        /** Never prints private content. */
+        @Override public String toString() { return "Snapshot[observedAt=" + observedAt + "]"; }
 
         static Snapshot empty() {
             return new Snapshot("Zalo contact", "", "", 0L);

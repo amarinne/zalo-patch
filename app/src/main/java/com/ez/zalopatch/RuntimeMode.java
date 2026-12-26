@@ -97,17 +97,10 @@ public final class RuntimeMode {
         }
     }
 
-    public static final class Signals {
-        public final Boolean wrapperMetadataUseManager;
-        public final Boolean assetConfigUseManager;
-        public final boolean hasLspatchMarker;
-        public final boolean hasLsposedMarker;
-        public final boolean moduleInsideHostDataDir;
-        public final boolean moduleUnderDataApp;
-        public final boolean hasStrongLsposedRuntimeEvidence;
-        public final boolean hasLspatchFrameworkName;
-        public final int frameworkApiVersion;
-
+    public record Signals(Boolean wrapperMetadataUseManager, Boolean assetConfigUseManager,
+            boolean hasLspatchMarker, boolean hasLsposedMarker, boolean moduleInsideHostDataDir,
+            boolean moduleUnderDataApp, boolean hasStrongLsposedRuntimeEvidence,
+            boolean hasLspatchFrameworkName, int frameworkApiVersion) {
         public Signals(
                 Boolean wrapperMetadataUseManager,
                 Boolean assetConfigUseManager,
@@ -120,37 +113,16 @@ public final class RuntimeMode {
                     false, false, 0);
         }
 
-        public Signals(
-                Boolean wrapperMetadataUseManager,
-                Boolean assetConfigUseManager,
-                boolean hasLspatchMarker,
-                boolean hasLsposedMarker,
-                boolean moduleInsideHostDataDir,
-                boolean moduleUnderDataApp,
-                boolean hasStrongLsposedRuntimeEvidence,
-                boolean hasLspatchFrameworkName,
-                int frameworkApiVersion) {
-            this.wrapperMetadataUseManager = wrapperMetadataUseManager;
-            this.assetConfigUseManager = assetConfigUseManager;
-            this.hasLspatchMarker = hasLspatchMarker;
-            this.hasLsposedMarker = hasLsposedMarker;
-            this.moduleInsideHostDataDir = moduleInsideHostDataDir;
-            this.moduleUnderDataApp = moduleUnderDataApp;
-            this.hasStrongLsposedRuntimeEvidence = hasStrongLsposedRuntimeEvidence;
-            this.hasLspatchFrameworkName = hasLspatchFrameworkName;
-            this.frameworkApiVersion = Math.max(0, frameworkApiVersion);
+        public Signals {
+            frameworkApiVersion = Math.max(0, frameworkApiVersion);
         }
     }
 
-    public static final class Decision {
-        public final Loader loader;
-        public final ConfigOwner owner;
-        public final String evidence;
-
-        public Decision(Loader loader, ConfigOwner owner, String evidence) {
-            this.loader = loader == null ? Loader.UNKNOWN : loader;
-            this.owner = owner == null ? ConfigOwner.COMPANION : owner;
-            this.evidence = evidence == null ? "" : evidence;
+    public record Decision(Loader loader, ConfigOwner owner, String evidence) {
+        public Decision {
+            loader = loader == null ? Loader.UNKNOWN : loader;
+            owner = owner == null ? ConfigOwner.COMPANION : owner;
+            evidence = evidence == null ? "" : evidence;
         }
 
         public boolean isHostOwned() {
@@ -233,10 +205,6 @@ public final class RuntimeMode {
 
     public static String frameworkName() {
         return frameworkName;
-    }
-
-    public static int frameworkApiVersion() {
-        return frameworkApiVersion;
     }
 
     /** Returns the frozen process decision, or a fail-closed COMPANION default before resolve. */

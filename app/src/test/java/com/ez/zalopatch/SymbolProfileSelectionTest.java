@@ -40,9 +40,9 @@ public final class SymbolProfileSelectionTest {
 
         SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
 
-        assertTrue(selected.valid);
-        assertEquals(BUNDLED_REVISION + 1, selected.schemaRevision);
-        assertEquals("Remote catalog 33", selected.source);
+        assertTrue(selected.valid());
+        assertEquals(BUNDLED_REVISION + 1, selected.schemaRevision());
+        assertEquals("Remote catalog 33", selected.source());
     }
 
     @Test
@@ -50,10 +50,10 @@ public final class SymbolProfileSelectionTest {
         SymbolProfile bundled = bundledActive();
         SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, null, "Remote catalog 33");
 
-        assertEquals(bundled.schemaRevision,
-                SymbolProfileSelection.select(bundled, remote).schemaRevision);
+        assertEquals(bundled.schemaRevision(),
+                SymbolProfileSelection.select(bundled, remote).schemaRevision());
         assertEquals("Bundled profile " + VERSION,
-                SymbolProfileSelection.select(bundled, remote).source);
+                SymbolProfileSelection.select(bundled, remote).source());
     }
 
     @Test
@@ -63,7 +63,7 @@ public final class SymbolProfileSelectionTest {
                 "Remote catalog 33");
 
         assertEquals(BUNDLED_REVISION,
-                SymbolProfileSelection.select(bundled, remote).schemaRevision);
+                SymbolProfileSelection.select(bundled, remote).schemaRevision());
     }
 
     @Test
@@ -72,10 +72,10 @@ public final class SymbolProfileSelectionTest {
 
         assertEquals(BUNDLED_REVISION, SymbolProfileSelection.select(bundled,
                 remoteActive(BUNDLED_REVISION, BUNDLED_REVISION, "Remote catalog 33"))
-                .schemaRevision);
+                .schemaRevision());
         assertEquals(BUNDLED_REVISION, SymbolProfileSelection.select(bundled,
                 remoteActive(BUNDLED_REVISION - 1, BUNDLED_REVISION, "Remote catalog 33"))
-                .schemaRevision);
+                .schemaRevision());
     }
 
     @Test
@@ -85,12 +85,12 @@ public final class SymbolProfileSelectionTest {
         for (Object value : new Object[]{"32", 32.5d, Boolean.TRUE, JSONObject.NULL}) {
             SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, null,
                     "Remote catalog 33");
-            remote.root.put(SymbolProfileSelection.SUPERSEDES_KEY, value);
+            remote.root().put(SymbolProfileSelection.SUPERSEDES_KEY, value);
 
             assertNull("metadata " + value + " must not name a revision",
                     SymbolProfileSelection.supersedesRevision(remote));
             assertEquals(BUNDLED_REVISION,
-                    SymbolProfileSelection.select(bundled, remote).schemaRevision);
+                    SymbolProfileSelection.select(bundled, remote).schemaRevision());
         }
     }
 
@@ -102,36 +102,36 @@ public final class SymbolProfileSelectionTest {
         ranged.getJSONObject("zalo_version").put("max_code", VERSION + 1L);
         SymbolProfile rangedRemote = SymbolSchema.select(ranged.toString(),
                 "Remote catalog 33", VERSION);
-        assertFalse(rangedRemote.valid);
+        assertFalse(rangedRemote.valid());
 
         JSONObject wrongVersion = remoteProfile(BUNDLED_REVISION + 1, BUNDLED_REVISION);
         wrongVersion.getJSONObject("zalo_version")
                 .put("min_code", VERSION + 1L).put("max_code", VERSION + 1L);
         SymbolProfile wrongVersionRemote = SymbolSchema.select(wrongVersion.toString(),
                 "Remote catalog 33", VERSION);
-        assertFalse(wrongVersionRemote.valid);
+        assertFalse(wrongVersionRemote.valid());
 
         assertEquals(BUNDLED_REVISION,
-                SymbolProfileSelection.select(bundled, rangedRemote).schemaRevision);
+                SymbolProfileSelection.select(bundled, rangedRemote).schemaRevision());
         assertEquals(BUNDLED_REVISION,
-                SymbolProfileSelection.select(bundled, wrongVersionRemote).schemaRevision);
+                SymbolProfileSelection.select(bundled, wrongVersionRemote).schemaRevision());
         assertEquals(BUNDLED_REVISION,
-                SymbolProfileSelection.select(bundled, null).schemaRevision);
+                SymbolProfileSelection.select(bundled, null).schemaRevision());
     }
 
     @Test
     public void validExactRemoteIsAcceptedWhenNoBundledProfileExists() throws Exception {
         SymbolProfile bundled = SymbolSchema.select(bundleWithoutVersion(),
                 "Bundled", VERSION);
-        assertFalse(bundled.valid);
+        assertFalse(bundled.valid());
 
         SymbolProfile remote = remoteActive(BUNDLED_REVISION + 1, null,
                 "Remote catalog 33");
 
         SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
 
-        assertTrue(selected.valid);
-        assertEquals("Remote catalog 33", selected.source);
+        assertTrue(selected.valid());
+        assertEquals("Remote catalog 33", selected.source());
     }
 
     @Test
@@ -144,9 +144,9 @@ public final class SymbolProfileSelectionTest {
 
         SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
 
-        assertFalse(selected.valid);
+        assertFalse(selected.valid());
         assertEquals(bundled, selected);
-        assertTrue(selected.validation.contains("No exact bundled symbol profile"));
+        assertTrue(selected.validation().contains("No exact bundled symbol profile"));
     }
 
     @Test
@@ -155,13 +155,13 @@ public final class SymbolProfileSelectionTest {
         SymbolProfile bundled = SymbolSchema.select(
                 bundledProfileObject().put("schema_revision", BUNDLED_REVISION + 2).toString(),
                 "Bundled", VERSION);
-        assertTrue(bundled.valid);
+        assertTrue(bundled.valid());
         SymbolProfile remote = remoteActive(BUNDLED_REVISION + 3, BUNDLED_REVISION,
                 "Remote catalog 33");
 
         assertFalse(SymbolProfileSelection.supersedes(bundled, remote));
         assertEquals(BUNDLED_REVISION + 2,
-                SymbolProfileSelection.select(bundled, remote).schemaRevision);
+                SymbolProfileSelection.select(bundled, remote).schemaRevision());
     }
 
     @Test
@@ -190,10 +190,10 @@ public final class SymbolProfileSelectionTest {
                 "Remote catalog 41");
 
         assertEquals(BUNDLED_REVISION + 1,
-                SymbolProfileSelection.select(bundled, olderSequence).schemaRevision);
+                SymbolProfileSelection.select(bundled, olderSequence).schemaRevision());
         assertEquals(BUNDLED_REVISION + 1,
-                SymbolProfileSelection.select(bundled, newerSequence).schemaRevision);
-        assertNotEquals(olderSequence.source, newerSequence.source);
+                SymbolProfileSelection.select(bundled, newerSequence).schemaRevision());
+        assertNotEquals(olderSequence.source(), newerSequence.source());
     }
 
     /**
@@ -207,28 +207,28 @@ public final class SymbolProfileSelectionTest {
 
         SymbolCatalogContract.Entry entry = SymbolCatalogContract.verify(
                 fixture.envelope, fixture.publicKeyPem, VERSION, 340);
-        assertEquals(33, entry.sequence);
-        assertEquals(BUNDLED_REVISION, new JSONObject(entry.profileJson)
+        assertEquals(33, entry.sequence());
+        assertEquals(BUNDLED_REVISION, new JSONObject(entry.profileJson())
                 .getInt(SymbolProfileSelection.SUPERSEDES_KEY));
 
         // Reconciliation path.
         SymbolProfile reconcileRemote = SymbolSchema.selectRemoteEntry(entry, VERSION);
         assertNotNull(reconcileRemote);
         // Module selection path.
-        SymbolProfile moduleRemote = SymbolSchema.select(entry.profileJson,
-                "Remote catalog " + entry.sequence, VERSION);
+        SymbolProfile moduleRemote = SymbolSchema.select(entry.profileJson(),
+                "Remote catalog " + entry.sequence(), VERSION);
         // Hook mirror path.
-        String encoded = SymbolCatalogMirror.encode(entry.sequence, entry.profileJson);
+        String encoded = SymbolCatalogMirror.encode(entry.sequence(), entry.profileJson());
         SymbolProfile hookRemote = SymbolCatalogMirror.select(encoded, "ready",
-                HashUtils.sha256(entry.profileJson), VERSION);
+                HashUtils.sha256(entry.profileJson()), VERSION);
         assertNotNull(hookRemote);
 
         for (SymbolProfile remote : new SymbolProfile[]{
                 reconcileRemote, moduleRemote, hookRemote}) {
-            assertTrue(remote.valid);
+            assertTrue(remote.valid());
             SymbolProfile selected = SymbolProfileSelection.select(bundled, remote);
-            assertTrue(selected.valid);
-            assertEquals(BUNDLED_REVISION + 1, selected.schemaRevision);
+            assertTrue(selected.valid());
+            assertEquals(BUNDLED_REVISION + 1, selected.schemaRevision());
         }
     }
 
@@ -241,14 +241,14 @@ public final class SymbolProfileSelectionTest {
                 fixture.envelope, fixture.publicKeyPem, VERSION, 340);
 
         assertEquals(BUNDLED_REVISION, SymbolProfileSelection.select(bundled,
-                SymbolSchema.selectRemoteEntry(entry, VERSION)).schemaRevision);
+                SymbolSchema.selectRemoteEntry(entry, VERSION)).schemaRevision());
     }
 
     private static SymbolProfile bundledActive() throws Exception {
         SymbolProfile bundled = SymbolSchema.select(BundledSymbolSchemaJson.json(),
                 "Bundled", VERSION);
-        assertTrue(bundled.valid);
-        assertEquals(BUNDLED_REVISION, bundled.schemaRevision);
+        assertTrue(bundled.valid());
+        assertEquals(BUNDLED_REVISION, bundled.schemaRevision());
         return bundled;
     }
 
@@ -256,7 +256,7 @@ public final class SymbolProfileSelectionTest {
                                                     String source) throws Exception {
         SymbolProfile remote = SymbolSchema.select(
                 remoteProfile(schemaRevision, supersedes).toString(), source, VERSION);
-        assertTrue(remote.valid);
+        assertTrue(remote.valid());
         return remote;
     }
 

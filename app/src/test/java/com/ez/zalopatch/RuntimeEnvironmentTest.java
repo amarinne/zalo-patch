@@ -32,13 +32,13 @@ public final class RuntimeEnvironmentTest {
                 BuildConfig.VERSION_CODE, 261201901L));
 
         RuntimeEnvironment.Snapshot snap = RuntimeEnvironment.current(context, 261201901L);
-        assertTrue(snap.reported);
-        assertEquals(RuntimeEnvironment.Framework.LSPOSED, snap.framework);
-        assertEquals(RuntimeMode.Loader.LSPOSED, snap.loader);
-        assertEquals(RuntimeMode.ConfigOwner.COMPANION, snap.owner);
-        assertEquals("module_in_data_app", snap.evidence);
+        assertTrue(snap.reported());
+        assertEquals(RuntimeEnvironment.Framework.LSPOSED, snap.framework());
+        assertEquals(RuntimeMode.Loader.LSPOSED, snap.loader());
+        assertEquals(RuntimeMode.ConfigOwner.COMPANION, snap.owner());
+        assertEquals("module_in_data_app", snap.evidence());
 
-        assertFalse(RuntimeEnvironment.current(context, 261201902L).reported);
+        assertFalse(RuntimeEnvironment.current(context, 261201902L).reported());
     }
 
     @Test
@@ -52,8 +52,8 @@ public final class RuntimeEnvironmentTest {
                 BuildConfig.VERSION_CODE, 261201901L));
 
         RuntimeEnvironment.Snapshot snap = RuntimeEnvironment.current(context, 261201901L);
-        assertTrue(snap.reported);
-        assertEquals("Vector", snap.frameworkName);
+        assertTrue(snap.reported());
+        assertEquals("Vector", snap.frameworkName());
 
         assertTrue(RuntimeEnvironment.record(context, "npatch", "NPatch",
                 RuntimeMode.Loader.UNKNOWN.wireValue,
@@ -61,8 +61,8 @@ public final class RuntimeEnvironmentTest {
                 "npatch_fallback",
                 BuildConfig.VERSION_CODE, 261201903L));
         RuntimeEnvironment.Snapshot npatchSnap = RuntimeEnvironment.current(context, 261201903L);
-        assertTrue(npatchSnap.reported);
-        assertEquals(RuntimeEnvironment.Framework.LSPATCH, npatchSnap.framework);
-        assertEquals("NPatch", npatchSnap.frameworkName);
+        assertTrue(npatchSnap.reported());
+        assertEquals(RuntimeEnvironment.Framework.LSPATCH, npatchSnap.framework());
+        assertEquals("NPatch", npatchSnap.frameworkName());
     }
 }

@@ -20,9 +20,9 @@ public final class SymbolCatalogMirrorTest {
                 HashUtils.sha256(profile), VERSION);
 
         assertNotNull(active);
-        assertTrue(active.valid);
-        assertEquals("Remote catalog 28 mirror", active.source);
-        assertEquals(VERSION, active.minCode);
+        assertTrue(active.valid());
+        assertEquals("Remote catalog 28 mirror", active.source());
+        assertEquals(VERSION, active.minCode());
     }
 
     @Test

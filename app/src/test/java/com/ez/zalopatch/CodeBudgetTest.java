@@ -16,9 +16,9 @@ import java.util.stream.Stream;
 import org.junit.Test;
 
 public class CodeBudgetTest {
-    static final int MAX_MAIN_LINES = 70_600;
-    static final int MAX_MAIN_BRANCHES = 8_300;
-    static final int MAX_FILE_LINES = 1_760;
+    static final int MAX_MAIN_LINES = 67_200;
+    static final int MAX_MAIN_BRANCHES = 7_850;
+    static final int MAX_FILE_LINES = 1_680;
 
     private static final Pattern BRANCH = Pattern.compile("\\b(?:if|switch|catch)\\s*\\(");
     private static final Pattern TERNARY = Pattern.compile("(?<![<,(\\s])\\s*\\?(?!\\s*(?:extends\\b|super\\b|>|,))");

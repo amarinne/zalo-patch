@@ -28,15 +28,7 @@ public final class DexKitAnchors {
     }
 
     /** One resolvable anchor: schema path plus expected symbol kind. */
-    public static final class Anchor {
-        public final String path;
-        public final Kind kind;
-
-        Anchor(String path, Kind kind) {
-            this.path = path;
-            this.kind = kind;
-        }
-    }
+    public record Anchor(String path, Kind kind) {}
 
     private static final List<Anchor> ANCHORS = new ArrayList<>();
 

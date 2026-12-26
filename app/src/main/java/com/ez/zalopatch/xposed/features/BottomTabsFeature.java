@@ -28,12 +28,17 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import com.ez.zalopatch.xposed.core.XpHooks;
 import com.ez.zalopatch.xposed.core.XpReflect;
@@ -42,7 +47,7 @@ public final class BottomTabsFeature extends Feature {
     private static final String FEATURE_STATE = "bottom_tabs.state";
     private static final String FEATURE_CONSUMERS = "bottom_tabs.consumers";
     private static final String FEATURE_FORCE_HOME = "bottom_tabs.force_home";
-    private static final String FEATURE_SCHEMA = "bottom_tabs.schema";
+    private static final String TAB_SYMBOLS_PATH = "symbols.bottom_tabs.current_tab_symbols";
     private static final String CURRENT_CUSTOM_MAIN_TAB_CLASS = "com.zing.zalo.ui.maintab.widget.CustomMainTab";
     private static final String CURRENT_MAIN_TAB_VIEW_CLASS = "com.zing.zalo.ui.maintab.MainTabView";
     private static final ThreadLocal<Integer> TAB_REBUILD_DEPTH = ThreadLocal.withInitial(() -> 0);
@@ -59,13 +64,10 @@ public final class BottomTabsFeature extends Feature {
     }
     private final AtomicBoolean loggedOnce = new AtomicBoolean(false);
     private final AtomicBoolean currentConsumersLoggedOnce = new AtomicBoolean(false);
-    private final Set<String> hookedConsumerAdapters = java.util.Collections.newSetFromMap(
-            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private final Set<String> hookedConsumerAdapters = ConcurrentHashMap.newKeySet();
     private final CopyOnWriteArrayList<XpHooks.Handle> classLoadUnhooks = new CopyOnWriteArrayList<>();
-    private static final java.util.Set<String> schemaSourceChecks = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
-    private static final java.util.Set<String> schemaFallbackPaths = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
-    private static final java.util.Set<String> symbolFailuresLogged = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
-    private static final java.util.Set<String> staleSymbolsReported = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private static final SchemaSymbols SCHEMA = new SchemaSymbols("bottom_tabs.schema", "bottom-tab");
+    private static final Set<String> staleSymbolsReported = ConcurrentHashMap.newKeySet();
     private CurrentTabSymbols currentSymbols;
     private boolean hideDiscovery;
     private boolean hideTimeline;
@@ -75,6 +77,21 @@ public final class BottomTabsFeature extends Feature {
     // must not retain a retired activity through its pager or native tab controller.
     private final WeakHashMap<Activity, LaunchHomeRequest> homeLaunches = new WeakHashMap<>();
     private final WeakHashMap<Activity, WeakReference<Object>> homeTabs = new WeakHashMap<>();
+
+    /** Zalo's tab roles in the order its state class declares their index fields. */
+    private enum TabSlot {
+        MESSAGE, PHONEBOOK, GROUP, DISCOVERY, TIMELINE, MORE, ME;
+
+        final String key = name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Roles with an enabled flag, in the order the state class declares those flags. */
+    private static final TabSlot[] FLAGGED_SLOTS = {
+            TabSlot.GROUP, TabSlot.TIMELINE, TabSlot.DISCOVERY, TabSlot.MORE, TabSlot.ME};
+
+    private interface TabResult {
+        Object of(Object state) throws Throwable;
+    }
 
     private static final class LaunchHomeRequest {
         boolean resumed;
@@ -113,11 +130,14 @@ public final class BottomTabsFeature extends Feature {
 
         scheduleRetry();
         watchClassLoads();
-        SelfCheckRegistry.markStale(FEATURE_STATE, "symbol schema bottom_tabs.current_tab_symbols", "no matching current tab state class");
-        SelfCheckRegistry.markStale(FEATURE_CONSUMERS, "symbol schema bottom_tabs.current_tab_symbols", "no matching current tab state class");
-        if (forceMessagesAsHome) {
-            SelfCheckRegistry.markStale(FEATURE_FORCE_HOME, "symbol schema bottom_tabs.current_tab_symbols", "no matching current tab state class");
-        }
+        markUnmatched("no matching current tab state class");
+    }
+
+    private void markUnmatched(String reason) {
+        String target = "symbol schema bottom_tabs.current_tab_symbols";
+        SelfCheckRegistry.markStale(FEATURE_STATE, target, reason);
+        SelfCheckRegistry.markStale(FEATURE_CONSUMERS, target, reason);
+        if (forceMessagesAsHome) SelfCheckRegistry.markStale(FEATURE_FORCE_HOME, target, reason);
     }
 
     private boolean installMatchingHooks() {
@@ -153,27 +173,20 @@ public final class BottomTabsFeature extends Feature {
         if (!retryScheduled.compareAndSet(false, true)) {
             return;
         }
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (retiredForHotReload) {
-                    return;
-                }
-                try {
-                    if (installMatchingHooks()) {
-                        return;
-                    }
-                } catch (Throwable retryFailure) {
-                    log("Bottom tab retry failed: "
-                            + retryFailure.getClass().getSimpleName());
-                    return;
-                }
-                SelfCheckRegistry.markStale(FEATURE_STATE, "symbol schema bottom_tabs.current_tab_symbols", "retry found no matching class");
-                SelfCheckRegistry.markStale(FEATURE_CONSUMERS, "symbol schema bottom_tabs.current_tab_symbols", "retry found no matching class");
-                if (forceMessagesAsHome) {
-                    SelfCheckRegistry.markStale(FEATURE_FORCE_HOME, "symbol schema bottom_tabs.current_tab_symbols", "retry found no matching class");
-                }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (retiredForHotReload) {
+                return;
             }
+            try {
+                if (installMatchingHooks()) {
+                    return;
+                }
+            } catch (Throwable retryFailure) {
+                log("Bottom tab retry failed: "
+                        + retryFailure.getClass().getSimpleName());
+                return;
+            }
+            markUnmatched("retry found no matching class");
         }, 2000L);
     }
 
@@ -190,22 +203,19 @@ public final class BottomTabsFeature extends Feature {
         if (watched.isEmpty()) {
             return;
         }
-        List<XpHooks.Handle> hooks = XpHooks.hookAllMethods(FEATURE_STATE, ClassLoader.class, "loadClass", new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (retiredForHotReload) {
-                    return;
-                }
-                if (installComplete.get() || !(param.getResult() instanceof Class<?>)) {
-                    return;
-                }
-                Class<?> loadedClass = (Class<?>) param.getResult();
-                if (!watched.contains(loadedClass.getName())) {
-                    return;
-                }
-                if (installMatchingHooks(loadedClass.getClassLoader())) {
-                    log("Bottom tab hooks installed after class load " + loadedClass.getName());
-                }
+        List<XpHooks.Handle> hooks = XpHooks.hookAllMethods(FEATURE_STATE, ClassLoader.class, "loadClass", (XpHooks.After) param -> {
+            if (retiredForHotReload) {
+                return;
+            }
+            if (installComplete.get() || !(param.getResult() instanceof Class<?>)) {
+                return;
+            }
+            Class<?> loadedClass = (Class<?>) param.getResult();
+            if (!watched.contains(loadedClass.getName())) {
+                return;
+            }
+            if (installMatchingHooks(loadedClass.getClassLoader())) {
+                log("Bottom tab hooks installed after class load " + loadedClass.getName());
             }
         });
         classLoadUnhooks.addAll(hooks);
@@ -236,16 +246,8 @@ public final class BottomTabsFeature extends Feature {
         if (className == null || className.isEmpty()) {
             return null;
         }
-        ClassLoader[] loaders = new ClassLoader[]{
-                preferredLoader,
-                liveClassLoader(),
-                classLoader,
-                Thread.currentThread().getContextClassLoader()
-        };
-        for (ClassLoader loader : loaders) {
-            if (loader == null) {
-                continue;
-            }
+        for (ClassLoader loader : new ClassLoader[]{preferredLoader, liveClassLoader(), classLoader,
+                Thread.currentThread().getContextClassLoader()}) {
             Class<?> clazz = XpReflect.findClassIfExists(className, loader);
             if (clazz != null) {
                 return clazz;
@@ -260,76 +262,54 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private void hookCurrentBottomTabs(Class<?> mainTabClass) {
-        XpHooks.Before rebuildBefore = new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                TAB_REBUILD_DEPTH.set(TAB_REBUILD_DEPTH.get() + 1);
-            }
-        };
-        XpHooks.After rebuildAfter = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                try {
-                    applyCurrentTabState(param.thisObject);
-                } finally {
-                    TAB_REBUILD_DEPTH.set(Math.max(0, TAB_REBUILD_DEPTH.get() - 1));
-                }
+        XpHooks.Before rebuildBefore = param -> TAB_REBUILD_DEPTH.set(TAB_REBUILD_DEPTH.get() + 1);
+        XpHooks.After rebuildAfter = param -> {
+            try {
+                applyCurrentTabState(param.thisObject);
+            } finally {
+                TAB_REBUILD_DEPTH.set(Math.max(0, TAB_REBUILD_DEPTH.get() - 1));
             }
         };
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, currentMethod("rebuild"),
                 rebuildBefore, rebuildAfter);
 
         if (!currentMethod("refresh").isEmpty()) XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, currentMethod("refresh"),
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                applyCurrentTabState(param.thisObject);
-            }
-        });
+                (XpHooks.After) param -> applyCurrentTabState(param.thisObject));
 
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, currentMethod("singleton"),
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                Object state = param.getResult();
-                if (state != null) {
-                    applyCurrentTabState(state);
-                }
-            }
-        });
+                (XpHooks.After) param -> {
+                    if (param.getResult() != null) applyCurrentTabState(param.getResult());
+                });
 
         if (hideDiscovery || !currentSymbols.preserveIconArrays) {
-            hookCurrentBooleanFlag(mainTabClass, currentMethod("hide_discovery"), hideDiscovery);
+            hookTabResult(mainTabClass, "hide_discovery", state -> !hideDiscovery);
         }
         if (keepGroupTab) {
-            hookCurrentBooleanFlag(mainTabClass, currentMethod("group_flag"), false);
+            hookTabResult(mainTabClass, "group_flag", state -> true);
         }
-        hookCurrentIndexMethod(mainTabClass, currentMethod("message_index"), "MESSAGE");
-        hookCurrentIndexMethod(mainTabClass, currentMethod("phonebook_index"), "PHONEBOOK");
-        hookCurrentIndexMethod(mainTabClass, currentMethod("group_index"), "GROUP");
-        hookCurrentIndexMethod(mainTabClass, currentMethod("discovery_index"), "DISCOVERY");
-        hookCurrentIndexMethod(mainTabClass, currentMethod("timeline_index"), "TIMELINE");
-        hookCurrentIndexMethod(mainTabClass, currentMethod("more_index"), "MORE");
-        hookCurrentIndexMethod(mainTabClass, currentMethod("me_index"), "ME");
-        hookCurrentSizeMethod(mainTabClass, currentMethod("size"));
+        for (TabSlot slot : TabSlot.values()) {
+            hookTabResult(mainTabClass, slot.key + "_index", state -> indexOf(getFilteredTabs(state), slot.name()));
+        }
+        hookTabResult(mainTabClass, "size", state -> getFilteredTabs(state).size());
+    }
+
+    /** Overrides one host getter, except while Zalo rebuilds the tabs and needs its own values. */
+    private void hookTabResult(Class<?> mainTabClass, String role, TabResult result) {
+        String methodName = currentMethod(role);
+        if (methodName == null || methodName.isEmpty()) return;
+        XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, (XpHooks.After) param -> {
+            if (TAB_REBUILD_DEPTH.get() == 0) param.setResult(result.of(param.thisObject));
+        });
     }
 
     private void hookCurrentTabConsumers(Class<?> mainTabClass) {
         Class<?> customMainTabClass = findClassIfExists(CURRENT_CUSTOM_MAIN_TAB_CLASS);
         if (customMainTabClass != null) {
-            XpHooks.Before customTabBefore = new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    applyCurrentSingletonState(mainTabClass);
-                }
-            };
-            XpHooks.After customTabAfter = new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    applyCurrentSingletonState(mainTabClass);
-                    if (HookConfig.isDebugEnabled()) {
-                        logCurrentTabArrays("CustomMainTab init", mainTabClass);
-                    }
+            XpHooks.Before customTabBefore = param -> applyCurrentSingletonState(mainTabClass);
+            XpHooks.After customTabAfter = param -> {
+                applyCurrentSingletonState(mainTabClass);
+                if (HookConfig.isDebugEnabled()) {
+                    logCurrentTabArrays("CustomMainTab init", mainTabClass);
                 }
             };
             XpHooks.hookAllConstructors(FEATURE_CONSUMERS, customMainTabClass,
@@ -338,7 +318,7 @@ public final class BottomTabsFeature extends Feature {
 
         for (String adapterClass : SymbolSchema.strings(HookConfig.resolveModuleContextForHooks(),
                 "symbols.bottom_tabs.consumer_adapter_classes")) {
-            hookCurrentPagerAdapter(mainTabClass, adapterClass, "", "");
+            hookCurrentPagerAdapter(mainTabClass, adapterClass);
         }
         hookDiscoveredConsumers(mainTabClass);
     }
@@ -368,7 +348,7 @@ public final class BottomTabsFeature extends Feature {
             if (!looksLikeConsumerAdapter(type, currentSymbols.stateClassName)) {
                 continue;
             }
-            hookCurrentPagerAdapter(mainTabClass, type.getName(), "", "");
+            hookCurrentPagerAdapter(mainTabClass, type.getName());
             hooked++;
         }
         if (hooked > 0) {
@@ -427,42 +407,32 @@ public final class BottomTabsFeature extends Feature {
             SelfCheckRegistry.markStale(FEATURE_FORCE_HOME, "launcher startup", "MainTabView creation shape unavailable");
             return;
         }
-        XpHooks.hookMethod(FEATURE_FORCE_HOME, createView, new XpHooks.After() {
-            @Override public void after(XpHooks.HookParam param) {
-                if (!(param.getResult() instanceof View)) return;
-                Activity activity = activityOf(((View) param.getResult()).getContext());
-                if (activity == null || !launcherType.isInstance(activity)) return;
-                homeTabs.put(activity, new WeakReference<>(param.thisObject));
-                queueLaunchHome(mainTabClass, activity);
-            }
+        XpHooks.hookMethod(FEATURE_FORCE_HOME, createView, (XpHooks.After) param -> {
+            if (!(param.getResult() instanceof View)) return;
+            Activity activity = activityOf(((View) param.getResult()).getContext());
+            if (activity == null || !launcherType.isInstance(activity)) return;
+            homeTabs.put(activity, new WeakReference<>(param.thisObject));
+            queueLaunchHome(mainTabClass, activity);
         });
-        List<XpHooks.Handle> creates = XpHooks.hookAllMethods(FEATURE_FORCE_HOME, launcherType, "onCreate", new XpHooks.Before() {
-            @Override public void before(XpHooks.HookParam param) {
-                Activity activity = (Activity) param.thisObject;
-                armLaunchHome(activity, activity.getIntent(), true, param.args.length > 0 && param.args[0] != null);
-            }
+        List<XpHooks.Handle> creates = XpHooks.hookAllMethods(FEATURE_FORCE_HOME, launcherType, "onCreate", (XpHooks.Before) param -> {
+            Activity activity = (Activity) param.thisObject;
+            armLaunchHome(activity, activity.getIntent(), true, param.args.length > 0 && param.args[0] != null);
         });
         List<XpHooks.Handle> intents = XpHooks.hookAllMethods(FEATURE_FORCE_HOME, launcherType, "onNewIntent",
-                new XpHooks.Before() {
-                    @Override public void before(XpHooks.HookParam param) {
-                        if (param.args.length == 1 && param.args[0] instanceof Intent)
-                            armLaunchHome((Activity) param.thisObject, (Intent) param.args[0], false, false);
-                    }
-                }, new XpHooks.After() {
-                    @Override public void after(XpHooks.HookParam param) {
-                        Activity activity = (Activity) param.thisObject;
-                        LaunchHomeRequest request = homeLaunches.get(activity);
-                        if (request != null) request.resumed = true;
-                        queueLaunchHome(mainTabClass, activity);
-                    }
+                param -> {
+                    if (param.args.length == 1 && param.args[0] instanceof Intent)
+                        armLaunchHome((Activity) param.thisObject, (Intent) param.args[0], false, false);
+                }, param -> {
+                    Activity activity = (Activity) param.thisObject;
+                    LaunchHomeRequest request = homeLaunches.get(activity);
+                    if (request != null) request.resumed = true;
+                    queueLaunchHome(mainTabClass, activity);
                 });
-        List<XpHooks.Handle> resumes = XpHooks.hookAllMethods(FEATURE_FORCE_HOME, launcherType, "onResume", new XpHooks.After() {
-            @Override public void after(XpHooks.HookParam param) {
-                Activity activity = (Activity) param.thisObject;
-                LaunchHomeRequest request = homeLaunches.get(activity);
-                if (request != null) request.resumed = true;
-                queueLaunchHome(mainTabClass, activity);
-            }
+        List<XpHooks.Handle> resumes = XpHooks.hookAllMethods(FEATURE_FORCE_HOME, launcherType, "onResume", (XpHooks.After) param -> {
+            Activity activity = (Activity) param.thisObject;
+            LaunchHomeRequest request = homeLaunches.get(activity);
+            if (request != null) request.resumed = true;
+            queueLaunchHome(mainTabClass, activity);
         });
         if (creates.isEmpty() || intents.isEmpty() || resumes.isEmpty()) {
             SelfCheckRegistry.markStale(FEATURE_FORCE_HOME, "launcher startup", "launcher lifecycle unavailable");
@@ -500,7 +470,7 @@ public final class BottomTabsFeature extends Feature {
             Object pager = getPagerByShape(tab, "setCurrentItem");
             if (!(pager instanceof View) || activityOf(((View) pager).getContext()) != activity) return;
             Object state = applyCurrentSingletonState(mainTabClass);
-            int messageIndex = getIntFieldOr(state, currentSymbols.messageIndexField, -1);
+            int messageIndex = getIntFieldOr(state, currentSymbols.indexFields.get(TabSlot.MESSAGE), -1);
             if (messageIndex < 0) return;
             int sourcePage = (Integer) XpReflect.callMethod(pager, "getCurrentItem");
             // Consume even when the host already selected Messages. No subsequent
@@ -566,7 +536,7 @@ public final class BottomTabsFeature extends Feature {
         return false;
     }
 
-    private void hookCurrentPagerAdapter(Class<?> mainTabClass, String adapterClassName, String iconsField, String preloadedField) {
+    private void hookCurrentPagerAdapter(Class<?> mainTabClass, String adapterClassName) {
         Class<?> adapterClass = findClassIfExists(adapterClassName);
         if (adapterClass == null || !BottomTabsArrays.hasTabArrayFields(adapterClass)) {
             return;
@@ -574,61 +544,48 @@ public final class BottomTabsFeature extends Feature {
         if (!hookedConsumerAdapters.add(adapterClass.getName())) {
             return;
         }
-        XpHooks.Before pagerBefore = new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                applyCurrentSingletonState(mainTabClass);
-            }
-        };
-        XpHooks.After pagerAfter = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                try {
-                    Object state = applyCurrentSingletonState(mainTabClass);
-                    if (state == null) {
-                        return;
-                    }
-                    Object icons = getObjectFieldOrFirstArray(state, currentSymbols.iconsField, int[].class);
-                    Object preloaded = getObjectFieldOrFirstArray(state, currentSymbols.preloadedField, boolean[].class);
-                    if (!setObjectFieldIfExists(param.thisObject, iconsField, icons)) {
-                        setFirstArrayField(param.thisObject, int[].class, icons);
-                    }
-                    if (!setObjectFieldIfExists(param.thisObject, preloadedField, preloaded)) {
-                        setFirstArrayField(param.thisObject, boolean[].class, preloaded);
-                    }
-                    if (currentConsumersLoggedOnce.compareAndSet(false, true)) {
-                        log("Current bottom tab consumers hooked -> " + adapterClassName);
-                    }
-                    SelfCheckRegistry.markSuppressed(FEATURE_CONSUMERS, adapterClassName,
-                            "icons/preloaded refreshed");
-                    if (HookConfig.isDebugEnabled()) {
-                        logCurrentTabArrays("PagerAdapter init " + adapterClassName, mainTabClass);
-                    }
-                } catch (Throwable throwable) {
-                    SelfCheckRegistry.markFailed(FEATURE_CONSUMERS, adapterClassName, throwable);
-                    log("Current pager adapter refresh failed: " + throwable.getClass().getSimpleName());
+        XpHooks.Before pagerBefore = param -> applyCurrentSingletonState(mainTabClass);
+        XpHooks.After pagerAfter = param -> {
+            try {
+                Object state = applyCurrentSingletonState(mainTabClass);
+                if (state == null) {
+                    return;
                 }
+                Object icons = getObjectFieldOrFirstArray(state, currentSymbols.iconsField, int[].class);
+                Object preloaded = getObjectFieldOrFirstArray(state, currentSymbols.preloadedField, boolean[].class);
+                setArrayField(param.thisObject, "", icons);
+                setArrayField(param.thisObject, "", preloaded);
+                if (currentConsumersLoggedOnce.compareAndSet(false, true)) {
+                    log("Current bottom tab consumers hooked -> " + adapterClassName);
+                }
+                SelfCheckRegistry.markSuppressed(FEATURE_CONSUMERS, adapterClassName,
+                        "icons/preloaded refreshed");
+                if (HookConfig.isDebugEnabled()) {
+                    logCurrentTabArrays("PagerAdapter init " + adapterClassName, mainTabClass);
+                }
+            } catch (Throwable throwable) {
+                SelfCheckRegistry.markFailed(FEATURE_CONSUMERS, adapterClassName, throwable);
+                log("Current pager adapter refresh failed: " + throwable.getClass().getSimpleName());
             }
         };
         XpHooks.hookAllConstructors(FEATURE_CONSUMERS, adapterClass, pagerBefore, pagerAfter);
     }
 
-    private boolean setFirstArrayField(Object object, Class<?> arrayType, Object value) {
-        if (object == null || value == null || !arrayType.isInstance(value)) {
-            return false;
+    /** Writes the mapped array field, or the first declared field of the same array type. */
+    private void setArrayField(Object object, String fieldName, Object value) {
+        if (setFieldIfExists(object, fieldName, () -> XpReflect.setObjectField(object, fieldName, value))
+                || object == null || value == null || !value.getClass().isArray()) {
+            return;
         }
         for (Field field : object.getClass().getDeclaredFields()) {
-            if (field.getType() != arrayType) {
-                continue;
-            }
+            if (field.getType() != value.getClass()) continue;
             try {
                 field.setAccessible(true);
                 field.set(object, value);
-                return true;
+                return;
             } catch (Throwable ignored) {
             }
         }
-        return false;
     }
 
     private Object getObjectFieldOrFirstArray(Object object, String fieldName, Class<?> arrayType) {
@@ -677,15 +634,10 @@ public final class BottomTabsFeature extends Feature {
             if (state == null) {
                 return;
             }
-            List<Object> tabs = getOriginalTabs(state);
-            log(source + " tabs=" + stringifyTabs(tabs)
-                    + " message=" + getIntFieldOr(state, currentSymbols.messageIndexField, -99)
-                    + " phonebook=" + getIntFieldOr(state, currentSymbols.phonebookIndexField, -99)
-                    + " group=" + getIntFieldOr(state, currentSymbols.groupIndexField, -99)
-                    + " discovery=" + getIntFieldOr(state, currentSymbols.discoveryIndexField, -99)
-                    + " timeline=" + getIntFieldOr(state, currentSymbols.timelineIndexField, -99)
-                    + " more=" + getIntFieldOr(state, currentSymbols.moreIndexField, -99)
-                    + " me=" + getIntFieldOr(state, currentSymbols.meIndexField, -99)
+            StringBuilder indexes = new StringBuilder();
+            currentSymbols.indexFields.forEach((slot, field) ->
+                    indexes.append(' ').append(slot.key).append('=').append(getIntFieldOr(state, field, -99)));
+            log(source + " tabs=" + stringifyTabs(getOriginalTabs(state)) + indexes
                     + " size=" + getIntFieldOr(state, currentSymbols.sizeField, -99));
         } catch (Throwable throwable) {
             log("Current tab debug snapshot failed: " + throwable.getClass().getSimpleName());
@@ -701,28 +653,7 @@ public final class BottomTabsFeature extends Feature {
         }
     }
 
-    private void setCurrentStatePrimitiveFieldsByShape(
-            Object state,
-            boolean groupEnabled,
-            boolean timelineEnabled,
-            boolean discoveryEnabled,
-            boolean moreEnabled,
-            boolean meEnabled,
-            int messageIndex,
-            int phonebookIndex,
-            int groupIndex,
-            int discoveryIndex,
-            int timelineIndex,
-            int moreIndex,
-            int meIndex,
-            int size) {
-        int[] indexValues = {
-                messageIndex, phonebookIndex, groupIndex, discoveryIndex,
-                timelineIndex, moreIndex, meIndex, size
-        };
-        boolean[] enabledValues = {
-                groupEnabled, timelineEnabled, discoveryEnabled, moreEnabled, meEnabled
-        };
+    private void setCurrentStatePrimitiveFieldsByShape(Object state, int[] indexValues, boolean[] enabledValues) {
         int intIndex = 0;
         int booleanIndex = 0;
         for (Field field : state.getClass().getDeclaredFields()) {
@@ -741,42 +672,6 @@ public final class BottomTabsFeature extends Feature {
         }
     }
 
-    private void hookCurrentBooleanFlag(Class<?> mainTabClass, String methodName, boolean hidden) {
-        if (methodName == null || methodName.isEmpty()) return;
-        XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!isRebuilding()) {
-                    param.setResult(!hidden);
-                }
-            }
-        });
-    }
-
-    private void hookCurrentIndexMethod(Class<?> mainTabClass, String methodName, String tabName) {
-        if (methodName == null || methodName.isEmpty()) return;
-        XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) throws Throwable {
-                if (!isRebuilding()) {
-                    param.setResult(indexOf(getFilteredTabs(param.thisObject), tabName));
-                }
-            }
-        });
-    }
-
-    private void hookCurrentSizeMethod(Class<?> mainTabClass, String methodName) {
-        if (methodName == null || methodName.isEmpty()) return;
-        XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) throws Throwable {
-                if (!isRebuilding()) {
-                    param.setResult(getFilteredTabs(param.thisObject).size());
-                }
-            }
-        });
-    }
-
     private void applyCurrentTabState(Object mainTabState) {
         try {
             List<Object> tabs = getOriginalTabs(mainTabState);
@@ -792,7 +687,7 @@ public final class BottomTabsFeature extends Feature {
             }
             if (keepGroupTab && !preserveArrays) {
                 Object groupTab = getCurrentTab(currentSymbols.groupTabField);
-                if (groupTab != null && !containsTab(tabs, "GROUP")) {
+                if (groupTab != null && indexOf(tabs, "GROUP") < 0) {
                     tabs.add(Math.min(2, tabs.size()), groupTab);
                 }
             }
@@ -802,7 +697,7 @@ public final class BottomTabsFeature extends Feature {
             if (preserveArrays) {
                 // The surviving enum-to-int method returns labels/ids, not icons. Keep
                 // the host's actual icon and preload values paired with each enum.
-                boolean restoreGroup = keepGroupTab && !containsTab(tabs, "GROUP");
+                boolean restoreGroup = keepGroupTab && indexOf(tabs, "GROUP") < 0;
                 BottomTabsArrays.Result arrays = BottomTabsArrays.configure(tabs, hostIcons, hostPreloaded,
                         hideDiscovery, hideTimeline, keepGroupTab,
                         restoreGroup ? getCurrentTab(currentSymbols.groupTabField) : null,
@@ -818,54 +713,29 @@ public final class BottomTabsFeature extends Feature {
             tabs.clear();
             tabs.addAll(filteredTabs);
 
-            int messageIndex = indexOf(filteredTabs, "MESSAGE");
-            int phonebookIndex = indexOf(filteredTabs, "PHONEBOOK");
-            int groupIndex = indexOf(filteredTabs, "GROUP");
-            int discoveryIndex = indexOf(filteredTabs, "DISCOVERY");
-            int timelineIndex = indexOf(filteredTabs, "TIMELINE");
-            int moreIndex = indexOf(filteredTabs, "MORE");
-            int meIndex = indexOf(filteredTabs, "ME");
-
-            boolean namedPrimitiveFieldsWritten = true;
-            namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.groupEnabledField, groupIndex >= 0);
-            namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.timelineEnabledField, timelineIndex >= 0);
-            namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.discoveryEnabledField, discoveryIndex >= 0);
-            namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.moreEnabledField, moreIndex >= 0);
-            namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.meEnabledField, meIndex >= 0);
-
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.messageIndexField, messageIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.phonebookIndexField, phonebookIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.groupIndexField, groupIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.discoveryIndexField, discoveryIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.timelineIndexField, timelineIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.moreIndexField, moreIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
-                    mainTabState, currentSymbols.meIndexField, meIndex);
-            namedPrimitiveFieldsWritten &= setIntFieldIfExists(
+            int[] indexes = new int[TabSlot.values().length + 1]; // The state class declares the size last.
+            for (TabSlot slot : TabSlot.values()) indexes[slot.ordinal()] = indexOf(filteredTabs, slot.name());
+            indexes[indexes.length - 1] = filteredTabs.size();
+            boolean[] enabled = new boolean[FLAGGED_SLOTS.length];
+            boolean mappedFieldsWritten = true;
+            for (int i = 0; i < enabled.length; i++) {
+                boolean shown = enabled[i] = indexes[FLAGGED_SLOTS[i].ordinal()] >= 0;
+                String field = currentSymbols.enabledFields.get(FLAGGED_SLOTS[i]);
+                mappedFieldsWritten &= setFieldIfExists(mainTabState, field,
+                        () -> XpReflect.setBooleanField(mainTabState, field, shown));
+            }
+            for (TabSlot slot : TabSlot.values()) {
+                mappedFieldsWritten &= setIntFieldIfExists(
+                        mainTabState, currentSymbols.indexFields.get(slot), indexes[slot.ordinal()]);
+            }
+            mappedFieldsWritten &= setIntFieldIfExists(
                     mainTabState, currentSymbols.sizeField, filteredTabs.size());
-            if (!namedPrimitiveFieldsWritten) {
-                setCurrentStatePrimitiveFieldsByShape(mainTabState, groupIndex >= 0, timelineIndex >= 0,
-                        discoveryIndex >= 0, moreIndex >= 0, meIndex >= 0, messageIndex, phonebookIndex,
-                        groupIndex, discoveryIndex, timelineIndex, moreIndex, meIndex, filteredTabs.size());
+            if (!mappedFieldsWritten) {
+                setCurrentStatePrimitiveFieldsByShape(mainTabState, indexes, enabled);
             }
 
-            if (!setObjectFieldIfExists(mainTabState, currentSymbols.iconsField, filteredIcons)) {
-                setFirstArrayField(mainTabState, int[].class, filteredIcons);
-            }
-            if (!setObjectFieldIfExists(mainTabState, currentSymbols.preloadedField, filteredPreloaded)) {
-                setFirstArrayField(mainTabState, boolean[].class, filteredPreloaded);
-            }
+            setArrayField(mainTabState, currentSymbols.iconsField, filteredIcons);
+            setArrayField(mainTabState, currentSymbols.preloadedField, filteredPreloaded);
 
             if (loggedOnce.compareAndSet(false, true)) {
                 log("Current bottom tabs -> " + stringifyTabs(filteredTabs)
@@ -896,7 +766,10 @@ public final class BottomTabsFeature extends Feature {
             return 0;
         }
         android.content.Context context = HookConfig.resolveFallbackContextForHooks();
-        return context == null ? 0 : context.getResources().getIdentifier(
+        if (context == null) return 0;
+        int id = context.getResources().getIdentifier(
+                "stencils_ic_tab_groups", "drawable", context.getPackageName());
+        return id != 0 ? id : context.getResources().getIdentifier(
                 "stencils_ic_tab_groups", "drawable", "com.zing.zalo");
     }
 
@@ -994,45 +867,17 @@ public final class BottomTabsFeature extends Feature {
         return new boolean[expectedLength];
     }
 
-    private boolean containsTab(List<Object> tabs, String name) {
-        return indexOf(tabs, name) >= 0;
-    }
-
     private boolean setIntFieldIfExists(Object object, String fieldName, int value) {
+        return setFieldIfExists(object, fieldName, () -> XpReflect.setIntField(object, fieldName, value));
+    }
+
+    private boolean setFieldIfExists(Object object, String fieldName, ThrowingRunnable write) {
         try {
-            XpReflect.setIntField(object, fieldName, value);
+            write.run();
             return true;
         } catch (Throwable throwable) {
             logSymbolFailure("field", classNameOf(object) + "#" + fieldName, throwable);
             return false;
-        }
-    }
-
-    private boolean setBooleanFieldIfExists(Object object, String fieldName, boolean value) {
-        try {
-            XpReflect.setBooleanField(object, fieldName, value);
-            return true;
-        } catch (Throwable throwable) {
-            logSymbolFailure("field", classNameOf(object) + "#" + fieldName, throwable);
-            return false;
-        }
-    }
-
-    private boolean setObjectFieldIfExists(Object object, String fieldName, Object value) {
-        try {
-            XpReflect.setObjectField(object, fieldName, value);
-            return true;
-        } catch (Throwable throwable) {
-            logSymbolFailure("field", classNameOf(object) + "#" + fieldName, throwable);
-            return false;
-        }
-    }
-
-    private void logSymbolFailure(String kind, String symbol, Throwable throwable) {
-        String key = kind + ":" + symbol;
-        if (HookConfig.isDebugEnabled() && symbolFailuresLogged.add(key)) {
-            log("Symbol resolution miss " + kind + "=" + symbol
-                    + " exception=" + throwable.getClass().getSimpleName());
         }
     }
 
@@ -1042,14 +887,6 @@ public final class BottomTabsFeature extends Feature {
             SelfCheckRegistry.markStale(feature, symbol,
                     throwable.getClass().getSimpleName());
         }
-    }
-
-    private static String classNameOf(Object object) {
-        return object == null ? "null" : object.getClass().getName();
-    }
-
-    private static boolean isRebuilding() {
-        return TAB_REBUILD_DEPTH.get() > 0;
     }
 
     @SuppressWarnings("unchecked")
@@ -1073,63 +910,45 @@ public final class BottomTabsFeature extends Feature {
 
     private List<Object> getFilteredTabs(Object mainTabState) throws Throwable {
         List<Object> filteredTabs = new ArrayList<>(getOriginalTabs(mainTabState));
-        Iterator<Object> iterator = filteredTabs.iterator();
-        while (iterator.hasNext()) {
-            String name = String.valueOf(iterator.next());
-            if ((hideDiscovery && "DISCOVERY".equals(name)) || (hideTimeline && "TIMELINE".equals(name))) {
-                iterator.remove();
-            }
-        }
+        filteredTabs.removeIf(this::isHidden);
         return filteredTabs;
     }
 
+    private boolean isHidden(Object tab) {
+        String name = String.valueOf(tab);
+        return (hideDiscovery && "DISCOVERY".equals(name)) || (hideTimeline && "TIMELINE".equals(name));
+    }
+
     private int indexOf(List<Object> tabs, String name) {
-        if ((hideDiscovery && "DISCOVERY".equals(name)) || (hideTimeline && "TIMELINE".equals(name))) {
-            return -1;
-        }
+        if (isHidden(name)) return -1;
         for (int i = 0; i < tabs.size(); i++) {
-            if (name.equals(String.valueOf(tabs.get(i)))) {
-                return i;
-            }
+            if (name.equals(String.valueOf(tabs.get(i)))) return i;
         }
         return -1;
     }
 
     private boolean[] filterBooleanArray(List<Object> originalTabs, boolean[] original) {
-        List<Boolean> values = new ArrayList<>();
+        boolean[] kept = new boolean[original.length];
+        int count = 0;
         for (int i = 0; i < originalTabs.size() && i < original.length; i++) {
-            String name = String.valueOf(originalTabs.get(i));
-            if (!(hideDiscovery && "DISCOVERY".equals(name)) && !(hideTimeline && "TIMELINE".equals(name))) {
-                values.add(original[i]);
-            }
+            if (!isHidden(originalTabs.get(i))) kept[count++] = original[i];
         }
-        boolean[] result = new boolean[values.size()];
-        for (int i = 0; i < values.size(); i++) {
-            result[i] = values.get(i);
-        }
-        return result;
+        return Arrays.copyOf(kept, count);
     }
 
     private static String stringifyTabs(List<Object> tabs) {
-        StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < tabs.size(); i++) {
-            if (i > 0) {
-                builder.append(", ");
-            }
-            builder.append(tabs.get(i));
-        }
-        return builder.toString();
+        return tabs.stream().map(String::valueOf).collect(Collectors.joining(", "));
     }
 
     private static List<CurrentTabSymbols> currentTabSymbols() {
         try {
             SymbolProfile active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
-            JSONObject root = active.root;
+            JSONObject root = active.root();
             JSONObject symbols = root.optJSONObject("symbols");
             JSONObject bottomTabs = symbols == null ? null : symbols.optJSONObject("bottom_tabs");
             JSONArray array = bottomTabs == null ? null : bottomTabs.optJSONArray("current_tab_symbols");
             if (array == null || array.length() == 0) {
-                recordSchemaSource("symbols.bottom_tabs.current_tab_symbols", "schema_missing", "", true);
+                SCHEMA.record(TAB_SYMBOLS_PATH, "schema_missing", "", true);
                 return java.util.Collections.emptyList();
             }
             ArrayList<CurrentTabSymbols> result = new ArrayList<>();
@@ -1143,162 +962,51 @@ public final class BottomTabsFeature extends Feature {
                 if (enabled == null || index == null) {
                     continue;
                 }
+                Map<TabSlot, String> enabledFields = new EnumMap<>(TabSlot.class);
+                for (TabSlot slot : FLAGGED_SLOTS) enabledFields.put(slot, enabled.optString(slot.key, ""));
+                Map<TabSlot, String> indexFields = new EnumMap<>(TabSlot.class);
+                for (TabSlot slot : TabSlot.values()) indexFields.put(slot, index.optString(slot.key, ""));
                 result.add(new CurrentTabSymbols(
-                        item.optString("state_class", ""),
-                        item.optString("enum_class", ""),
-                        item.optString("group_tab_field", ""),
-                        enabled.optString("group", ""),
-                        enabled.optString("timeline", ""),
-                        enabled.optString("discovery", ""),
-                        enabled.optString("more", ""),
-                        enabled.optString("me", ""),
-                        index.optString("message", ""),
-                        index.optString("phonebook", ""),
-                        index.optString("group", ""),
-                        index.optString("discovery", ""),
-                        index.optString("timeline", ""),
-                        index.optString("more", ""),
-                        index.optString("me", ""),
-                        index.optString("size", ""),
-                        item.optString("icons_field", ""),
-                        item.optString("preloaded_field", ""),
-                        item.optString("tabs_field", ""),
+                        item.optString("state_class", ""), item.optString("enum_class", ""),
+                        item.optString("group_tab_field", ""), enabledFields, indexFields,
+                        index.optString("size", ""), item.optString("icons_field", ""),
+                        item.optString("preloaded_field", ""), item.optString("tabs_field", ""),
                         item.optBoolean("preserve_icon_arrays", false)));
             }
             if (result.isEmpty()) {
-                recordSchemaSource("symbols.bottom_tabs.current_tab_symbols", "schema_invalid", "", true);
+                SCHEMA.record(TAB_SYMBOLS_PATH, "schema_invalid", "", true);
                 return java.util.Collections.emptyList();
             }
-            recordSchemaSource("symbols.bottom_tabs.current_tab_symbols",
-                    sourceKey(active.source), result.get(0).stateClassName, false);
+            SCHEMA.record(TAB_SYMBOLS_PATH,
+                    SymbolSchema.sourceKey(active.source()), result.get(0).stateClassName, false);
             return result;
         } catch (Throwable ignored) {
-            recordSchemaSource("symbols.bottom_tabs.current_tab_symbols", "schema_error", "", true);
+            SCHEMA.record(TAB_SYMBOLS_PATH, "schema_error", "", true);
             return java.util.Collections.emptyList();
         }
     }
 
+    private static final Set<String> COMPACT_ROUTE_REMOVED = Set.of(
+            "refresh", "group_flag", "phonebook_index", "more_index", "me_index", "size");
+
     private static String currentMethod(String role) {
         SymbolProfile active = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
-        JSONObject symbols = active == null || active.root == null ? null : active.root.optJSONObject("symbols");
+        JSONObject symbols = active == null || active.root() == null ? null : active.root().optJSONObject("symbols");
         JSONObject bottom = symbols == null ? null : symbols.optJSONObject("bottom_tabs");
         JSONObject methods = bottom == null ? null : bottom.optJSONObject("current_methods");
         JSONArray definitions = bottom == null ? null : bottom.optJSONArray("current_tab_symbols");
         JSONObject definition = definitions == null ? null : definitions.optJSONObject(0);
         if (definition != null && definition.optBoolean("preserve_icon_arrays", false)
                 && methods != null && !methods.has(role)
-                && ("refresh".equals(role) || "group_flag".equals(role)
-                || "phonebook_index".equals(role) || "more_index".equals(role)
-                || "me_index".equals(role) || "size".equals(role))) {
+                && COMPACT_ROUTE_REMOVED.contains(role)) {
             // These methods were removed from the compact host route. Do not fall
             // through to neighbouring names or report intentional absence as stale.
             return "";
         }
-        return trackedSchemaString("symbols.bottom_tabs.current_methods." + role, "");
+        return SCHEMA.string("symbols.bottom_tabs.current_methods." + role);
     }
 
-    private static String trackedSchemaString(String path, String fallback) {
-        SymbolSchema.ResolvedString resolved = SymbolSchema.stringForHooks(
-                HookConfig.resolveModuleContextForHooks(), path, fallback);
-        recordSchemaSource(path, resolved.source, resolved.value, resolved.fallback);
-        return resolved.value;
-    }
-
-    private static void recordSchemaSource(String path, String source, String value, boolean fallback) {
-        if (fallback) {
-            schemaFallbackPaths.add(path);
-        } else {
-            schemaFallbackPaths.remove(path);
-        }
-        String key = source + ":" + path;
-        if (!schemaSourceChecks.add(key) && !fallback) {
-            return;
-        }
-        boolean usesFallback = !schemaFallbackPaths.isEmpty();
-        String status = usesFallback ? "stale" : "ok";
-        String target = "source=" + (usesFallback ? "java_fallback" : source);
-        String detail = path + "=" + shortValue(value);
-        String error = usesFallback ? "Java fallback used for bottom-tab symbols: " + schemaFallbackPaths : "";
-        SelfCheckRegistry.markStatus(FEATURE_SCHEMA, status, target, detail, error);
-    }
-
-    private static String sourceKey(String source) {
-        if (source == null || source.isEmpty()) {
-            return "unknown";
-        }
-        return source.toLowerCase(java.util.Locale.US).replace(' ', '_');
-    }
-
-    private static String shortValue(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.length() > 80 ? value.substring(0, 80) : value;
-    }
-
-    private static final class CurrentTabSymbols {
-        final String stateClassName;
-        final String enumClassName;
-        final String groupTabField;
-        final String groupEnabledField;
-        final String timelineEnabledField;
-        final String discoveryEnabledField;
-        final String moreEnabledField;
-        final String meEnabledField;
-        final String messageIndexField;
-        final String phonebookIndexField;
-        final String groupIndexField;
-        final String discoveryIndexField;
-        final String timelineIndexField;
-        final String moreIndexField;
-        final String meIndexField;
-        final String sizeField;
-        final String iconsField;
-        final String preloadedField;
-        final String tabsField;
-        final boolean preserveIconArrays;
-
-        CurrentTabSymbols(
-                String stateClassName,
-                String enumClassName,
-                String groupTabField,
-                String groupEnabledField,
-                String timelineEnabledField,
-                String discoveryEnabledField,
-                String moreEnabledField,
-                String meEnabledField,
-                String messageIndexField,
-                String phonebookIndexField,
-                String groupIndexField,
-                String discoveryIndexField,
-                String timelineIndexField,
-                String moreIndexField,
-                String meIndexField,
-                String sizeField,
-                String iconsField,
-                String preloadedField,
-                String tabsField,
-                boolean preserveIconArrays) {
-            this.stateClassName = stateClassName;
-            this.enumClassName = enumClassName;
-            this.groupTabField = groupTabField;
-            this.groupEnabledField = groupEnabledField;
-            this.timelineEnabledField = timelineEnabledField;
-            this.discoveryEnabledField = discoveryEnabledField;
-            this.moreEnabledField = moreEnabledField;
-            this.meEnabledField = meEnabledField;
-            this.messageIndexField = messageIndexField;
-            this.phonebookIndexField = phonebookIndexField;
-            this.groupIndexField = groupIndexField;
-            this.discoveryIndexField = discoveryIndexField;
-            this.timelineIndexField = timelineIndexField;
-            this.moreIndexField = moreIndexField;
-            this.meIndexField = meIndexField;
-            this.sizeField = sizeField;
-            this.iconsField = iconsField;
-            this.preloadedField = preloadedField;
-            this.tabsField = tabsField;
-            this.preserveIconArrays = preserveIconArrays;
-        }
-    }
+    private record CurrentTabSymbols(String stateClassName, String enumClassName, String groupTabField,
+            Map<TabSlot, String> enabledFields, Map<TabSlot, String> indexFields, String sizeField,
+            String iconsField, String preloadedField, String tabsField, boolean preserveIconArrays) {}
 }

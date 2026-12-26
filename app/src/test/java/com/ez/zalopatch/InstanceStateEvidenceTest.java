@@ -131,11 +131,11 @@ public final class InstanceStateEvidenceTest {
                 "wrapper_metadata:useManager=true",
                 BuildConfig.VERSION_CODE, ZALO_VERSION));
         RuntimeEnvironment.Snapshot first = RuntimeEnvironment.current(cloneA, ZALO_VERSION);
-        assertTrue(first.reported);
-        assertEquals(RuntimeEnvironment.Framework.LSPATCH, first.framework);
-        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, first.loader);
-        assertFalse(RuntimeEnvironment.current(module, ZALO_VERSION).reported);
-        assertFalse(RuntimeEnvironment.current(cloneB, ZALO_VERSION).reported);
+        assertTrue(first.reported());
+        assertEquals(RuntimeEnvironment.Framework.LSPATCH, first.framework());
+        assertEquals(RuntimeMode.Loader.LSPATCH_MANAGER, first.loader());
+        assertFalse(RuntimeEnvironment.current(module, ZALO_VERSION).reported());
+        assertFalse(RuntimeEnvironment.current(cloneB, ZALO_VERSION).reported());
 
         assertTrue(RuntimeEnvironment.record(module, "lsposed",
                 RuntimeMode.Loader.LSPOSED.wireValue,
@@ -143,31 +143,31 @@ public final class InstanceStateEvidenceTest {
                 "module_in_data_app",
                 BuildConfig.VERSION_CODE, ZALO_VERSION));
         assertEquals(RuntimeEnvironment.Framework.LSPOSED,
-                RuntimeEnvironment.current(module, ZALO_VERSION).framework);
+                RuntimeEnvironment.current(module, ZALO_VERSION).framework());
         assertEquals(RuntimeEnvironment.Framework.LSPATCH,
-                RuntimeEnvironment.current(cloneA, ZALO_VERSION).framework);
+                RuntimeEnvironment.current(cloneA, ZALO_VERSION).framework());
         assertEquals(RuntimeEnvironment.Framework.UNKNOWN,
-                RuntimeEnvironment.current(cloneB, ZALO_VERSION).framework);
+                RuntimeEnvironment.current(cloneB, ZALO_VERSION).framework());
 
         // A different installed Zalo version is Not checked, never the previous target's evidence.
-        assertFalse(RuntimeEnvironment.current(cloneA, ZALO_VERSION + 1L).reported);
-        assertTrue(RuntimeEnvironment.current(cloneA, ZALO_VERSION).reported);
+        assertFalse(RuntimeEnvironment.current(cloneA, ZALO_VERSION + 1L).reported());
+        assertTrue(RuntimeEnvironment.current(cloneA, ZALO_VERSION).reported());
     }
 
     @Test public void renamedArtifactsKeepVersionOnlyProvenance() {
         ZaloArtifactState.Decision ready = ZaloArtifactState.decideRenamed(
                 true, "", "cached");
-        assertEquals("ready", ready.status);
-        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_ONLY, ready.evidence);
-        assertEquals("", ready.error);
-        assertNotEquals(ZaloArtifactState.EVIDENCE_EXACT_APK, ready.evidence);
-        assertNotEquals(ZaloArtifactState.EVIDENCE_VERSION_SIGNER, ready.evidence);
+        assertEquals("ready", ready.status());
+        assertEquals(ZaloArtifactState.EVIDENCE_VERSION_ONLY, ready.evidence());
+        assertEquals("", ready.error());
+        assertNotEquals(ZaloArtifactState.EVIDENCE_EXACT_APK, ready.evidence());
+        assertNotEquals(ZaloArtifactState.EVIDENCE_VERSION_SIGNER, ready.evidence());
 
         ZaloArtifactState.Decision unsupported = ZaloArtifactState.decideRenamed(
                 false, "no exact profile", "missing");
-        assertEquals("unsupported", unsupported.status);
-        assertEquals(ZaloArtifactState.EVIDENCE_NONE, unsupported.evidence);
-        assertTrue(unsupported.error.contains("no exact profile"));
+        assertEquals("unsupported", unsupported.status());
+        assertEquals(ZaloArtifactState.EVIDENCE_NONE, unsupported.evidence());
+        assertTrue(unsupported.error().contains("no exact profile"));
     }
 
     private static FrameworkConfigPublicationTest.TestContext module() {

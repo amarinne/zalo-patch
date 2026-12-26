@@ -218,6 +218,6 @@ public class TranslationEngineTest {
         };
         TranslationEngine.ModelListOutcome res = TranslationEngine.listModels(cfg, transport);
         assertTrue(res.ok());
-        assertEquals(List.of("gpt-4o-mini", "test-model"), res.models);
+        assertEquals(List.of("gpt-4o-mini", "test-model"), res.models());
     }
 }

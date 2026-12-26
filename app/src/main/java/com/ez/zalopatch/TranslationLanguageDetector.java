@@ -10,20 +10,11 @@ public final class TranslationLanguageDetector {
 
     public enum VerdictKind { NO_PROSE, UNKNOWN, KNOWN, MIXED }
 
-    public static final class Verdict {
+    public record Verdict(VerdictKind kind, String code, List<String> codes, int wordCount, int asciiWordCount) {
         public static final Verdict NO_PROSE = new Verdict(VerdictKind.NO_PROSE, "", Collections.emptyList(), 0, 0);
-        public final VerdictKind kind;
-        public final String code;
-        public final List<String> codes;
-        public final int wordCount;
-        public final int asciiWordCount;
 
-        Verdict(VerdictKind kind, String code, List<String> codes, int wordCount, int asciiWordCount) {
-            this.kind = kind;
-            this.code = code;
-            this.codes = Collections.unmodifiableList(codes);
-            this.wordCount = wordCount;
-            this.asciiWordCount = asciiWordCount;
+        public Verdict {
+            codes = Collections.unmodifiableList(codes);
         }
 
         public boolean isNoProse() { return kind == VerdictKind.NO_PROSE; }

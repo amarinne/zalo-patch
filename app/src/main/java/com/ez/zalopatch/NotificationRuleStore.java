@@ -1,7 +1,6 @@
 package com.ez.zalopatch;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -48,21 +47,13 @@ public final class NotificationRuleStore {
         }
     }
 
-    public static final class RuleSet {
-        private final List<String> keywordBlocklist;
-        private final List<String> keywordExceptions;
-        private final List<String> accountBlocklist;
-        private final List<String> accountExceptions;
-
-        public RuleSet(
-                List<String> keywordBlocklist,
-                List<String> keywordExceptions,
-                List<String> accountBlocklist,
-                List<String> accountExceptions) {
-            this.keywordBlocklist = immutable(keywordBlocklist);
-            this.keywordExceptions = immutable(keywordExceptions);
-            this.accountBlocklist = immutable(accountBlocklist);
-            this.accountExceptions = immutable(accountExceptions);
+    public record RuleSet(List<String> keywordBlocklist, List<String> keywordExceptions,
+            List<String> accountBlocklist, List<String> accountExceptions) {
+        public RuleSet {
+            keywordBlocklist = immutable(keywordBlocklist);
+            keywordExceptions = immutable(keywordExceptions);
+            accountBlocklist = immutable(accountBlocklist);
+            accountExceptions = immutable(accountExceptions);
         }
 
         public List<String> list(Type type) {
@@ -117,10 +108,6 @@ public final class NotificationRuleStore {
         } catch (Exception ignored) {
             return false;
         }
-    }
-
-    static void put(SharedPreferences.Editor editor, RuleSet rules) throws Exception {
-        editor.putString(PREF_KEY, encode(rules));
     }
 
     public static String encode(RuleSet rules) throws Exception {

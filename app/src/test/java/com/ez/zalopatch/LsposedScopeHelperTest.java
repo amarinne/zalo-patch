@@ -24,13 +24,13 @@ public final class LsposedScopeHelperTest {
         FakeBridge bridge = new FakeBridge(Collections.singletonList(HostPackages.ZALO));
         LsposedScopeHelper.Snapshot unsupported = LsposedScopeHelper.inspect(
                 false, Collections.emptySet(), pkg -> true, bridge);
-        assertEquals(LsposedScopeHelper.Status.UNAVAILABLE, unsupported.status);
+        assertEquals(LsposedScopeHelper.Status.UNAVAILABLE, unsupported.status());
         assertFalse(unsupported.isVisible());
         assertTrue(unsupported.requestablePackages().isEmpty());
 
         LsposedScopeHelper.Snapshot unbound = LsposedScopeHelper.inspect(
                 true, Collections.emptySet(), pkg -> true, null);
-        assertEquals(LsposedScopeHelper.Status.UNAVAILABLE, unbound.status);
+        assertEquals(LsposedScopeHelper.Status.UNAVAILABLE, unbound.status());
         assertFalse(unbound.isVisible());
     }
 
@@ -42,17 +42,17 @@ public final class LsposedScopeHelperTest {
         FakeBridge bridge = new FakeBridge(Collections.singletonList(HostPackages.ZALO));
 
         LsposedScopeHelper.Snapshot missing = LsposedScopeHelper.inspect(true, clones, probe, bridge);
-        assertEquals(LsposedScopeHelper.Status.MISSING, missing.status);
+        assertEquals(LsposedScopeHelper.Status.MISSING, missing.status());
         assertTrue(missing.isVisible());
-        assertTrue(missing.scopeReadable);
-        assertEquals(Arrays.asList(HostPackages.ZALO, CLONE_A), missing.installedTargets);
-        assertEquals(Collections.singletonList(CLONE_A), missing.missingTargets);
+        assertTrue(missing.scopeReadable());
+        assertEquals(Arrays.asList(HostPackages.ZALO, CLONE_A), missing.installedTargets());
+        assertEquals(Collections.singletonList(CLONE_A), missing.missingTargets());
         assertEquals(Collections.singletonList(CLONE_A), missing.requestablePackages());
 
         bridge.scope.add(CLONE_A);
         LsposedScopeHelper.Snapshot complete = LsposedScopeHelper.inspect(true, clones, probe, bridge);
-        assertEquals(LsposedScopeHelper.Status.IN_SCOPE, complete.status);
-        assertTrue(complete.missingTargets.isEmpty());
+        assertEquals(LsposedScopeHelper.Status.IN_SCOPE, complete.status());
+        assertTrue(complete.missingTargets().isEmpty());
         assertTrue(complete.requestablePackages().isEmpty());
     }
 
@@ -61,16 +61,16 @@ public final class LsposedScopeHelperTest {
         FakeBridge bridge = new FakeBridge(Collections.emptyList());
         LsposedScopeHelper.Snapshot noTargets = LsposedScopeHelper.inspect(
                 true, Collections.singleton(CLONE_A), pkg -> false, bridge);
-        assertEquals(LsposedScopeHelper.Status.NO_TARGETS, noTargets.status);
+        assertEquals(LsposedScopeHelper.Status.NO_TARGETS, noTargets.status());
         assertTrue(noTargets.isVisible());
-        assertTrue(noTargets.installedTargets.isEmpty());
+        assertTrue(noTargets.installedTargets().isEmpty());
 
         bridge.scopeFailure = new RuntimeException("binder died");
         LsposedScopeHelper.Snapshot unknown = LsposedScopeHelper.inspect(
                 true, Collections.emptySet(), HostPackages.ZALO::equals, bridge);
-        assertEquals(LsposedScopeHelper.Status.UNKNOWN, unknown.status);
-        assertFalse(unknown.scopeReadable);
-        assertEquals("binder died", unknown.error);
+        assertEquals(LsposedScopeHelper.Status.UNKNOWN, unknown.status());
+        assertFalse(unknown.scopeReadable());
+        assertEquals("binder died", unknown.error());
         assertEquals(Collections.singletonList(HostPackages.ZALO), unknown.requestablePackages());
     }
 
@@ -93,7 +93,7 @@ public final class LsposedScopeHelperTest {
         LsposedScopeHelper.request(true, Collections.singleton(CLONE_A),
                 pkg -> HostPackages.ZALO.equals(pkg) || CLONE_A.equals(pkg),
                 bridge, null, false, gate, clock::get, duplicate::set);
-        assertEquals(LsposedScopeHelper.OutcomeKind.IN_FLIGHT, duplicate.get().kind);
+        assertEquals(LsposedScopeHelper.OutcomeKind.IN_FLIGHT, duplicate.get().kind());
         assertEquals(1, bridge.requestCount);
 
         bridge.scope.add(HostPackages.ZALO);
@@ -101,9 +101,9 @@ public final class LsposedScopeHelperTest {
         bridge.lastCallback.onApproved(Arrays.asList(HostPackages.ZALO, CLONE_A));
 
         assertFalse(gate.isInFlight(clock.get()));
-        assertEquals(LsposedScopeHelper.OutcomeKind.APPROVED, outcome.get().kind);
-        assertEquals(LsposedScopeHelper.Status.IN_SCOPE, outcome.get().snapshot.status);
-        assertEquals(Arrays.asList(HostPackages.ZALO, CLONE_A), outcome.get().packages);
+        assertEquals(LsposedScopeHelper.OutcomeKind.APPROVED, outcome.get().kind());
+        assertEquals(LsposedScopeHelper.Status.IN_SCOPE, outcome.get().snapshot().status());
+        assertEquals(Arrays.asList(HostPackages.ZALO, CLONE_A), outcome.get().packages());
     }
 
     @Test
@@ -114,7 +114,7 @@ public final class LsposedScopeHelperTest {
 
         LsposedScopeHelper.request(true, Collections.emptySet(), HostPackages.ZALO::equals,
                 bridge, null, false, gate, () -> 500L, outcome::set);
-        assertEquals(LsposedScopeHelper.OutcomeKind.ALREADY_IN_SCOPE, outcome.get().kind);
+        assertEquals(LsposedScopeHelper.OutcomeKind.ALREADY_IN_SCOPE, outcome.get().kind());
         assertEquals(0, bridge.requestCount);
 
         LsposedScopeHelper.request(true, Collections.emptySet(), HostPackages.ZALO::equals,
@@ -122,7 +122,7 @@ public final class LsposedScopeHelperTest {
         assertEquals(1, bridge.requestCount);
         assertEquals(Collections.singletonList(HostPackages.ZALO), bridge.lastRequested);
         bridge.lastCallback.onApproved(Collections.singletonList(HostPackages.ZALO));
-        assertEquals(LsposedScopeHelper.OutcomeKind.APPROVED, outcome.get().kind);
+        assertEquals(LsposedScopeHelper.OutcomeKind.APPROVED, outcome.get().kind());
     }
 
     @Test
@@ -133,7 +133,7 @@ public final class LsposedScopeHelperTest {
 
         LsposedScopeHelper.request(true, Collections.emptySet(), pkg -> true, bridge,
                 Collections.singletonList(CLONE_A), false, gate, () -> 1_000L, outcome::set);
-        assertEquals(LsposedScopeHelper.OutcomeKind.NO_TARGETS, outcome.get().kind);
+        assertEquals(LsposedScopeHelper.OutcomeKind.NO_TARGETS, outcome.get().kind());
         assertEquals(0, bridge.requestCount);
 
         // Framework rejection callback releases gate and returns failure detail.
@@ -141,22 +141,22 @@ public final class LsposedScopeHelperTest {
                 bridge, null, false, gate, () -> 1_000L, outcome::set);
         bridge.lastCallback.onFailed("User rejected");
         assertFalse(gate.isInFlight(1_000L));
-        assertEquals(LsposedScopeHelper.OutcomeKind.FAILED, outcome.get().kind);
-        assertEquals("User rejected", outcome.get().detail);
+        assertEquals(LsposedScopeHelper.OutcomeKind.FAILED, outcome.get().kind());
+        assertEquals("User rejected", outcome.get().detail());
 
         // Empty approved list with missing scope does not claim approval.
         LsposedScopeHelper.request(true, Collections.emptySet(), HostPackages.ZALO::equals,
                 bridge, null, false, gate, () -> 2_000L, outcome::set);
         bridge.lastCallback.onApproved(Collections.emptyList());
-        assertEquals(LsposedScopeHelper.OutcomeKind.FAILED, outcome.get().kind);
+        assertEquals(LsposedScopeHelper.OutcomeKind.FAILED, outcome.get().kind());
 
         // Synchronous throw from requestScope releases gate and reports error.
         bridge.requestFailure = new IllegalStateException("service error");
         LsposedScopeHelper.request(true, Collections.emptySet(), HostPackages.ZALO::equals,
                 bridge, null, false, gate, () -> 3_000L, outcome::set);
         assertFalse(gate.isInFlight(3_000L));
-        assertEquals(LsposedScopeHelper.OutcomeKind.FAILED, outcome.get().kind);
-        assertEquals("service error", outcome.get().detail);
+        assertEquals(LsposedScopeHelper.OutcomeKind.FAILED, outcome.get().kind());
+        assertEquals("service error", outcome.get().detail());
     }
 
     @Test
@@ -182,9 +182,9 @@ public final class LsposedScopeHelperTest {
         LsposedScopeHelper.DispatchResult dispatched = LsposedScopeHelper.dispatch(
                 true, Collections.emptySet(), HostPackages.ZALO::equals,
                 bridge, null, false, gate, () -> 1_000L);
-        assertTrue(dispatched.requested);
-        assertEquals("dispatched", dispatched.outcome);
-        assertEquals(Collections.singletonList(HostPackages.ZALO), dispatched.requestedPackages);
+        assertTrue(dispatched.requested());
+        assertEquals("dispatched", dispatched.outcome());
+        assertEquals(Collections.singletonList(HostPackages.ZALO), dispatched.requestedPackages());
         assertTrue(gate.isInFlight(1_000L));
 
         bridge.lastCallback.onApproved(Collections.singletonList(HostPackages.ZALO));

@@ -8,7 +8,10 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** One atomic, restart-applied configuration, including explicit empty payloads. */
-final class ConfigSnapshot {
+record ConfigSnapshot(Map<String, String> values, String id, long generation, int moduleVersion) {
+    /** Never prints private content. */
+    @Override public String toString() { return "ConfigSnapshot[id=" + id + ", generation=" + generation + ", keys=" + values.size() + "]"; }
+
     static final String GROUP = "hook_config_v1";
     static final String KEY = "internal.config_snapshot";
     static final String LEGACY_KEY = "internal.settings_snapshot";
@@ -35,16 +38,9 @@ final class ConfigSnapshot {
     }
     private static final String RULES_DIGEST = "internal.rules_sha256";
     static final int MAX_BYTES = 256 * 1024;
-    final Map<String, String> values;
-    final String id;
-    final long generation;
-    final int moduleVersion;
 
-    ConfigSnapshot(Map<String, String> values, String id, long generation, int moduleVersion) {
-        this.values = Collections.unmodifiableMap(new TreeMap<>(values));
-        this.id = id;
-        this.generation = generation;
-        this.moduleVersion = moduleVersion;
+    ConfigSnapshot {
+        values = Collections.unmodifiableMap(new TreeMap<>(values));
     }
 
     String encode() throws Exception {

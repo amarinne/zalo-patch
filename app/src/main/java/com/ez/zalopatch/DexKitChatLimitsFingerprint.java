@@ -89,17 +89,5 @@ public final class DexKitChatLimitsFingerprint {
         return value;
     }
 
-    public static final class Binding {
-        public final Class<?> capClass;
-        public final Method capMethod;
-        public final Class<?> limitClass;
-        public final Method limitMethod;
-
-        Binding(Class<?> capClass, Method capMethod, Class<?> limitClass, Method limitMethod) {
-            this.capClass = capClass;
-            this.capMethod = capMethod;
-            this.limitClass = limitClass;
-            this.limitMethod = limitMethod;
-        }
-    }
+    public record Binding(Class<?> capClass, Method capMethod, Class<?> limitClass, Method limitMethod) {}
 }

@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 public final class DexKitTelemetryFingerprintTest {
     @Test
     public void tableLinkageResolvesAllFourAccessors() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "bl.g"), accessor("A", "bl.l"),
                 accessor("B", "bl.n"), accessor("C", "bl.p"));
         Map<String, Set<String>> users = tableUsers();
@@ -36,7 +36,7 @@ public final class DexKitTelemetryFingerprintTest {
 
     @Test
     public void descriptorReturnTypesNormalize() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "Lbl/g;"));
         Map<String, Set<String>> users = new HashMap<>();
         users.put("events", set("bl.g"));
@@ -50,7 +50,7 @@ public final class DexKitTelemetryFingerprintTest {
 
     @Test
     public void ambiguousTableUsersResolveNothing() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "bl.g"), accessor("A", "bl.g"));
         Map<String, Set<String>> users = tableUsers();
         Map<String, String> resolved =
@@ -60,7 +60,7 @@ public final class DexKitTelemetryFingerprintTest {
 
     @Test
     public void missingTableResolvesNothing() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "bl.g"));
         Map<String, Set<String>> users = new HashMap<>();
         users.put("events", set("bl.g"));
@@ -71,7 +71,7 @@ public final class DexKitTelemetryFingerprintTest {
 
     @Test
     public void diagnoseReportsPerLabelStatus() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "bl.g"), accessor("A", "bl.l"),
                 accessor("B", "bl.n"), accessor("C", "bl.p"));
         Map<String, String> diagnosis =
@@ -88,7 +88,7 @@ public final class DexKitTelemetryFingerprintTest {
 
     @Test
     public void diagnoseReportsAmbiguousAndMissing() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "bl.g"), accessor("A", "bl.g"));
         Map<String, String> diagnosis =
                 DexKitTelemetryFingerprint.diagnose(accessors, tableUsers());
@@ -104,7 +104,7 @@ public final class DexKitTelemetryFingerprintTest {
 
     @Test
     public void diagnoseReportsDuplicateAccessor() {
-        List<DexKitTelemetryFingerprint.AccessorHit> accessors = Arrays.asList(
+        List<DexMethod> accessors = Arrays.asList(
                 accessor("z", "bl.g"));
         Map<String, Set<String>> users = new HashMap<>();
         users.put("events", set("bl.g"));
@@ -124,12 +124,12 @@ public final class DexKitTelemetryFingerprintTest {
         assertFalse(DexKitTelemetryFingerprint.isDaoReturnType("java.lang.String"));
         assertFalse(DexKitTelemetryFingerprint.isDaoReturnType("android.os.Bundle"));
         assertTrue(DexKitTelemetryFingerprint.isDaoReturnType("bl.g"));
-        assertEquals("bl.g", DexKitTelemetryFingerprint.normalize("Lbl/g;"));
+        assertEquals("bl.g", DexMethod.normalizeType("Lbl/g;"));
     }
 
-    private DexKitTelemetryFingerprint.AccessorHit accessor(String name, String returnType) {
-        return new DexKitTelemetryFingerprint.AccessorHit(
-                DexKitTelemetryFingerprint.OWNER_DB_IMPL, name, returnType);
+    private DexMethod accessor(String name, String returnType) {
+        return new DexMethod(
+                DexKitTelemetryFingerprint.OWNER_DB_IMPL, name, returnType, List.of(), false);
     }
 
     private Map<String, Set<String>> tableUsers() {

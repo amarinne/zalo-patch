@@ -140,30 +140,8 @@ public final class SelfCheckRegistry {
         return throwable.getClass().getSimpleName() + ": " + message;
     }
 
-    public static final class SnapshotRow {
-        public final String feature;
-        public final String status;
-        public final int installCount;
-        public final int hitCount;
-        public final String target;
-        public final String detail;
-        public final String error;
-        public final long updatedAt;
-        public final String runId;
-
-        SnapshotRow(String feature, String status, int installCount, int hitCount,
-                String target, String detail, String error, long updatedAt, String runId) {
-            this.feature = feature;
-            this.status = status;
-            this.installCount = installCount;
-            this.hitCount = hitCount;
-            this.target = target;
-            this.detail = detail;
-            this.error = error;
-            this.updatedAt = updatedAt;
-            this.runId = runId;
-        }
-    }
+    public record SnapshotRow(String feature, String status, int installCount, int hitCount, String target,
+            String detail, String error, long updatedAt, String runId) {}
 
     public static synchronized java.util.List<SnapshotRow> snapshotRows() {
         java.util.List<SnapshotRow> rows = new java.util.ArrayList<>();

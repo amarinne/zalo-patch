@@ -78,42 +78,36 @@ public final class UiNagsFeature extends Feature {
         try {
             Method setTracking = badgeClass.getDeclaredMethod("setIdTracking", String.class);
             setTracking.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, setTracking, null, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE)
-                            || !(param.thisObject instanceof View view)
-                            || param.args == null || param.args.length != 1
-                            || !(param.args[0] instanceof String trackingId)
-                            || !UiNagsPolicy.isDiscoveryRedDotTrackingId(trackingId)) {
-                        return;
-                    }
-                    trackBadge(view);
-                    if (view.getVisibility() != View.GONE) {
-                        view.setVisibility(View.GONE);
-                        SelfCheckRegistry.incrementHit(FEATURE, "Badge#setIdTracking",
-                                "Discovery red dot hidden");
-                    }
+            XpHooks.hookMethod(FEATURE, setTracking, null, param -> {
+                if (!HookConfig.isEnabled(FEATURE)
+                        || !(param.thisObject instanceof View view)
+                        || param.args == null || param.args.length != 1
+                        || !(param.args[0] instanceof String trackingId)
+                        || !UiNagsPolicy.isDiscoveryRedDotTrackingId(trackingId)) {
+                    return;
+                }
+                trackBadge(view);
+                if (view.getVisibility() != View.GONE) {
+                    view.setVisibility(View.GONE);
+                    SelfCheckRegistry.incrementHit(FEATURE, "Badge#setIdTracking",
+                            "Discovery red dot hidden");
                 }
             });
             hooked++;
             Method setVisibility = View.class.getDeclaredMethod("setVisibility", Integer.TYPE);
-            XpHooks.hookMethod(FEATURE, setVisibility, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (discoveryBadges.isEmpty()
-                            || !badgeClass.isInstance(param.thisObject)
-                            || !HookConfig.isEnabled(FEATURE)
-                            || param.args == null || param.args.length != 1
-                            || !(param.args[0] instanceof Integer vis)
-                            || vis == View.GONE) {
-                        return;
-                    }
-                    if (isTrackedBadge((View) param.thisObject)) {
-                        param.args[0] = View.GONE;
-                        SelfCheckRegistry.incrementHit(FEATURE, "Badge#setVisibility",
-                                "Discovery red dot hidden");
-                    }
+            XpHooks.hookMethod(FEATURE, setVisibility, (XpHooks.Before) param -> {
+                if (discoveryBadges.isEmpty()
+                        || !badgeClass.isInstance(param.thisObject)
+                        || !HookConfig.isEnabled(FEATURE)
+                        || param.args == null || param.args.length != 1
+                        || !(param.args[0] instanceof Integer vis)
+                        || vis == View.GONE) {
+                    return;
+                }
+                if (isTrackedBadge((View) param.thisObject)) {
+                    param.args[0] = View.GONE;
+                    SelfCheckRegistry.incrementHit(FEATURE, "Badge#setVisibility",
+                            "Discovery red dot hidden");
                 }
             });
             hooked++;
@@ -139,17 +133,14 @@ public final class UiNagsFeature extends Feature {
         if (viewClass == null || !View.class.isAssignableFrom(viewClass)) {
             return 0;
         }
-        XpHooks.After collapseAfter = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!HookConfig.isEnabled(FEATURE) || param.hasThrowable()
-                        || !(param.thisObject instanceof View view)
-                        || !viewClass.isInstance(view)) {
-                    return;
-                }
-                if (collapse(view)) {
-                    SelfCheckRegistry.incrementHit(FEATURE, viewClass.getSimpleName(), detail);
-                }
+        XpHooks.After collapseAfter = param -> {
+            if (!HookConfig.isEnabled(FEATURE) || param.hasThrowable()
+                    || !(param.thisObject instanceof View view)
+                    || !viewClass.isInstance(view)) {
+                return;
+            }
+            if (collapse(view)) {
+                SelfCheckRegistry.incrementHit(FEATURE, viewClass.getSimpleName(), detail);
             }
         };
         int hooked = XpHooks.hookAllConstructors(FEATURE, viewClass, null, collapseAfter).size();
@@ -184,19 +175,16 @@ public final class UiNagsFeature extends Feature {
             }
             reader.setAccessible(true);
             String target = ownerName + "#" + methodName + "(String,int)int";
-            XpHooks.hookMethod(FEATURE, reader, null, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE) || param.hasThrowable()
-                            || param.args == null || param.args.length != 2
-                            || !(param.args[0] instanceof String key)
-                            || !UiNagsPolicy.isSuppressedRemoteConfigKey(key)) {
-                        return;
-                    }
-                    param.setResult(0);
-                    SelfCheckRegistry.incrementHit(FEATURE, target,
-                            UiNagsPolicy.labelForRemoteConfigKey(key));
+            XpHooks.hookMethod(FEATURE, reader, null, param -> {
+                if (!HookConfig.isEnabled(FEATURE) || param.hasThrowable()
+                        || param.args == null || param.args.length != 2
+                        || !(param.args[0] instanceof String key)
+                        || !UiNagsPolicy.isSuppressedRemoteConfigKey(key)) {
+                    return;
                 }
+                param.setResult(0);
+                SelfCheckRegistry.incrementHit(FEATURE, target,
+                        UiNagsPolicy.labelForRemoteConfigKey(key));
             });
             return 1;
         } catch (Throwable throwable) {

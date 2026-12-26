@@ -91,31 +91,28 @@ public final class SponsoredPlacementsFeature extends Feature {
                 return;
             }
             reader.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, reader, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    try {
-                        if (!HookConfig.isEnabled(Tweaks.KEY_DISABLE_SPONSORED_PLACEMENTS)
-                                || param.hasThrowable() || param.args == null
-                                || param.args.length != 2
-                                || !(param.args[0] instanceof String)
-                                || !(param.args[1] instanceof Number)
-                                || !(param.getResult() instanceof Number)) {
-                            return;
-                        }
-                        String key = (String) param.args[0];
-                        if (!DexKitRemoteConfigFingerprint.isSponsoredPlacementKey(key)) {
-                            return;
-                        }
-                        param.setResult(0);
-                        String placement = DexKitRemoteConfigFingerprint.STORY_KEY.equals(key)
-                                ? "Story sponsored placement" : "community sponsored placement";
-                        SelfCheckRegistry.markSuppressed(FEATURE, target, placement);
-                    } catch (Throwable throwable) {
-                        SelfCheckRegistry.markFailed(FEATURE, target, throwable);
-                        XpLog.e("ZaloPatch: sponsored-placement config override failed",
-                                throwable);
+            XpHooks.hookMethod(FEATURE, reader, (XpHooks.After) param -> {
+                try {
+                    if (!HookConfig.isEnabled(Tweaks.KEY_DISABLE_SPONSORED_PLACEMENTS)
+                            || param.hasThrowable() || param.args == null
+                            || param.args.length != 2
+                            || !(param.args[0] instanceof String)
+                            || !(param.args[1] instanceof Number)
+                            || !(param.getResult() instanceof Number)) {
+                        return;
                     }
+                    String key = (String) param.args[0];
+                    if (!DexKitRemoteConfigFingerprint.isSponsoredPlacementKey(key)) {
+                        return;
+                    }
+                    param.setResult(0);
+                    String placement = DexKitRemoteConfigFingerprint.STORY_KEY.equals(key)
+                            ? "Story sponsored placement" : "community sponsored placement";
+                    SelfCheckRegistry.markSuppressed(FEATURE, target, placement);
+                } catch (Throwable throwable) {
+                    SelfCheckRegistry.markFailed(FEATURE, target, throwable);
+                    XpLog.e("ZaloPatch: sponsored-placement config override failed",
+                            throwable);
                 }
             });
             SelfCheckRegistry.markInstalled(FEATURE, target, 1);

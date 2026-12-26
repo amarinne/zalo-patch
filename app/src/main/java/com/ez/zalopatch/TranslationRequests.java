@@ -98,7 +98,6 @@ public final class TranslationRequests {
     }
 
     public int queuedCount() { synchronized (lock) { return queued.size(); } }
-    public int inFlightCount() { synchronized (lock) { return runningWorkers; } }
 
     public HealthSnapshot health(TranslationEngine.Route route, long configRevision) {
         synchronized (lock) {
@@ -125,7 +124,6 @@ public final class TranslationRequests {
         Runnable run = () -> { pendingRefreshes.remove(threadId); action.run(); };
         Optional.ofNullable(coalescingHandler).ifPresentOrElse(h -> h.postDelayed(run, 32L), () -> deliveryExecutor.execute(run));
     }
-    public void shutdown() { if (workerExecutor instanceof ExecutorService es) es.shutdownNow(); }
 
     private void dispatch(Job job) {
         workerExecutor.execute(() -> {

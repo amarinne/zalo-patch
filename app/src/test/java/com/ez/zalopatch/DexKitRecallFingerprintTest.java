@@ -40,10 +40,8 @@ public final class DexKitRecallFingerprintTest {
         assertEquals(null, DexKitRecallFingerprint.adapterRefresh(AmbiguousAdapter.class));
     }
 
-    private DexKitRecallFingerprint.MethodShape shape(String owner, String name, String result,
-                                                      String... params) {
-        return new DexKitRecallFingerprint.MethodShape(owner, name, result,
-                Arrays.asList(params), false);
+    private DexMethod shape(String owner, String name, String result, String... params) {
+        return new DexMethod(owner, name, result, Arrays.asList(params), false);
     }
 
     private DexKitRecallFingerprint.Route route(String prefix, boolean edge) {
@@ -56,41 +54,40 @@ public final class DexKitRecallFingerprintTest {
                 shape(prefix + ".Handler", "preview", "void", DexKitRecallFingerprint.MESSAGE_ID,
                         "boolean", prefix + ".Undo", "boolean"),
                 shape(prefix + ".Events", "undo", "void", prefix + ".Message"),
-                "identity", edge, true, true, true);
+                "identity", edge, true);
     }
 
     @Test
     public void renamedRouteResolvesWithoutObfuscatedDefaults() {
-        DexKitRecallFingerprint.Resolution result = DexKitRecallFingerprint.evaluate(
+        DexMatch<java.util.Map<String, String>> result = DexKitRecallFingerprint.evaluate(
                 Collections.singletonList(route("renamed", true)));
-        assertEquals("resolved", result.status);
-        assertEquals("renamed.Dao", result.descriptors.get("symbols.recall.writer_class"));
+        assertEquals("resolved", result.status());
+        assertEquals("renamed.Dao", result.get().get("symbols.recall.writer_class"));
         assertEquals("renamed.Events",
-                result.descriptors.get("symbols.recall.undo_handler_class"));
-        assertEquals(12, result.descriptors.size());
+                result.get().get("symbols.recall.undo_handler_class"));
+        assertEquals(12, result.get().size());
     }
 
     @Test
     public void absentAndBrokenRoutesStayUnavailable() {
-        assertTrue(DexKitRecallFingerprint.evaluate(Collections.emptyList())
-                .descriptors.isEmpty());
-        assertTrue(DexKitRecallFingerprint.evaluate(Collections.singletonList(
-                route("broken", false))).descriptors.isEmpty());
+        assertFalse(DexKitRecallFingerprint.evaluate(Collections.emptyList()).resolved());
+        assertFalse(DexKitRecallFingerprint.evaluate(Collections.singletonList(
+                route("broken", false))).resolved());
     }
 
     @Test
     public void decoyDoesNotHideUniqueRouteAndDuplicatesReject() {
         assertEquals("resolved", DexKitRecallFingerprint.evaluate(Arrays.asList(
-                route("decoy", false), route("real", true))).status);
+                route("decoy", false), route("real", true))).status());
         assertEquals("ambiguous_route", DexKitRecallFingerprint.evaluate(Arrays.asList(
-                route("a", true), route("b", true))).status);
+                route("a", true), route("b", true))).status());
     }
 
     @Test
     public void identicalRouteRepeatsResolve() {
         DexKitRecallFingerprint.Route route = route("renamed", true);
         assertEquals("resolved", DexKitRecallFingerprint.evaluate(
-                Arrays.asList(route, route)).status);
+                Arrays.asList(route, route)).status());
     }
 
     @Test
@@ -120,26 +117,16 @@ public final class DexKitRecallFingerprintTest {
                 shape("Handler", "preview", "void", DexKitRecallFingerprint.MESSAGE_ID,
                         "boolean", "Undo", "boolean"),
                 shape("Events", "undo", "void", "Message"),
-                "identity", true, true, true, true);
-        DexKitRecallFingerprint.Resolution result =
+                "identity", true, true);
+        DexMatch<java.util.Map<String, String>> result =
                 DexKitRecallFingerprint.evaluate(Collections.singletonList(route));
-        assertEquals("resolved", result.status);
-        assertEquals("Dao", result.descriptors.get("symbols.recall.writer_class"));
-        assertEquals("Message", result.descriptors.get("symbols.recall.model_class"));
+        assertEquals("resolved", result.status());
+        assertEquals("Dao", result.get().get("symbols.recall.writer_class"));
+        assertEquals("Message", result.get().get("symbols.recall.model_class"));
     }
 
     @Test
-    public void missingOrWrongUndoHandlerRejects() {
-        DexKitRecallFingerprint.Route missing = new DexKitRecallFingerprint.Route(
-                shape("Dao", "write", "void", "Message", "boolean", "Undo"),
-                shape("Dao", "update", DexKitRecallFingerprint.API_CODE,
-                        "Record", DexKitRecallFingerprint.MESSAGE_ID, "boolean"),
-                shape("Handler", "consume", "void", "java.lang.Object"),
-                shape("Handler", "preview", "void", DexKitRecallFingerprint.MESSAGE_ID,
-                        "boolean", "Undo", "boolean"),
-                null, "identity", true, true, true, true);
-        assertEquals("no_coherent_route",
-                DexKitRecallFingerprint.evaluate(Collections.singletonList(missing)).status);
+    public void wrongUndoHandlerRejects() {
         DexKitRecallFingerprint.Route wrong = new DexKitRecallFingerprint.Route(
                 shape("Dao", "write", "void", "Message", "boolean", "Undo"),
                 shape("Dao", "update", DexKitRecallFingerprint.API_CODE,
@@ -148,9 +135,9 @@ public final class DexKitRecallFingerprintTest {
                 shape("Handler", "preview", "void", DexKitRecallFingerprint.MESSAGE_ID,
                         "boolean", "Undo", "boolean"),
                 shape("Events", "undo", "void", "java.lang.Object"),
-                "identity", true, true, true, true);
+                "identity", true, true);
         assertEquals("no_coherent_route",
-                DexKitRecallFingerprint.evaluate(Collections.singletonList(wrong)).status);
+                DexKitRecallFingerprint.evaluate(Collections.singletonList(wrong)).status());
     }
 
     @Test
@@ -162,7 +149,7 @@ public final class DexKitRecallFingerprintTest {
         assertFalse(composed.has("recall"));
         composed = DexKitOverlay.compose(null, neighbor,
                 DexKitRecallFingerprint.evaluate(Collections.singletonList(route("safe", true)))
-                        .descriptors, "", "");
+                        .get(), "", "");
         assertEquals("safe.Dao", composed.getJSONObject("recall").getString("writer_class"));
     }
 

@@ -27,23 +27,13 @@ public final class MeItemClassifier {
             "tài khoản kinh doanh", "tai khoan kinh doanh", "doanh nghiệp", "doanh nghiep"
     };
 
-    public static final class Rules {
-        public final int qrId;
-        public final int cloudId;
-        public final List<String> zstyleMarkers;
-        public final List<String> qrWalletMarkers;
-        public final List<String> zcloudMarkers;
-        public final List<String> zbusinessMarkers;
-
-        public Rules(int qrId, int cloudId,
-                     List<String> zstyleMarkers, List<String> qrWalletMarkers,
-                     List<String> zcloudMarkers, List<String> zbusinessMarkers) {
-            this.qrId = qrId;
-            this.cloudId = cloudId;
-            this.zstyleMarkers = normalize(zstyleMarkers);
-            this.qrWalletMarkers = normalize(qrWalletMarkers);
-            this.zcloudMarkers = normalize(zcloudMarkers);
-            this.zbusinessMarkers = normalize(zbusinessMarkers);
+    public record Rules(int qrId, int cloudId, List<String> zstyleMarkers, List<String> qrWalletMarkers,
+            List<String> zcloudMarkers, List<String> zbusinessMarkers) {
+        public Rules {
+            zstyleMarkers = normalize(zstyleMarkers);
+            qrWalletMarkers = normalize(qrWalletMarkers);
+            zcloudMarkers = normalize(zcloudMarkers);
+            zbusinessMarkers = normalize(zbusinessMarkers);
         }
 
         private static List<String> normalize(List<String> markers) {

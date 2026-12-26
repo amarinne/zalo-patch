@@ -46,9 +46,9 @@ public final class ZinstantPreflightTest {
     public void validSchemaListsPassBothNetworkAndScriptPreflight() throws Exception {
         SymbolPreflight.Result res = SymbolPreflight.inspect(
                 profileForZinstant(validZinstant()), getClass().getClassLoader());
-        assertTrue(res.zinstantNetworkErrors.toString(), res.zinstantNetwork);
-        assertTrue(res.zinstantScriptErrors.toString(), res.zinstantScript);
-        assertTrue(res.zinstantSymbolsErrors.toString(), res.zinstantSymbols());
+        assertTrue(res.errors(PreflightFamily.ZINSTANT_NETWORK).toString(), res.ok(PreflightFamily.ZINSTANT_NETWORK));
+        assertTrue(res.errors(PreflightFamily.ZINSTANT_SCRIPT).toString(), res.ok(PreflightFamily.ZINSTANT_SCRIPT));
+        assertTrue(res.reason(PreflightFamily.ZINSTANT_NETWORK, PreflightFamily.ZINSTANT_SCRIPT), zinstantSymbols(res));
     }
 
     @Test
@@ -57,9 +57,9 @@ public final class ZinstantPreflightTest {
         zinstant.remove("network_methods");
         SymbolPreflight.Result res = SymbolPreflight.inspect(
                 profileForZinstant(zinstant), getClass().getClassLoader());
-        assertFalse("missing network_methods must fail preflight", res.zinstantNetwork);
-        assertTrue(res.zinstantScript);
-        assertFalse(res.zinstantSymbols());
+        assertFalse("missing network_methods must fail preflight", res.ok(PreflightFamily.ZINSTANT_NETWORK));
+        assertTrue(res.ok(PreflightFamily.ZINSTANT_SCRIPT));
+        assertFalse(zinstantSymbols(res));
     }
 
     @Test
@@ -68,21 +68,25 @@ public final class ZinstantPreflightTest {
         missingVoid.remove("script_void_methods");
         SymbolPreflight.Result r1 = SymbolPreflight.inspect(
                 profileForZinstant(missingVoid), getClass().getClassLoader());
-        assertTrue(r1.zinstantNetwork);
-        assertFalse(r1.zinstantScript);
-        assertFalse(r1.zinstantSymbols());
+        assertTrue(r1.ok(PreflightFamily.ZINSTANT_NETWORK));
+        assertFalse(r1.ok(PreflightFamily.ZINSTANT_SCRIPT));
+        assertFalse(zinstantSymbols(r1));
 
         JSONObject driftedObject = validZinstant();
         driftedObject.put("script_object_methods", new JSONArray().put("getScriptContent").put("drifted"));
         SymbolPreflight.Result r2 = SymbolPreflight.inspect(
                 profileForZinstant(driftedObject), getClass().getClassLoader());
-        assertFalse(r2.zinstantScript);
-        assertFalse(r2.zinstantSymbols());
+        assertFalse(r2.ok(PreflightFamily.ZINSTANT_SCRIPT));
+        assertFalse(zinstantSymbols(r2));
 
         JSONObject wrongReturn = validZinstant();
         wrongReturn.put("script_void_methods", new JSONArray().put("getScriptContent"));
         SymbolPreflight.Result r3 = SymbolPreflight.inspect(
                 profileForZinstant(wrongReturn), getClass().getClassLoader());
-        assertFalse("non-void method listed under script_void_methods must fail", r3.zinstantScript);
+        assertFalse("non-void method listed under script_void_methods must fail", r3.ok(PreflightFamily.ZINSTANT_SCRIPT));
+    }
+
+    private static boolean zinstantSymbols(SymbolPreflight.Result result) {
+        return result.ok(PreflightFamily.ZINSTANT_NETWORK) && result.ok(PreflightFamily.ZINSTANT_SCRIPT);
     }
 }

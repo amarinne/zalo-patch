@@ -10,8 +10,8 @@ public final class ConfigSnapshotTest {
     @Test public void onlyValidOlderSnapshotsCanBeMigratedByTheModuleApp() throws Exception {
         String old = new ConfigSnapshot(Map.of("setting", "true"), "old", 4, 319).encode();
         assertNull(ConfigSnapshot.decode(old, 328));
-        assertEquals("true", ConfigSnapshot.previous(old, 328).values.get("setting"));
-        assertEquals(4, ConfigSnapshot.previous(old, 328).generation);
+        assertEquals("true", ConfigSnapshot.previous(old, 328).values().get("setting"));
+        assertEquals(4, ConfigSnapshot.previous(old, 328).generation());
         assertNull(ConfigSnapshot.previous(old, 319));
         assertNull(ConfigSnapshot.previous(old, 318));
         assertNull(ConfigSnapshot.previous("garbage", 328));
@@ -40,8 +40,8 @@ public final class ConfigSnapshotTest {
         ConfigSnapshot coldStart = ConfigSnapshot.decode(first.encode(), 319);
         frameworkMap.put("ui.hide_discovery_tab", "false");
         ConfigSnapshot second = new ConfigSnapshot(frameworkMap, "second", 2, 319);
-        assertEquals("true", coldStart.values.get("ui.hide_discovery_tab"));
-        assertEquals("false", ConfigSnapshot.decode(second.encode(), 319).values.get("ui.hide_discovery_tab"));
+        assertEquals("true", coldStart.values().get("ui.hide_discovery_tab"));
+        assertEquals("false", ConfigSnapshot.decode(second.encode(), 319).values().get("ui.hide_discovery_tab"));
         assertFalse(second.acknowledgedBy("first", 2));
         assertFalse(second.acknowledgedBy("second", 3));
         assertTrue(second.acknowledgedBy("second", 2));
@@ -64,8 +64,8 @@ public final class ConfigSnapshotTest {
                 DexKitMirror.MIRROR_CACHE_KEY, "cache JSON", DexKitMirror.MIRROR_BUDGET_KEY, "scope\n2\n100",
                 SymbolCatalogMirror.MIRROR_KEY, "compressed profile");
         ConfigSnapshot decoded = ConfigSnapshot.decode(new ConfigSnapshot(values, "state", 0, 319).encode(), 319);
-        assertEquals(values, decoded.values);
-        assertEquals(2, DexKitMirror.decodeBudget(decoded.values.get(DexKitMirror.MIRROR_BUDGET_KEY)).failures);
+        assertEquals(values, decoded.values());
+        assertEquals(2, DexKitMirror.decodeBudget(decoded.values().get(DexKitMirror.MIRROR_BUDGET_KEY)).failures());
         assertNull(ConfigSnapshot.decode(new ConfigSnapshot(values, "state", 0, 318).encode(), 319));
     }
 
@@ -92,8 +92,8 @@ public final class ConfigSnapshotTest {
         assertFalse(compact.contains("x".repeat(100)));
         ConfigSnapshot loaded = ConfigSnapshot.decodeProperty(compact, 329, rules);
         assertNotNull(loaded);
-        assertEquals(snapshot.settingsOnly().values, loaded.values);
-        assertEquals(snapshot.id, loaded.id);
+        assertEquals(snapshot.settingsOnly().values(), loaded.values());
+        assertEquals(snapshot.id(), loaded.id());
         assertNull(ConfigSnapshot.decodeProperty(compact, 329, "{}"));
         assertNull(ConfigSnapshot.decodeProperty(compact, 329, null));
     }
@@ -105,6 +105,7 @@ public final class ConfigSnapshotTest {
                 Tweaks.KEY_AUTO_TRANSLATE, "true",
                 NotificationRuleStore.MIRROR_KEY, "{}",
                 ModulePreferences.KEY_TRANSLATION_API_MIRROR, apiJson), "secret-check", 3, 410);
+        assertFalse(snapshot.toString().contains("sk-super-secret-key-9876"));
         String propEncoded = snapshot.propertySnapshot().encode();
         assertFalse(propEncoded.contains("sk-super-secret-key-9876"));
         assertFalse(propEncoded.contains(ModulePreferences.KEY_TRANSLATION_API_MIRROR));
@@ -139,11 +140,11 @@ public final class ConfigSnapshotTest {
                 Tweaks.KEY_TRANSLATE_OUTGOING_MODE, "2"), HostPackages.ZALO, 7L, 420);
         ConfigSnapshot decoded = ConfigSnapshot.decodeTranslationLive(encoded, HostPackages.ZALO, 420);
         assertNotNull(decoded);
-        assertEquals(7L, decoded.generation);
-        assertFalse(decoded.values.containsKey(Tweaks.KEY_AUTO_TRANSLATE));
-        assertFalse(decoded.values.containsKey(Tweaks.KEY_HIDE_DISCOVERY_TAB));
-        assertEquals("0", decoded.values.get(Tweaks.KEY_TRANSLATE_TRIGGER_MODE));
-        assertEquals("en,ja", decoded.values.get(Tweaks.KEY_TRANSLATE_READ_LANGS));
+        assertEquals(7L, decoded.generation());
+        assertFalse(decoded.values().containsKey(Tweaks.KEY_AUTO_TRANSLATE));
+        assertFalse(decoded.values().containsKey(Tweaks.KEY_HIDE_DISCOVERY_TAB));
+        assertEquals("0", decoded.values().get(Tweaks.KEY_TRANSLATE_TRIGGER_MODE));
+        assertEquals("en,ja", decoded.values().get(Tweaks.KEY_TRANSLATE_READ_LANGS));
         assertNull(ConfigSnapshot.decodeTranslationLive(encoded, "com.zing.zalo.clone", 420));
         assertNull(ConfigSnapshot.decodeTranslationLive(encoded, HostPackages.ZALO, 421));
     }

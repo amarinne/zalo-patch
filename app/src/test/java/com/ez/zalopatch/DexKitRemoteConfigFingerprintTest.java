@@ -14,83 +14,83 @@ import static org.junit.Assert.assertTrue;
 public final class DexKitRemoteConfigFingerprintTest {
     @Test
     public void oneSharedExactReaderResolves() {
-        DexKitRemoteConfigFingerprint.Callee reader = reader("cfg.Reader", "read");
-        DexKitRemoteConfigFingerprint.Resolution resolution =
+        DexMethod reader = reader("cfg.Reader", "read");
+        DexMatch<DexMethod> resolution =
                 DexKitRemoteConfigFingerprint.evaluate(
                         Collections.singletonList(caller(reader)),
                         Collections.singletonList(caller(reader)));
-        assertEquals("resolved", resolution.status);
-        assertEquals("cfg.Reader#read", resolution.symbol);
+        assertEquals("resolved", resolution.status());
+        assertEquals("cfg.Reader#read", resolution.get().identity());
     }
 
     @Test
     public void repeatedCallsToTheSameReaderRemainUnique() {
-        DexKitRemoteConfigFingerprint.Callee reader = reader("cfg.Reader", "read");
-        DexKitRemoteConfigFingerprint.Resolution resolution =
+        DexMethod reader = reader("cfg.Reader", "read");
+        DexMatch<DexMethod> resolution =
                 DexKitRemoteConfigFingerprint.evaluate(
                         Arrays.asList(caller(reader), caller(reader)),
                         Arrays.asList(caller(reader), caller(reader)));
-        assertEquals("resolved", resolution.status);
+        assertEquals("resolved", resolution.status());
     }
 
     @Test
     public void separateReadersDoNotResolveByUnion() {
-        DexKitRemoteConfigFingerprint.Resolution resolution =
+        DexMatch<DexMethod> resolution =
                 DexKitRemoteConfigFingerprint.evaluate(
                         Collections.singletonList(caller(reader("story.Reader", "read"))),
                         Collections.singletonList(caller(reader("community.Reader", "read"))));
-        assertEquals("no_shared_reader", resolution.status);
-        assertEquals("", resolution.symbol);
+        assertEquals("no_shared_reader", resolution.status());
+        assertFalse(resolution.resolved());
     }
 
     @Test
     public void multipleSharedReadersAreAmbiguous() {
-        DexKitRemoteConfigFingerprint.Callee first = reader("cfg.First", "read");
-        DexKitRemoteConfigFingerprint.Callee second = reader("cfg.Second", "read");
-        List<DexKitRemoteConfigFingerprint.CallerHit> both =
+        DexMethod first = reader("cfg.First", "read");
+        DexMethod second = reader("cfg.Second", "read");
+        List<DexMethod> both =
                 Collections.singletonList(caller(first, second));
-        DexKitRemoteConfigFingerprint.Resolution resolution =
+        DexMatch<DexMethod> resolution =
                 DexKitRemoteConfigFingerprint.evaluate(both, both);
-        assertEquals("ambiguous_shared_readers", resolution.status);
-        assertEquals("", resolution.symbol);
+        assertEquals("ambiguous_shared_readers", resolution.status());
+        assertFalse(resolution.resolved());
     }
 
     @Test
     public void readerMustBeSharedByEveryExactKeyCaller() {
-        DexKitRemoteConfigFingerprint.Callee first = reader("cfg.First", "read");
-        DexKitRemoteConfigFingerprint.Callee second = reader("cfg.Second", "read");
-        DexKitRemoteConfigFingerprint.Resolution resolution =
+        DexMethod first = reader("cfg.First", "read");
+        DexMethod second = reader("cfg.Second", "read");
+        DexMatch<DexMethod> resolution =
                 DexKitRemoteConfigFingerprint.evaluate(
                         Arrays.asList(caller(first), caller(second)),
                         Collections.singletonList(caller(first)));
-        assertEquals("no_shared_reader", resolution.status);
-        assertEquals("", resolution.symbol);
+        assertEquals("no_shared_reader", resolution.status());
+        assertFalse(resolution.resolved());
     }
 
     @Test
     public void aCallerWithoutReaderEvidenceCannotEstablishUniqueness() {
-        DexKitRemoteConfigFingerprint.Callee reader = reader("cfg.Reader", "read");
+        DexMethod reader = reader("cfg.Reader", "read");
         assertEquals("no_shared_reader", DexKitRemoteConfigFingerprint.evaluate(
                 Arrays.asList(caller(reader), caller()),
-                Collections.singletonList(caller(reader))).status);
+                Collections.singletonList(caller(reader))).status());
     }
 
     @Test
     public void readerShapeMustBeStaticIntStringInt() {
-        DexKitRemoteConfigFingerprint.Callee wrongReturn = new DexKitRemoteConfigFingerprint.Callee(
+        DexMethod wrongReturn = new DexMethod(
                 "cfg.Reader", "wrongReturn", "long",
                 Arrays.asList("java.lang.String", "int"), true);
-        DexKitRemoteConfigFingerprint.Callee wrongParameters = new DexKitRemoteConfigFingerprint.Callee(
+        DexMethod wrongParameters = new DexMethod(
                 "cfg.Reader", "wrongParameters", "int",
                 Arrays.asList("int", "java.lang.String"), true);
-        DexKitRemoteConfigFingerprint.Callee instance = new DexKitRemoteConfigFingerprint.Callee(
+        DexMethod instance = new DexMethod(
                 "cfg.Reader", "instance", "int",
                 Arrays.asList("java.lang.String", "int"), false);
-        DexKitRemoteConfigFingerprint.Resolution resolution =
+        DexMatch<DexMethod> resolution =
                 DexKitRemoteConfigFingerprint.evaluate(
                         Collections.singletonList(caller(wrongReturn, wrongParameters, instance)),
                         Collections.singletonList(caller(wrongReturn, wrongParameters, instance)));
-        assertEquals("no_shared_reader", resolution.status);
+        assertEquals("no_shared_reader", resolution.status());
     }
 
     @Test
@@ -111,9 +111,9 @@ public final class DexKitRemoteConfigFingerprintTest {
     @Test
     public void readerAnchorsUseTheExistingClassAndMethodVocabulary() {
         assertEquals(DexKitAnchors.Kind.CLASS,
-                DexKitAnchors.find(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS).kind);
+                DexKitAnchors.find(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS).kind());
         assertEquals(DexKitAnchors.Kind.METHOD,
-                DexKitAnchors.find(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD).kind);
+                DexKitAnchors.find(DexKitRemoteConfigFingerprint.ANCHOR_READER_METHOD).kind());
         assertTrue(DexKitAnchors.validDescriptor(
                 DexKitAnchors.find(DexKitRemoteConfigFingerprint.ANCHOR_READER_CLASS),
                 "cfg.Reader"));
@@ -122,14 +122,14 @@ public final class DexKitRemoteConfigFingerprintTest {
                 "read"));
     }
 
-    private static DexKitRemoteConfigFingerprint.CallerHit caller(
-            DexKitRemoteConfigFingerprint.Callee... callees) {
-        return new DexKitRemoteConfigFingerprint.CallerHit(
-                "cfg.KeySite", "load", Arrays.asList(callees));
+    private static DexMethod caller(
+            DexMethod... callees) {
+        return new DexMethod("cfg.KeySite", "load", "int", List.of(), false)
+                .withInvoked(Arrays.asList(callees));
     }
 
-    private static DexKitRemoteConfigFingerprint.Callee reader(String owner, String method) {
-        return new DexKitRemoteConfigFingerprint.Callee(owner, method, "int",
+    private static DexMethod reader(String owner, String method) {
+        return new DexMethod(owner, method, "int",
                 Arrays.asList("java.lang.String", "int"), true);
     }
 }

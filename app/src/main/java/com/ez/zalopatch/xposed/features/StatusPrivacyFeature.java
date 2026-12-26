@@ -41,12 +41,7 @@ public final class StatusPrivacyFeature extends Feature {
      * {@code XpReflect.getIntField}: first declared field with this name walking up the
      * hierarchy. Batch elements may be subclasses, so the key includes the runtime class.
      */
-    private static final Map<String, Field> ACK_TYPE_FIELDS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> ACK_TYPE_FIELD_MISSES =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final Map<String, Method> TRANSPORT_COMPLETIONS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> TRANSPORT_COMPLETION_MISSES =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private static final XpReflect.MemberCache<Method> TRANSPORT_COMPLETIONS = new XpReflect.MemberCache<>();
     /** Last single-route ack, for the debug probe to re-read through the cached handle. */
     private static volatile WeakReference<Object> LAST_ACK = new WeakReference<>(null);
     /** Scoped bypass token for explicit user-triggered "Mark as read" taps. */
@@ -139,7 +134,7 @@ public final class StatusPrivacyFeature extends Feature {
         String transportClass = schema.string("symbols.chat.seen_transport_class", "");
         String transportSeen = schema.string("symbols.chat.seen_transport_seen_method", "");
         String transportMarker = schema.string("symbols.chat.seen_transport_marker_method", "");
-        String target = "source=" + schema.source + " "
+        String target = "source=" + schema.source() + " "
                 + managerClass + "#" + singleMethod + "/" + batchMethod
                 + " + " + repositoryClass + "#" + directMethod;
 
@@ -261,15 +256,15 @@ public final class StatusPrivacyFeature extends Feature {
                         StatusPrivacyAckFilter.Result filtered =
                                 StatusPrivacyAckFilter.filterTransportSeenBatch(
                                         rawList, ownerReader, MANUAL_READ_BYPASS);
-                        if (filtered.droppedSeen == 0) {
+                        if (filtered.droppedSeen() == 0) {
                             return;
                         }
-                        rememberBlockedSeen(filtered.droppedSeenEntries, ownerField);
-                        if (filtered.kept.isEmpty()) {
+                        rememberBlockedSeen(filtered.droppedSeenEntries(), ownerField);
+                        if (filtered.kept().isEmpty()) {
                             completeTransport(param.args[4]);
                             param.setResult(null);
                         } else {
-                            param.args[0] = filtered.kept;
+                            param.args[0] = filtered.kept();
                         }
                         SelfCheckRegistry.incrementHit(FEATURE_SEEN,
                                 transportClass + "#" + seenMethod,
@@ -298,10 +293,10 @@ public final class StatusPrivacyFeature extends Feature {
                         StatusPrivacyAckFilter.Result filtered =
                                 StatusPrivacyAckFilter.filterTransportSeenBatch(
                                         rawList, ownerReader, MANUAL_READ_BYPASS);
-                        if (filtered.droppedSeen == 0) {
+                        if (filtered.droppedSeen() == 0) {
                             return;
                         }
-                        rememberBlockedSeen(filtered.droppedSeenEntries, ownerField);
+                        rememberBlockedSeen(filtered.droppedSeenEntries(), ownerField);
                         param.args[1] = Boolean.FALSE;
                         SelfCheckRegistry.incrementHit(FEATURE_SEEN,
                                 transportClass + "#" + seenMethod,
@@ -384,14 +379,8 @@ public final class StatusPrivacyFeature extends Feature {
     private static void completeTransport(Object callback) throws Exception {
         if (callback == null) return;
         Class<?> type = callback.getClass();
-        String key = type.getName();
-        if (TRANSPORT_COMPLETION_MISSES.contains(key)) return;
-        Method completion = TRANSPORT_COMPLETIONS.get(key);
-        if (completion == null) {
-            completion = completionMethod(type);
-            if (completion == null) return;
-            TRANSPORT_COMPLETIONS.put(key, completion);
-        }
+        Method completion = TRANSPORT_COMPLETIONS.get(type.getName(), () -> completionMethod(type));
+        if (completion == null) return;
         completion.invoke(callback, new org.json.JSONObject());
     }
 
@@ -402,14 +391,10 @@ public final class StatusPrivacyFeature extends Feature {
                 if (candidate.getParameterCount() != 1
                         || candidate.getParameterTypes()[0] != Object.class
                         || candidate.getReturnType() != Void.TYPE) continue;
-                if (found != null && !found.equals(candidate)) {
-                    TRANSPORT_COMPLETION_MISSES.add(type.getName());
-                    return null;
-                }
+                if (found != null && !found.equals(candidate)) return null;
                 found = candidate;
             }
         }
-        if (found == null) TRANSPORT_COMPLETION_MISSES.add(type.getName());
         return found;
     }
 
@@ -421,69 +406,63 @@ public final class StatusPrivacyFeature extends Feature {
         String hookTag = blockSeen ? FEATURE_SEEN : FEATURE_DELIVERY;
         XpHooks.findAndHookMethod(hookTag, managerClass, classLoader, singleMethod,
                 new Class<?>[]{ackType},
-                new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        try {
-                            Object ack = param.args[0];
-                            LAST_ACK = new WeakReference<>(ack);
-                            int type = ackTypeOf(ack, typeField);
-                            if (blockSeen && type == SEEN_ACK_TYPE
-                                    && !StatusPrivacyAckFilter.isBypassed(
-                                    ack, ownerReader, MANUAL_READ_BYPASS)) {
-                                rememberBlockedSeenEntry(ack, ownerField);
-                                param.setResult(null);
-                                SelfCheckRegistry.incrementHit(FEATURE_SEEN,
-                                        managerClass + "#" + singleMethod,
-                                        "blocked queued seen acknowledgement");
-                                SelfCheckRegistry.incrementHit(FEATURE_SEEN + ".queued",
-                                        managerClass + "#" + singleMethod, "blocked seen type 3");
-                                return;
-                            }
-                            if (blockDelivery && type == DELIVERY_ACK_TYPE) {
-                                param.setResult(null);
-                                SelfCheckRegistry.incrementHit(FEATURE_DELIVERY,
-                                        managerClass + "#" + singleMethod,
-                                        "blocked queued delivery acknowledgement");
-                            }
-                        } catch (Throwable ignored) {
+                param -> {
+                    try {
+                        Object ack = param.args[0];
+                        LAST_ACK = new WeakReference<>(ack);
+                        int type = ackTypeOf(ack, typeField);
+                        if (blockSeen && type == SEEN_ACK_TYPE
+                                && !StatusPrivacyAckFilter.isBypassed(
+                                ack, ownerReader, MANUAL_READ_BYPASS)) {
+                            rememberBlockedSeenEntry(ack, ownerField);
+                            param.setResult(null);
+                            SelfCheckRegistry.incrementHit(FEATURE_SEEN,
+                                    managerClass + "#" + singleMethod,
+                                    "blocked queued seen acknowledgement");
+                            SelfCheckRegistry.incrementHit(FEATURE_SEEN + ".queued",
+                                    managerClass + "#" + singleMethod, "blocked seen type 3");
+                            return;
                         }
+                        if (blockDelivery && type == DELIVERY_ACK_TYPE) {
+                            param.setResult(null);
+                            SelfCheckRegistry.incrementHit(FEATURE_DELIVERY,
+                                    managerClass + "#" + singleMethod,
+                                    "blocked queued delivery acknowledgement");
+                        }
+                    } catch (Throwable ignored) {
                     }
                 }, null);
         XpHooks.findAndHookMethod(hookTag, managerClass, classLoader, batchMethod,
                 new Class<?>[]{ArrayList.class},
-                new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        @SuppressWarnings("unchecked")
-                        List<Object> batch = (List<Object>) param.args[0];
-                        StatusPrivacyAckFilter.Result filtered =
-                                StatusPrivacyAckFilter.filterAckTypes(batch, blockSeen,
-                                        blockDelivery, entry -> ackTypeOf(entry, typeField),
-                                        ownerReader, MANUAL_READ_BYPASS);
-                        if (filtered.dropped == 0) {
-                            return;
-                        }
-                        if (filtered.droppedSeen > 0) {
-                            rememberBlockedSeen(filtered.droppedSeenEntries, ownerField);
-                            SelfCheckRegistry.incrementHit(FEATURE_SEEN,
-                                    managerClass + "#" + batchMethod,
-                                    "blocked " + filtered.droppedSeen
-                                            + " queued seen acknowledgement(s)");
-                            SelfCheckRegistry.incrementHit(FEATURE_SEEN + ".queued",
-                                    managerClass + "#" + batchMethod, "blocked seen type 3");
-                        }
-                        if (filtered.droppedDelivery > 0) {
-                            SelfCheckRegistry.incrementHit(FEATURE_DELIVERY,
-                                    managerClass + "#" + batchMethod,
-                                    "blocked " + filtered.droppedDelivery
-                                            + " queued delivery acknowledgement(s)");
-                        }
-                        if (filtered.kept.isEmpty()) {
-                            param.setResult(null);
-                        } else {
-                            param.args[0] = filtered.kept;
-                        }
+                param -> {
+                    @SuppressWarnings("unchecked")
+                    List<Object> batch = (List<Object>) param.args[0];
+                    StatusPrivacyAckFilter.Result filtered =
+                            StatusPrivacyAckFilter.filterAckTypes(batch, blockSeen,
+                                    blockDelivery, entry -> ackTypeOf(entry, typeField),
+                                    ownerReader, MANUAL_READ_BYPASS);
+                    if (filtered.dropped() == 0) {
+                        return;
+                    }
+                    if (filtered.droppedSeen() > 0) {
+                        rememberBlockedSeen(filtered.droppedSeenEntries(), ownerField);
+                        SelfCheckRegistry.incrementHit(FEATURE_SEEN,
+                                managerClass + "#" + batchMethod,
+                                "blocked " + filtered.droppedSeen()
+                                        + " queued seen acknowledgement(s)");
+                        SelfCheckRegistry.incrementHit(FEATURE_SEEN + ".queued",
+                                managerClass + "#" + batchMethod, "blocked seen type 3");
+                    }
+                    if (filtered.droppedDelivery() > 0) {
+                        SelfCheckRegistry.incrementHit(FEATURE_DELIVERY,
+                                managerClass + "#" + batchMethod,
+                                "blocked " + filtered.droppedDelivery()
+                                        + " queued delivery acknowledgement(s)");
+                    }
+                    if (filtered.kept().isEmpty()) {
+                        param.setResult(null);
+                    } else {
+                        param.args[0] = filtered.kept();
                     }
                 }, null);
     }
@@ -494,32 +473,29 @@ public final class StatusPrivacyFeature extends Feature {
         String hookTag = blockSeen ? FEATURE_SEEN : FEATURE_DELIVERY;
         XpHooks.findAndHookMethod(hookTag, repositoryClass, classLoader, directMethod,
                 new Class<?>[]{List.class, boolean.class, boolean.class, boolean.class},
-                new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        boolean seenFlag = Boolean.TRUE.equals(param.args[3]);
-                        if (!StatusPrivacyAckFilter.shouldBlockDirectAck(
-                                seenFlag, blockSeen, blockDelivery)) {
+                param -> {
+                    boolean seenFlag = Boolean.TRUE.equals(param.args[3]);
+                    if (!StatusPrivacyAckFilter.shouldBlockDirectAck(
+                            seenFlag, blockSeen, blockDelivery)) {
+                        return;
+                    }
+                    if (seenFlag && param.args[0] instanceof List<?> list) {
+                        if (allBypassed(list, ownerReader)) {
                             return;
                         }
-                        if (seenFlag && param.args[0] instanceof List<?> list) {
-                            if (allBypassed(list, ownerReader)) {
-                                return;
-                            }
-                            rememberBlockedSeen(list, ownerField);
-                        }
-                        param.setResult(null);
-                        if (seenFlag) {
-                            SelfCheckRegistry.incrementHit(FEATURE_SEEN,
-                                    repositoryClass + "#" + directMethod,
-                                    "blocked direct seen acknowledgement");
-                            SelfCheckRegistry.incrementHit(FEATURE_SEEN + ".direct",
-                                    repositoryClass + "#" + directMethod, "blocked seen=true");
-                        } else {
-                            SelfCheckRegistry.incrementHit(FEATURE_DELIVERY,
-                                    repositoryClass + "#" + directMethod,
-                                    "blocked direct delivery acknowledgement");
-                        }
+                        rememberBlockedSeen(list, ownerField);
+                    }
+                    param.setResult(null);
+                    if (seenFlag) {
+                        SelfCheckRegistry.incrementHit(FEATURE_SEEN,
+                                repositoryClass + "#" + directMethod,
+                                "blocked direct seen acknowledgement");
+                        SelfCheckRegistry.incrementHit(FEATURE_SEEN + ".direct",
+                                repositoryClass + "#" + directMethod, "blocked seen=true");
+                    } else {
+                        SelfCheckRegistry.incrementHit(FEATURE_DELIVERY,
+                                repositoryClass + "#" + directMethod,
+                                "blocked direct delivery acknowledgement");
                     }
                 }, null);
     }
@@ -722,7 +698,7 @@ public final class StatusPrivacyFeature extends Feature {
         if (resolvedField == null || resolvedField.isEmpty()) {
             resolvedField = DexKitChatFingerprint.ackOwnerField(ack.getClass());
         }
-        Field field = ackTypeFieldFor(ack.getClass(), resolvedField);
+        Field field = XpReflect.cachedField(ack.getClass(), resolvedField);
         if (field == null) {
             return "";
         }
@@ -737,7 +713,7 @@ public final class StatusPrivacyFeature extends Feature {
      * surrounding fail-soft behavior (pass the ack through) is unchanged.
      */
     private static int ackTypeOf(Object ack, String typeField) throws Throwable {
-        Field field = ackTypeFieldFor(ack == null ? null : ack.getClass(), typeField);
+        Field field = XpReflect.cachedField(ack == null ? null : ack.getClass(), typeField);
         if (field == null) {
             throw new NoSuchFieldException(
                     (ack == null ? "<null>" : ack.getClass().getName())
@@ -746,81 +722,29 @@ public final class StatusPrivacyFeature extends Feature {
         return field.getInt(ack);
     }
 
-    private static Field ackTypeFieldFor(Class<?> owner, String typeField) {
-        if (owner == null || typeField == null || typeField.isEmpty()) {
-            return null;
-        }
-        String key = owner.getName() + "#" + typeField;
-        Field hit = ACK_TYPE_FIELDS.get(key);
-        if (hit != null) {
-            return hit;
-        }
-        if (ACK_TYPE_FIELD_MISSES.contains(key)) {
-            return null;
-        }
-        Field found = null;
-        for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
-            for (Field candidate : current.getDeclaredFields()) {
-                if (typeField.equals(candidate.getName())) {
-                    found = candidate;
-                    break;
-                }
-            }
-            if (found != null) {
-                break;
-            }
-        }
-        if (found == null) {
-            ACK_TYPE_FIELD_MISSES.add(key);
-            return null;
-        }
-        found.setAccessible(true);
-        ACK_TYPE_FIELDS.put(key, found);
-        return found;
-    }
-
     /**
      * Debug-only probe: resolves the ack type field against the live obfuscated class
      * and, when hook traffic has cached an ack instance, re-reads it through the same
      * cached handle the hot path uses. Reports on the existing queued row (no new ID).
      */
     private void hookBehaveProbe() throws Throwable {
-        Context context = HookConfig.resolveFallbackContextForHooks();
-        if (context == null) {
-            throw new IllegalStateException("application context unavailable");
-        }
         SymbolProfile schema = SymbolSchema.activeForHooks(
                 HookConfig.resolveModuleContextForHooks());
         String ackClass = schema.string("symbols.chat.seen_ack_class", "");
         String typeField = schema.string("symbols.chat.seen_ack_type_field", "");
-        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
-            @Override
-            public void onReceive(Context ignored, android.content.Intent intent) {
-                if (!HookConfig.isDebugCurrentlyEnabled() || intent == null
-                        || !BEHAVE_ACTION.equals(intent.getAction())) {
-                    return;
+        onDebugBroadcast(BEHAVE_ACTION, intent -> {
+            Field handle = XpReflect.cachedField(XpReflect.findClassIfExists(ackClass, classLoader), typeField);
+            Object last = LAST_ACK.get();
+            String detail = handle == null ? "shape=missing" : "shape=found traffic=none";
+            if (handle != null && last != null) {
+                try {
+                    detail = "shape=found traffic=value=" + handle.getInt(last);
+                } catch (Throwable throwable) {
+                    detail = "shape=found traffic=unreadable";
                 }
-                Class<?> type = XpReflect.findClassIfExists(ackClass, classLoader);
-                Field handle = ackTypeFieldFor(type, typeField);
-                Object last = LAST_ACK.get();
-                String detail;
-                if (handle == null) {
-                    detail = "shape=missing";
-                } else if (last == null) {
-                    detail = "shape=found traffic=none";
-                } else {
-                    try {
-                        detail = "shape=found traffic=value=" + handle.getInt(last);
-                    } catch (Throwable throwable) {
-                        detail = "shape=found traffic=unreadable";
-                    }
-                }
-                SelfCheckRegistry.markSuppressed(FEATURE_SEEN + ".queued", "behave:seen", detail);
             }
-        };
-        androidx.core.content.ContextCompat.registerReceiver(context, receiver,
-                new android.content.IntentFilter(BEHAVE_ACTION),
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
+            SelfCheckRegistry.markSuppressed(FEATURE_SEEN + ".queued", "behave:seen", detail);
+        });
     }
 
     private void installTypingBlock() {
@@ -845,22 +769,19 @@ public final class StatusPrivacyFeature extends Feature {
         String method = schema.string("symbols.chat.send_typing_method", "");
         final String ownerName = typingClass;
         runGuarded("typing-status block", FEATURE_TYPING,
-                "source=" + schema.source + " " + ownerName + "#" + method, () -> {
+                "source=" + schema.source() + " " + ownerName + "#" + method, () -> {
                     Class<?> owner = XpReflect.findClass(ownerName, classLoader);
                     Method targetMethod =
                             DexKitChatFingerprint.typingMethod(owner, method, splitOwner);
                     if (targetMethod == null) {
                         throw new NoSuchMethodException(ownerName + "#" + method);
                     }
-                    XpHooks.hookMethod(FEATURE_TYPING, targetMethod, new XpHooks.Before() {
-                        @Override
-                        public void before(XpHooks.HookParam param) {
-                            param.setResult(null);
-                            SelfCheckRegistry.incrementHit(
-                                    FEATURE_TYPING,
-                                    ownerName + "#" + method,
-                                    "blocked typing indicator send");
-                        }
+                    XpHooks.hookMethod(FEATURE_TYPING, targetMethod, (XpHooks.Before) param -> {
+                        param.setResult(null);
+                        SelfCheckRegistry.incrementHit(
+                                FEATURE_TYPING,
+                                ownerName + "#" + method,
+                                "blocked typing indicator send");
                     });
                 });
     }

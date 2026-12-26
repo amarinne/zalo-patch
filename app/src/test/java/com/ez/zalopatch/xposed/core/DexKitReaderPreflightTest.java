@@ -23,8 +23,9 @@ public final class DexKitReaderPreflightTest {
         SymbolProfile profile = SymbolSchema.dexkitOverlayForHooks(DexKitOverlay.buildProfile(
                 99, "a".repeat(64), "b".repeat(64),
                 DexKitOverlay.compose(null, null, anchors, "", ""), "static-verified"), 99);
-        return DexKitOverlayPreflight.familyStates(profile, getClass().getClassLoader(),
-                anchors, null).passcode;
+        ClassLoader loader = getClass().getClassLoader();
+        return DexKitOverlayPreflight.armedFamilies(SymbolPreflight.inspect(profile, loader), profile,
+                loader, anchors, null).contains(PreflightFamily.PASSCODE_GRACE);
     }
 
     @Test

@@ -154,7 +154,7 @@ public final class EmbeddedConfig {
             if (!SettingsTransaction.canPublish(prefs)) return false;
             try {
                 Map<String, String> values = new TreeMap<>();
-                Tweaks.ALL.stream().filter(s -> Tweaks.isLiveTranslationKey(s.key())).forEach(s -> values.put(s.key(), readSettingAsString(prefs, s)));
+                Tweaks.ALL.stream().filter(s -> Tweaks.isLiveTranslationKey(s.key())).forEach(s -> values.put(s.key(), SettingsChanges.savedValue(prefs, s)));
                 values.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR, prefs.getString(ModulePreferences.KEY_TRANSLATION_API_PREF, null));
                 return writeAtomicFile(dir, TRANSLATION_LIVE_FILE_NAME, ConfigSnapshot.encodeTranslationLive(
                         values, safe.getPackageName(), prefs.getLong(ModulePreferences.KEY_SETTINGS_GENERATION, 0L), BuildConfig.VERSION_CODE));
@@ -167,12 +167,6 @@ public final class EmbeddedConfig {
         File dir = storeDir(safe);
         return (safe == null || dir == null) ? null : ConfigSnapshot.decodeTranslationLive(
                 readFileUtf8(new File(dir, TRANSLATION_LIVE_FILE_NAME)), safe.getPackageName(), BuildConfig.VERSION_CODE);
-    }
-
-    private static String readSettingAsString(SharedPreferences prefs, Tweaks.SettingDef setting) {
-        if (setting instanceof Tweaks.IntChoice c) return String.valueOf(c.coerce(prefs.getInt(c.key(), c.defaultValue())));
-        if (setting instanceof Tweaks.StringSetting s) return s.normalize(prefs.getString(s.key(), s.defaultValue()));
-        return String.valueOf(prefs.getBoolean(setting.key(), false));
     }
 
     public static boolean canPublish(Context context) {
@@ -254,7 +248,7 @@ public final class EmbeddedConfig {
 
     private static ConfigSnapshot migratePriorPublishedSnapshot(File dir, ConfigSnapshot fallbackPrior) {
         synchronized (LOCK) {
-            try (FileLockLease lock = acquireBlockingLock(dir, SNAPSHOT_LOCK_FILE_NAME)) {
+            try (ScanLease lock = acquireLock(dir, SNAPSHOT_LOCK_FILE_NAME, true)) {
                 if (lock == null) {
                     return null;
                 }
@@ -280,19 +274,19 @@ public final class EmbeddedConfig {
                         values.put(setting.key(), "false");
                         continue;
                     }
-                    String prior = previous.values.get(setting.key());
+                    String prior = previous.values().get(setting.key());
                     values.put(setting.key(),
                             prior != null ? prior : String.valueOf(setting.defaultValue()));
                 }
-                String rules = previous.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR);
+                String rules = previous.values().get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR);
                 values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
                         rules != null ? rules
                                 : NotificationRuleStore.encode(NotificationRuleStore.RuleSet.empty()));
-                String api = previous.values.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR);
+                String api = previous.values().get(ModulePreferences.KEY_TRANSLATION_API_MIRROR);
                 values.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR,
                         api != null ? api : TranslationApiConfig.encode(TranslationApiConfig.empty()));
                 ConfigSnapshot upgraded = new ConfigSnapshot(
-                        values, previous.id, previous.generation, BuildConfig.VERSION_CODE);
+                        values, previous.id(), previous.generation(), BuildConfig.VERSION_CODE);
                 String encoded = upgraded.encode();
                 if (!writeAtomicFile(dir, SNAPSHOT_FILE_NAME, encoded)) {
                     return null;
@@ -323,7 +317,7 @@ public final class EmbeddedConfig {
             if (!SettingsTransaction.canPublish(prefs)) {
                 return false;
             }
-            try (FileLockLease lock = acquireBlockingLock(dir, SNAPSHOT_LOCK_FILE_NAME)) {
+            try (ScanLease lock = acquireLock(dir, SNAPSHOT_LOCK_FILE_NAME, true)) {
                 if (lock == null) {
                     return false;
                 }
@@ -334,14 +328,11 @@ public final class EmbeddedConfig {
                         values.put(setting.key(), "false");
                         continue;
                     }
-                    values.put(setting.key(), readSettingAsString(prefs, setting));
+                    values.put(setting.key(), SettingsChanges.savedValue(prefs, setting));
                 }
-                String rulesRaw = prefs.getString(ModulePreferences.KEY_NOTIFICATION_RULES_PREF, null);
-                values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
-                        NotificationRuleStore.encode(NotificationRuleStore.resolve(null, rulesRaw)));
-                String apiRaw = prefs.getString(ModulePreferences.KEY_TRANSLATION_API_PREF, null);
-                values.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR,
-                        TranslationApiConfig.encode(TranslationApiConfig.decode(apiRaw)));
+                SettingsChanges.putPayloads(values,
+                        prefs.getString(ModulePreferences.KEY_NOTIFICATION_RULES_PREF, null),
+                        prefs.getString(ModulePreferences.KEY_TRANSLATION_API_PREF, null));
                 String id = UUID.randomUUID().toString();
                 ConfigSnapshot snapshot = new ConfigSnapshot(
                         values, id, generation, BuildConfig.VERSION_CODE);
@@ -352,7 +343,7 @@ public final class EmbeddedConfig {
                 // Read-back verification ensures disk persistence before closing Zalo.
                 String readBack = readFileUtf8(new File(dir, SNAPSHOT_FILE_NAME));
                 ConfigSnapshot verified = ConfigSnapshot.decode(readBack, BuildConfig.VERSION_CODE);
-                return verified != null && id.equals(verified.id);
+                return verified != null && id.equals(verified.id());
             } catch (Exception ignored) {
                 return false;
             }
@@ -362,7 +353,7 @@ public final class EmbeddedConfig {
     /** Returns the published snapshot ID on disk (empty if none published yet). */
     public static String publishedSnapshotId(Context context) {
         ConfigSnapshot snapshot = readPublishedSnapshot(context);
-        return snapshot == null ? "" : snapshot.id;
+        return snapshot == null ? "" : snapshot.id();
     }
 
     public static boolean isCompanionOnlyKey(String key) {
@@ -381,48 +372,9 @@ public final class EmbeddedConfig {
         }
         Map<String, String> baseline = loadedValues == null ? Collections.emptyMap() : loadedValues;
         synchronized (LOCK) {
-            boolean translationActive = "true".equalsIgnoreCase(baseline.get(Tweaks.KEY_AUTO_TRANSLATE));
-            int count = 0;
-            for (Tweaks.SettingDef setting : Tweaks.ALL) {
-                if (!setting.requiresRestart() || isCompanionOnlyKey(setting.key())
-                        || (translationActive && Tweaks.isLiveTranslationKey(setting.key()))) {
-                    continue;
-                }
-                String saved = setting instanceof Tweaks.Toggle
-                        ? String.valueOf(getBoolean(safe, setting.key()))
-                        : (setting instanceof Tweaks.StringSetting
-                        ? getString(safe, setting.key())
-                        : String.valueOf(getInt(safe, setting.key())));
-                String loaded = baseline.getOrDefault(
-                        setting.key(), String.valueOf(setting.defaultValue()));
-                if (!saved.equals(loaded)) {
-                    count++;
-                }
-            }
-            try {
-                String savedRules = NotificationRuleStore.encode(loadRules(safe));
-                String loadedRules = NotificationRuleStore.encode(NotificationRuleStore.decode(
-                        baseline.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR)));
-                if (!savedRules.equals(loadedRules)) {
-                    count++;
-                }
-            } catch (Exception invalid) {
-                count++;
-            }
-            if (!translationActive) {
-                try {
-                    String savedApi = TranslationApiConfig.encode(
-                            TranslationApiConfig.decode(loadTranslationApiRaw(safe)));
-                    String loadedApi = TranslationApiConfig.encode(TranslationApiConfig.decode(
-                            baseline.get(ModulePreferences.KEY_TRANSLATION_API_MIRROR)));
-                    if (!savedApi.equals(loadedApi)) {
-                        count++;
-                    }
-                } catch (Exception invalid) {
-                    count++;
-                }
-            }
-            return count;
+            return SettingsChanges.differences(tweaksPrefs(safe), baseline,
+                    setting -> isCompanionOnlyKey(setting.key()),
+                    raw -> TranslationApiConfig.encode(TranslationApiConfig.decode(raw)));
         }
     }
 
@@ -451,7 +403,7 @@ public final class EmbeddedConfig {
         if (!save(safe, updates)) {
             throw new IOException("Preference write failed");
         }
-        return backup.settings.size() + (backup.hasRules ? backup.rules.total() : 0);
+        return backup.settings().size() + (backup.hasRules() ? backup.rules().total() : 0);
     }
 
     public static boolean resetAll(Context context) {
@@ -495,19 +447,23 @@ public final class EmbeddedConfig {
                 .putString(KEY_LANGUAGE, isSupportedOverride(language) ? language : LANGUAGE_SYSTEM).commit();
     }
 
-    /** Non-blocking cross-process file lock for cold DexKit scans in HOST mode. */
+    /** A held cross-process file lock; closing it releases the lock. */
     public static final class ScanLease implements AutoCloseable {
-        private final FileLockLease delegate;
+        private final RandomAccessFile raf;
+        private final FileLock lock;
 
-        ScanLease(FileLockLease delegate) {
-            this.delegate = delegate;
+        ScanLease(RandomAccessFile raf, FileLock lock) {
+            this.raf = raf;
+            this.lock = lock;
         }
 
         @Override
         public void close() {
-            if (delegate != null) {
-                delegate.close();
+            try {
+                if (lock.isValid()) lock.release();
+            } catch (Throwable ignored) {
             }
+            closeQuietly(raf);
         }
     }
 
@@ -516,12 +472,7 @@ public final class EmbeddedConfig {
      * it or the host store directory is unavailable).
      */
     public static ScanLease tryClaimDexKitScanLock(Context context) {
-        File dir = storeDir(context);
-        if (dir == null) {
-            return null;
-        }
-        FileLockLease lease = tryAcquireNonBlockingLock(dir, DEXKIT_LOCK_FILE_NAME);
-        return lease == null ? null : new ScanLease(lease);
+        return acquireLock(storeDir(context), DEXKIT_LOCK_FILE_NAME, false);
     }
 
     public static String readDexKitCache(Context context) {
@@ -568,70 +519,20 @@ public final class EmbeddedConfig {
         return fileRemoved;
     }
 
-    private static final class FileLockLease implements AutoCloseable {
-        private final RandomAccessFile raf;
-        private final FileLock lock;
-
-        FileLockLease(RandomAccessFile raf, FileLock lock) {
-            this.raf = raf;
-            this.lock = lock;
-        }
-
-        @Override
-        public void close() {
-            try {
-                if (lock != null && lock.isValid()) {
-                    lock.release();
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                if (raf != null) {
-                    raf.close();
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static FileLockLease acquireBlockingLock(File dir, String lockFileName) {
+    private static ScanLease acquireLock(File dir, String lockFileName, boolean wait) {
         if (dir == null || (!dir.exists() && !dir.mkdirs())) {
             return null;
         }
-        File lockFile = new File(dir, lockFileName);
         RandomAccessFile raf = null;
         try {
-            raf = new RandomAccessFile(lockFile, "rw");
-            FileLock lock = raf.getChannel().lock();
-            if (lock == null) {
-                raf.close();
-                return null;
-            }
-            return new FileLockLease(raf, lock);
+            raf = new RandomAccessFile(new File(dir, lockFileName), "rw");
+            FileLock lock = wait ? raf.getChannel().lock() : raf.getChannel().tryLock();
+            if (lock != null) return new ScanLease(raf, lock);
         } catch (Throwable ignored) {
-            closeQuietly(raf);
-            return null;
+            // Another thread or process holds it, or the directory is unusable.
         }
-    }
-
-    private static FileLockLease tryAcquireNonBlockingLock(File dir, String lockFileName) {
-        if (dir == null || (!dir.exists() && !dir.mkdirs())) {
-            return null;
-        }
-        File lockFile = new File(dir, lockFileName);
-        RandomAccessFile raf = null;
-        try {
-            raf = new RandomAccessFile(lockFile, "rw");
-            FileLock lock = raf.getChannel().tryLock();
-            if (lock == null) {
-                raf.close();
-                return null;
-            }
-            return new FileLockLease(raf, lock);
-        } catch (Throwable ignored) {
-            closeQuietly(raf);
-            return null;
-        }
+        closeQuietly(raf);
+        return null;
     }
 
     private static void closeQuietly(RandomAccessFile raf) {

@@ -94,23 +94,20 @@ public final class AdtimaOfflineTrackingFeature extends Feature {
     private XpHooks.Handle hookBooleanGate(final String feature, final Method method,
                                           final AtomicBoolean overrideReported) {
         AtomicBoolean failed = new AtomicBoolean();
-        return XpHooks.hookMethod(feature, method, null, new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) throws Throwable {
-                if (!armed.get() || failed.get() || param.hasThrowable()
-                        || !Boolean.TRUE.equals(param.getResult())) return;
-                try {
-                    param.setResult(Boolean.FALSE);
-                    if (overrideReported.compareAndSet(false, true)) {
-                        SelfCheckRegistry.markSuppressed(
-                                feature, display(method), "true -> false");
-                    }
-                } catch (Throwable callbackFailure) {
-                    if (failed.compareAndSet(false, true)) {
-                        SelfCheckRegistry.markFailed(feature, display(method), callbackFailure);
-                    }
-                    throw callbackFailure;
+        return XpHooks.hookMethod(feature, method, null, param -> {
+            if (!armed.get() || failed.get() || param.hasThrowable()
+                    || !Boolean.TRUE.equals(param.getResult())) return;
+            try {
+                param.setResult(Boolean.FALSE);
+                if (overrideReported.compareAndSet(false, true)) {
+                    SelfCheckRegistry.markSuppressed(
+                            feature, display(method), "true -> false");
                 }
+            } catch (Throwable callbackFailure) {
+                if (failed.compareAndSet(false, true)) {
+                    SelfCheckRegistry.markFailed(feature, display(method), callbackFailure);
+                }
+                throw callbackFailure;
             }
         });
     }

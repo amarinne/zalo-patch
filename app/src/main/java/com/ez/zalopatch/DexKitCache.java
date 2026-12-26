@@ -33,27 +33,11 @@ public final class DexKitCache {
     private DexKitCache() {
     }
 
-    public static final class Entry {
-        public final long versionCode;
-        public final String codeDigest;
-        public final String headerDigest;
-        public final long lastUpdateTime;
-        public final long apkSize;
-        public final int queryRevision;
-        public final int resolverFormat;
-        public final int moduleVersion;
-        public final String adBind;
-        public final String feedBind;
-        public final boolean negative;
-        public final String reason;
-        public final int matchAd;
-        public final int matchFeed;
-        public final long scanDurationMs;
-        public final long scannedAt;
-        public final int partialAttempts;
-        public final java.util.Map<String, String> extended;
-        public final java.util.Map<String, DexKitFamilyState.State> families;
-
+    public record Entry(long versionCode, String codeDigest, String headerDigest, long lastUpdateTime,
+            long apkSize, int queryRevision, int resolverFormat, int moduleVersion, String adBind,
+            String feedBind, boolean negative, String reason, int matchAd, int matchFeed, long scanDurationMs,
+            long scannedAt, int partialAttempts, java.util.Map<String, String> extended,
+            java.util.Map<String, DexKitFamilyState.State> families) {
         public Entry(long versionCode, String codeDigest, String headerDigest, long lastUpdateTime,
                long apkSize, int queryRevision, int resolverFormat, int moduleVersion,
                String adBind, String feedBind, boolean negative, String reason, int matchAd,
@@ -64,30 +48,13 @@ public final class DexKitCache {
                     matchFeed, scanDurationMs, scannedAt, partialAttempts, extended, null);
         }
 
-        public Entry(long versionCode, String codeDigest, String headerDigest, long lastUpdateTime,
-               long apkSize, int queryRevision, int resolverFormat, int moduleVersion,
-               String adBind, String feedBind, boolean negative, String reason, int matchAd,
-               int matchFeed, long scanDurationMs, long scannedAt, int partialAttempts,
-               java.util.Map<String, String> extended,
-               java.util.Map<String, DexKitFamilyState.State> families) {
-            this.families = DexKitFamilyState.copyStates(families);
-            this.versionCode = versionCode;
-            this.codeDigest = codeDigest == null ? "" : codeDigest;
-            this.headerDigest = headerDigest == null ? "" : headerDigest;
-            this.lastUpdateTime = lastUpdateTime;
-            this.apkSize = apkSize;
-            this.queryRevision = queryRevision;
-            this.resolverFormat = resolverFormat;
-            this.moduleVersion = moduleVersion;
-            this.adBind = adBind == null ? "" : adBind;
-            this.feedBind = feedBind == null ? "" : feedBind;
-            this.negative = negative;
-            this.reason = reason == null ? "" : reason;
-            this.matchAd = matchAd;
-            this.matchFeed = matchFeed;
-            this.scanDurationMs = scanDurationMs;
-            this.scannedAt = scannedAt;
-            this.partialAttempts = partialAttempts;
+        public Entry {
+            families = DexKitFamilyState.copyStates(families);
+            codeDigest = codeDigest == null ? "" : codeDigest;
+            headerDigest = headerDigest == null ? "" : headerDigest;
+            adBind = adBind == null ? "" : adBind;
+            feedBind = feedBind == null ? "" : feedBind;
+            reason = reason == null ? "" : reason;
             java.util.LinkedHashMap<String, String> copy = new java.util.LinkedHashMap<>();
             if (extended != null) {
                 for (java.util.Map.Entry<String, String> item : extended.entrySet()) {
@@ -97,7 +64,7 @@ public final class DexKitCache {
                     }
                 }
             }
-            this.extended = java.util.Collections.unmodifiableMap(copy);
+            extended = java.util.Collections.unmodifiableMap(copy);
         }
     }
 

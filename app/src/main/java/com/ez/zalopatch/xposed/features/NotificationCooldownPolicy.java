@@ -33,10 +33,6 @@ final class NotificationCooldownPolicy {
         return false;
     }
 
-    synchronized void clear() {
-        lastAlertByConversation.clear();
-    }
-
     synchronized int trackedCount() {
         return lastAlertByConversation.size();
     }

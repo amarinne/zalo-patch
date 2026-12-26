@@ -12,8 +12,7 @@ import java.util.List;
  * {@code (String) -> boolean} membership check. On 260901903 that resolves to
  * {@code eb0.c} (singleton {@code a}, check {@code b}) — the same letters as the
  * 260802903 profile, only the class moved — while the other table user is a database
- * helper with no membership predicate. Dependency-free: hits arrive as plain shapes and
- * live shape validation decides.
+ * helper with no membership predicate.
  */
 public final class DexKitDeletedGroupFingerprint {
     public static final String QUERY_TABLE_OWNERS = "inbox.deleted_group_owners";
@@ -30,34 +29,9 @@ public final class DexKitDeletedGroupFingerprint {
     }
 
     /** One class that uses the table, with the shapes read live from the loader. */
-    public static final class Candidate {
-        public final String className;
-        public final String singletonField;
-        public final String checkMethod;
-
-        public Candidate(String className, String singletonField, String checkMethod) {
-            this.className = className == null ? "" : className;
-            this.singletonField = singletonField == null ? "" : singletonField;
-            this.checkMethod = checkMethod == null ? "" : checkMethod;
-        }
-    }
-
-    /** Resolution outcome: the store class plus its singleton field and check method. */
-    public static final class Resolution {
-        public final String className;
-        public final String singletonField;
-        public final String checkMethod;
-        public final String status;
-
-        Resolution(String className, String singletonField, String checkMethod, String status) {
-            this.className = className == null ? "" : className;
-            this.singletonField = singletonField == null ? "" : singletonField;
-            this.checkMethod = checkMethod == null ? "" : checkMethod;
-            this.status = status == null ? "" : status;
-        }
-
-        public boolean resolved() {
-            return "resolved".equals(status);
+    public record Candidate(String className, String singletonField, String checkMethod) {
+        boolean complete() {
+            return !singletonField.isEmpty() && !checkMethod.isEmpty();
         }
     }
 
@@ -66,27 +40,10 @@ public final class DexKitDeletedGroupFingerprint {
      * candidates stay unavailable: a second singleton-shaped table user would mean the
      * shape no longer identifies the store.
      */
-    public static Resolution evaluate(List<Candidate> candidates) {
-        if (candidates == null || candidates.isEmpty()) {
-            return new Resolution("", "", "", "no_table_owner");
-        }
-        List<Candidate> matching = new ArrayList<>();
-        for (Candidate candidate : candidates) {
-            if (candidate == null || candidate.className.isEmpty()) {
-                continue;
-            }
-            if (candidate.singletonField.isEmpty() || candidate.checkMethod.isEmpty()) {
-                continue;
-            }
-            matching.add(candidate);
-        }
-        if (matching.isEmpty()) {
-            return new Resolution("", "", "", "no_membership_store");
-        }
-        if (matching.size() > 1) {
-            return new Resolution("", "", "", "ambiguous_membership_store");
-        }
-        Candidate only = matching.get(0);
-        return new Resolution(only.className, only.singletonField, only.checkMethod, "resolved");
+    public static DexMatch<Candidate> evaluate(List<Candidate> candidates) {
+        List<Candidate> matching = new ArrayList<>(candidates);
+        matching.removeIf(candidate -> !candidate.complete());
+        return DexMatch.unique(matching, candidates.isEmpty() ? "no_table_owner" : "no_membership_store",
+                "ambiguous_membership_store");
     }
 }

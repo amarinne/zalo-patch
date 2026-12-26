@@ -22,12 +22,12 @@ public final class SymbolSchemaHealthFeature extends Feature {
     public void doHook() {
         android.content.Context context = HookConfig.resolveFallbackContextForHooks();
         ZaloArtifactState.SchemaHealth health = ZaloArtifactState.schemaHealth(context);
-        SymbolProfile schema = health.schema;
-        String target = schema.valid
-                ? schema.source + " schema v" + schema.schemaVersion + "." + schema.schemaRevision
-                        + " for Zalo " + schema.minCode
+        SymbolProfile schema = health.schema();
+        String target = schema.valid()
+                ? schema.source() + " schema v" + schema.schemaVersion() + "." + schema.schemaRevision()
+                        + " for Zalo " + schema.minCode()
                 : "bundled exact-version profiles";
-        String error = "failed".equals(health.status) ? schema.validation : "";
-        SelfCheckRegistry.markStatus(FEATURE_SCHEMA, health.status, target, health.message, error);
+        String error = "failed".equals(health.status()) ? schema.validation() : "";
+        SelfCheckRegistry.markStatus(FEATURE_SCHEMA, health.status(), target, health.message(), error);
     }
 }

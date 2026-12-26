@@ -14,67 +14,67 @@ public final class ModuleUpdatePolicyTest {
     public void classifiesAllRunningModesAndInstallStrategies() {
         ModuleUpdatePolicy.ModeInfo lsposed = ModuleUpdatePolicy.classifyMode(
                 false, true, "lsposed", "companion", "LSPosed", "");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPOSED, lsposed.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPOSED, lsposed.mode());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL, lsposed.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo vectorFromService = ModuleUpdatePolicy.classifyMode(
                 false, false, "unknown", "companion", "", "Vector");
-        assertEquals(ModuleUpdatePolicy.Mode.VECTOR, vectorFromService.mode);
-        assertEquals("Vector", vectorFromService.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.Mode.VECTOR, vectorFromService.mode());
+        assertEquals("Vector", vectorFromService.detectedFrameworkName());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL,
                 vectorFromService.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo genericLsposed = ModuleUpdatePolicy.classifyMode(
                 false, true, "lsposed", "companion", "", "");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPOSED_OR_VECTOR, genericLsposed.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPOSED_OR_VECTOR, genericLsposed.mode());
 
         ModuleUpdatePolicy.ModeInfo lspatchManager = ModuleUpdatePolicy.classifyMode(
                 false, true, "lspatch_manager", "companion", "LSPatch", "");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_MANAGER, lspatchManager.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_MANAGER, lspatchManager.mode());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL,
                 lspatchManager.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo lspatchIntegrated = ModuleUpdatePolicy.classifyMode(
                 false, true, "lspatch_integrated", "host", "LSPatch", "");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, lspatchIntegrated.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, lspatchIntegrated.mode());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.REPATCH_HOST,
                 lspatchIntegrated.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo npatchFromService = ModuleUpdatePolicy.classifyMode(
                 false, false, "unknown", "companion", "", "NPatch");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_MANAGER, npatchFromService.mode);
-        assertEquals("NPatch", npatchFromService.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_MANAGER, npatchFromService.mode());
+        assertEquals("NPatch", npatchFromService.detectedFrameworkName());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL,
                 npatchFromService.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo npatchIntegrated = ModuleUpdatePolicy.classifyMode(
                 false, true, "lspatch_integrated", "host", "NPatch", "");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, npatchIntegrated.mode);
-        assertEquals("NPatch", npatchIntegrated.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_INTEGRATED, npatchIntegrated.mode());
+        assertEquals("NPatch", npatchIntegrated.detectedFrameworkName());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.REPATCH_HOST,
                 npatchIntegrated.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo legacyBuild = ModuleUpdatePolicy.classifyMode(
                 true, true, "lspatch_manager", "companion", "LSPatch", "");
-        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, legacyBuild.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.LSPATCH_LEGACY, legacyBuild.mode());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.MANUAL_COMPATIBILITY_CHECK,
                 legacyBuild.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo otherFramework = ModuleUpdatePolicy.classifyMode(
                 false, true, "lsposed", "companion", "EdXposed", "");
-        assertEquals(ModuleUpdatePolicy.Mode.OTHER, otherFramework.mode);
-        assertEquals("EdXposed", otherFramework.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.Mode.OTHER, otherFramework.mode());
+        assertEquals("EdXposed", otherFramework.detectedFrameworkName());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL,
                 otherFramework.installStrategy());
 
         ModuleUpdatePolicy.ModeInfo otherUnknown = ModuleUpdatePolicy.classifyMode(
                 false, true, "unknown", "companion", "", "");
-        assertEquals(ModuleUpdatePolicy.Mode.OTHER, otherUnknown.mode);
-        assertEquals("", otherUnknown.detectedFrameworkName);
+        assertEquals(ModuleUpdatePolicy.Mode.OTHER, otherUnknown.mode());
+        assertEquals("", otherUnknown.detectedFrameworkName());
 
         ModuleUpdatePolicy.ModeInfo unobserved = ModuleUpdatePolicy.classifyMode(
                 false, false, "unknown", "companion", "", "");
-        assertEquals(ModuleUpdatePolicy.Mode.UNOBSERVED, unobserved.mode);
+        assertEquals(ModuleUpdatePolicy.Mode.UNOBSERVED, unobserved.mode());
         assertEquals(ModuleUpdatePolicy.InstallStrategy.DIRECT_INSTALL,
                 unobserved.installStrategy());
     }
@@ -98,16 +98,16 @@ public final class ModuleUpdatePolicyTest {
 
         ModuleUpdatePolicy.ReleaseInfo modern = ModuleUpdatePolicy.parseGitHubRelease(json, false);
         assertNotNull(modern);
-        assertEquals("0.6.0", modern.versionName);
-        assertEquals(410, modern.versionCode);
-        assertEquals("zalo-patch-0.6.0-B410.apk", modern.assetName);
-        assertEquals(sha, modern.assetSha256);
-        assertFalse(modern.legacyAsset);
+        assertEquals("0.6.0", modern.versionName());
+        assertEquals(410, modern.versionCode());
+        assertEquals("zalo-patch-0.6.0-B410.apk", modern.assetName());
+        assertEquals(sha, modern.assetSha256());
+        assertFalse(modern.legacyAsset());
 
         ModuleUpdatePolicy.ReleaseInfo legacy = ModuleUpdatePolicy.parseGitHubRelease(json, true);
         assertNotNull(legacy);
-        assertEquals(410, legacy.versionCode);
-        assertEquals("", legacy.downloadUrl);
+        assertEquals(410, legacy.versionCode());
+        assertEquals("", legacy.downloadUrl());
 
         ModuleUpdatePolicy.ModeInfo lsposed = new ModuleUpdatePolicy.ModeInfo(
                 ModuleUpdatePolicy.Mode.LSPOSED, "LSPosed");
@@ -139,8 +139,8 @@ public final class ModuleUpdatePolicyTest {
                 + "}]}";
         ModuleUpdatePolicy.ReleaseInfo parsed = ModuleUpdatePolicy.parseGitHubRelease(untrusted, false);
         assertNotNull(parsed);
-        assertEquals("", parsed.releaseUrl);
-        assertEquals("", parsed.downloadUrl);
+        assertEquals("", parsed.releaseUrl());
+        assertEquals("", parsed.downloadUrl());
         assertFalse(ModuleUpdatePolicy.isAllowedDownloadUrl("https://evil.example/a.apk"));
         assertTrue(ModuleUpdatePolicy.isAllowedDownloadUrl(
                 "https://objects.githubusercontent.com/github-production-release-asset/foo.apk"));

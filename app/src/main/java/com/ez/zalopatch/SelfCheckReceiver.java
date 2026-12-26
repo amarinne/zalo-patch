@@ -5,6 +5,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Process;
 import android.util.Log;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -19,6 +20,8 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
             ModuleIpcContract.ACTION_RECORD_RUNTIME_DISCOVERY_EVIDENCE;
     public static final String ACTION_RECORD_RUNTIME_ENVIRONMENT =
             ModuleIpcContract.ACTION_RECORD_RUNTIME_ENVIRONMENT;
+    public static final String ACTION_RECORD_CALL_RELIABILITY =
+            ModuleIpcContract.ACTION_RECORD_CALL_RELIABILITY;
     public static final String ACTION_RECORD_DEXKIT_CACHE =
             ModuleIpcContract.ACTION_RECORD_DEXKIT_CACHE;
     public static final String ACTION_RECORD_DEXKIT_FAILURE =
@@ -32,7 +35,8 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         if (Build.VERSION.SDK_INT < 34) return;
-        String caller = HostPackages.callerPackage(context, getSentFromUid());
+        int senderUid = getSentFromUid();
+        String caller = HostPackages.callerPackage(context, senderUid);
         if (caller == null) {
             if (REJECTION_LOGGED.compareAndSet(false, true)) {
                 Log.w("ZaloPatch", "SelfCheck fallback rejected sender "
@@ -40,10 +44,20 @@ public final class SelfCheckReceiver extends BroadcastReceiver {
             }
             return;
         }
-        handleAllowed(HostPackages.scoped(context, caller), intent);
+        handleAllowed(HostPackages.scoped(context, caller), intent, senderUid);
     }
 
     static void handleAllowed(Context context, Intent intent) {
+        handleAllowed(context, intent, Process.myUid());
+    }
+
+    static void handleAllowed(Context context, Intent intent, int senderUid) {
+        if (ACTION_RECORD_CALL_RELIABILITY.equals(intent.getAction())) {
+            if (!CallReliabilityStore.sameAndroidUser(senderUid, Process.myUid())) return;
+            CallReliabilityStore.recordFromIntent(context, intent,
+                    HostPackages.installedTargetVersionCode(context));
+            return;
+        }
         if (ACTION_RECORD_RUNTIME_ENVIRONMENT.equals(intent.getAction())) {
             long reportedVersion = intent.getLongExtra("zalo_version_code", -1L);
             if (reportedVersion <= 0L

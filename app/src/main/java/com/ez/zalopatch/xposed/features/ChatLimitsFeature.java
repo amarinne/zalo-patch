@@ -85,40 +85,34 @@ public final class ChatLimitsFeature extends Feature {
             }
             DexKitChatLimitsFingerprint.Binding binding =
                     DexKitChatLimitsFingerprint.bind(symbols, classLoader);
-            String capDesc = binding.capClass.getName() + "#" + binding.capMethod.getName() + "()Z";
-            String limitDesc = binding.limitClass.getName() + "#" + binding.limitMethod.getName() + "()I";
-            target = "source=" + schema.source + " " + capDesc + " + " + limitDesc;
+            String capDesc = binding.capClass().getName() + "#" + binding.capMethod().getName() + "()Z";
+            String limitDesc = binding.limitClass().getName() + "#" + binding.limitMethod().getName() + "()I";
+            target = "source=" + schema.source() + " " + capDesc + " + " + limitDesc;
 
-            installed.add(XpHooks.hookMethod(FEATURE_QUICK_MESSAGES, binding.capMethod, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE_QUICK_MESSAGES) || param.hasThrowable()) {
-                        return;
-                    }
-                    if (param.getResult() instanceof Boolean reached) {
-                        boolean effective = overrideQuickMessageCapReached(reached);
-                        if (effective != reached) {
-                            param.setResult(effective);
-                            SelfCheckRegistry.incrementHit(FEATURE_QUICK_MESSAGES, capDesc,
-                                    "quick-message cap cleared");
-                        }
+            installed.add(XpHooks.hookMethod(FEATURE_QUICK_MESSAGES, binding.capMethod(), (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(FEATURE_QUICK_MESSAGES) || param.hasThrowable()) {
+                    return;
+                }
+                if (param.getResult() instanceof Boolean reached) {
+                    boolean effective = overrideQuickMessageCapReached(reached);
+                    if (effective != reached) {
+                        param.setResult(effective);
+                        SelfCheckRegistry.incrementHit(FEATURE_QUICK_MESSAGES, capDesc,
+                                "quick-message cap cleared");
                     }
                 }
             }));
 
-            installed.add(XpHooks.hookMethod(FEATURE_QUICK_MESSAGES, binding.limitMethod, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE_QUICK_MESSAGES) || param.hasThrowable()) {
-                        return;
-                    }
-                    if (param.getResult() instanceof Number current) {
-                        int effective = overrideQuickMessageLimit(current.intValue());
-                        if (effective != current.intValue()) {
-                            param.setResult(effective);
-                            SelfCheckRegistry.incrementHit(FEATURE_QUICK_MESSAGES, limitDesc,
-                                    "quick-message cap raised to " + effective);
-                        }
+            installed.add(XpHooks.hookMethod(FEATURE_QUICK_MESSAGES, binding.limitMethod(), (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(FEATURE_QUICK_MESSAGES) || param.hasThrowable()) {
+                    return;
+                }
+                if (param.getResult() instanceof Number current) {
+                    int effective = overrideQuickMessageLimit(current.intValue());
+                    if (effective != current.intValue()) {
+                        param.setResult(effective);
+                        SelfCheckRegistry.incrementHit(FEATURE_QUICK_MESSAGES, limitDesc,
+                                "quick-message cap raised to " + effective);
                     }
                 }
             }));
@@ -166,22 +160,19 @@ public final class ChatLimitsFeature extends Feature {
                 return;
             }
             reader.setAccessible(true);
-            XpHooks.hookMethod(FEATURE_SELECT_LIMITS, reader, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(FEATURE_SELECT_LIMITS) || param.hasThrowable()
-                            || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof String key)) {
-                        return;
-                    }
-                    Integer expanded = overrideSelectLimit(key);
-                    if (expanded == null) {
-                        return;
-                    }
-                    param.setResult(expanded);
-                    SelfCheckRegistry.incrementHit(FEATURE_SELECT_LIMITS, target,
-                            key + "=" + expanded);
+            XpHooks.hookMethod(FEATURE_SELECT_LIMITS, reader, (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(FEATURE_SELECT_LIMITS) || param.hasThrowable()
+                        || param.args == null || param.args.length < 1
+                        || !(param.args[0] instanceof String key)) {
+                    return;
                 }
+                Integer expanded = overrideSelectLimit(key);
+                if (expanded == null) {
+                    return;
+                }
+                param.setResult(expanded);
+                SelfCheckRegistry.incrementHit(FEATURE_SELECT_LIMITS, target,
+                        key + "=" + expanded);
             });
             SelfCheckRegistry.markInstalled(FEATURE_SELECT_LIMITS, target, 1);
         } catch (Throwable throwable) {

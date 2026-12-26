@@ -359,57 +359,10 @@ public final class DexKitSaveMediaFingerprint {
         return found;
     }
 
-    public static final class Binding {
-        public final Method baseViewerArgs;
-        public final Method feedViewerArgs;
-        public final Method feedViewerRestore;
-        public final Method bottomSheetCreate;
-        public final Method presenterGetter;
-        public final Field presenterBundleData;
-        public final Field presenterMenuItems;
-        public final Field bundleTypeField;
-        public final Field bundlePhotoDataField;
-        public final Field photoItemField;
-        public final Field photoModeField;
-        public final Field photoAllowVideoDownloadField;
-        public final Field itemMediaTypeField;
-        public final Method factoryMethod;
-        public final Field companionField;
-        public final Field menuItemIdField;
-        public final Method storySave;
-        public final Method storyDialog;
-        public final Method storyDialogDismiss;
-        public final Method storyCurrentView;
-        public final Method lastStoryItemGetter;
-
-        Binding(Method baseViewerArgs, Method feedViewerArgs, Method feedViewerRestore,
-                Method bottomSheetCreate, Method presenterGetter, Field presenterBundleData,
-                Field presenterMenuItems, Field bundleTypeField, Field bundlePhotoDataField,
-                Field photoItemField, Field photoModeField, Field photoAllowVideoDownloadField,
-                Field itemMediaTypeField, Method factoryMethod, Field companionField,
-                Field menuItemIdField, Method storySave, Method storyDialog,
-                Method storyDialogDismiss, Method storyCurrentView, Method lastStoryItemGetter) {
-            this.baseViewerArgs = baseViewerArgs;
-            this.feedViewerArgs = feedViewerArgs;
-            this.feedViewerRestore = feedViewerRestore;
-            this.bottomSheetCreate = bottomSheetCreate;
-            this.presenterGetter = presenterGetter;
-            this.presenterBundleData = presenterBundleData;
-            this.presenterMenuItems = presenterMenuItems;
-            this.bundleTypeField = bundleTypeField;
-            this.bundlePhotoDataField = bundlePhotoDataField;
-            this.photoItemField = photoItemField;
-            this.photoModeField = photoModeField;
-            this.photoAllowVideoDownloadField = photoAllowVideoDownloadField;
-            this.itemMediaTypeField = itemMediaTypeField;
-            this.factoryMethod = factoryMethod;
-            this.companionField = companionField;
-            this.menuItemIdField = menuItemIdField;
-            this.storySave = storySave;
-            this.storyDialog = storyDialog;
-            this.storyDialogDismiss = storyDialogDismiss;
-            this.storyCurrentView = storyCurrentView;
-            this.lastStoryItemGetter = lastStoryItemGetter;
-        }
-    }
+    public record Binding(Method baseViewerArgs, Method feedViewerArgs, Method feedViewerRestore,
+            Method bottomSheetCreate, Method presenterGetter, Field presenterBundleData,
+            Field presenterMenuItems, Field bundleTypeField, Field bundlePhotoDataField, Field photoItemField,
+            Field photoModeField, Field photoAllowVideoDownloadField, Field itemMediaTypeField,
+            Method factoryMethod, Field companionField, Field menuItemIdField, Method storySave,
+            Method storyDialog, Method storyDialogDismiss, Method storyCurrentView, Method lastStoryItemGetter) {}
 }

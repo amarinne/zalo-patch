@@ -27,8 +27,8 @@ final class SymbolCatalogClient {
             }
             JSONObject request = requestBody(identity.versionCode, identity.versionName,
                     identity.baseApkSha256, identity.signerSha256, BuildConfig.VERSION_CODE,
-                    current == null ? 0 : current.sequence,
-                    current == null ? null : current.digest, runtimeFramework);
+                    current == null ? 0 : current.sequence(),
+                    current == null ? null : current.digest(), runtimeFramework);
             byte[] body = request.toString().getBytes(StandardCharsets.UTF_8);
             connection = (HttpsURLConnection) url.openConnection();
             connection.setInstanceFollowRedirects(false);

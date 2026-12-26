@@ -115,7 +115,7 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
 
     public void testPickerRendersFilteredEmojiInAThemedMaterialDialog() throws Exception {
         StatusActivity activity = getActivity();
-        assertEquals(OFFERED, ReactionEmojiCatalog.parse(CATALOG, "en").get(0).emojis);
+        assertEquals(OFFERED, ReactionEmojiCatalog.parse(CATALOG, "en").get(0).emojis());
         final Context[] themed = new Context[1];
         final List<String> chosen = Collections.synchronizedList(new ArrayList<>());
         final AlertDialog[] dialog = new AlertDialog[1];
@@ -192,7 +192,7 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
             assertTrue(widthDp + "dp: the panel must respect the window width",
                     panel.getWidth() <= dp(activity, widthDp));
             assertTrue(widthDp + "dp: cells keep the 48dp touch target",
-                    metrics.cellWidthPx >= dp(activity, ReactionEmojiGrid.MIN_TOUCH_TARGET_DP));
+                    metrics.cellWidthPx() >= dp(activity, ReactionEmojiGrid.MIN_TOUCH_TARGET_DP));
 
             final List<TextView> cells = new ArrayList<>();
             final List<GridLayout> grids = new ArrayList<>();
@@ -209,9 +209,9 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
             int firstRowTop = cells.get(0).getTop();
             int inFirstRow = 0;
             for (TextView cell : cells) {
-                assertEquals(widthDp + "dp: cell width", metrics.cellWidthPx,
+                assertEquals(widthDp + "dp: cell width", metrics.cellWidthPx(),
                         cell.getLayoutParams().width);
-                assertEquals(widthDp + "dp: cell height", metrics.rowHeightPx,
+                assertEquals(widthDp + "dp: cell height", metrics.rowHeightPx(),
                         cell.getLayoutParams().height);
                 assertTrue(widthDp + "dp: no cell may leave its grid",
                         cell.getRight() <= ((View) cell.getParent()).getWidth());
@@ -220,7 +220,7 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
                 }
             }
             assertEquals(widthDp + "dp: rendered columns",
-                    Math.min(metrics.columns, OFFERED.size()), inFirstRow);
+                    Math.min(metrics.columns(), OFFERED.size()), inFirstRow);
 
             getInstrumentation().runOnMainSync(() -> dialog[0].cancel());
             getInstrumentation().waitForIdleSync();
@@ -260,16 +260,16 @@ public final class ReactionEmojiUiTest extends ActivityInstrumentationTestCase2<
                 withAssets(activity, getInstrumentation().getContext().getAssets());
         final boolean[] shown = new boolean[1];
         getInstrumentation().runOnMainSync(() -> shown[0] =
-                ReactionEmojiDialog.show(withCatalogue, emoji -> {
-                }, null));
+                ReactionEmojiDialog.showFailure(withCatalogue, emoji -> {
+                }, null) == null);
         assertTrue("the catalogue asset of the given context must open the picker", shown[0]);
         getInstrumentation().waitForIdleSync();
 
         // Zalo owns the catalogue; without it the picker must stay closed instead of guessing.
         final boolean[] withoutCatalogue = new boolean[1];
         getInstrumentation().runOnMainSync(() -> withoutCatalogue[0] =
-                ReactionEmojiDialog.show(activity, emoji -> {
-                }, null));
+                ReactionEmojiDialog.showFailure(activity, emoji -> {
+                }, null) == null);
         assertFalse(withoutCatalogue[0]);
         assertFalse(activity.isFinishing());
     }

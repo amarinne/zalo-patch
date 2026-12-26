@@ -67,10 +67,12 @@ public final class InboxFeature extends Feature {
     /** Adapter class discovered at runtime when the schema has no mapping. */
     private static volatile String discoveredAdapterClass = "";
     private static final java.util.Set<String> loggedAdapterNames =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final java.util.Set<String> hookedAdapterClasses =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final String MEDIA_BOX_LAYOUT = "item_channel_media_box";    private final boolean mediaCompatible;
+            ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> hookedAdapterClasses = ConcurrentHashMap.newKeySet();
+    private static final String MEDIA_BOX_LAYOUT = "item_channel_media_box";
+    private static final String MEDIA_BOX_TARGET = "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")";
+    private static final SchemaSymbols SCHEMA = new SchemaSymbols("inbox.schema", "inbox");
+    private final boolean mediaCompatible;
     private final String mediaCompatibilityError;
     private final boolean categoriesCompatible;
     private final String categoryCompatibilityError;
@@ -80,9 +82,6 @@ public final class InboxFeature extends Feature {
     private boolean hideOaChatsEnabled;
     private boolean categoriesEnabled;
     private boolean categoriesConfigured;
-    private static final java.util.Set<String> schemaSourceChecks = java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final java.util.Set<String> schemaFallbackPaths = java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final java.util.Set<String> symbolFailuresLogged = java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     /**
      * Per-process row anchors + resolved handles. Schema names are read once through the
@@ -93,15 +92,8 @@ public final class InboxFeature extends Feature {
      */
     private static final Object ROW_ANCHORS_LOCK = new Object();
     private static volatile RowAnchors ROW_ANCHORS;
-    private static final Map<String, Field> ROW_FIELDS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> ROW_FIELD_MISSES =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final Map<String, Method> ROW_METHODS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> ROW_METHOD_MISSES =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private static final Map<String, Field> ROW_CONVERSATION_FIELDS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> ROW_CONVERSATION_FIELD_MISSES =
-            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private static final XpReflect.MemberCache<Method> ROW_METHODS = new XpReflect.MemberCache<>();
+    private static final XpReflect.MemberCache<Field> ROW_CONVERSATION_FIELDS = new XpReflect.MemberCache<>();
     private static volatile Class<?> DELETED_GROUP_CLASS;
     private static volatile boolean DELETED_GROUP_CLASS_MISS;
 
@@ -142,7 +134,7 @@ public final class InboxFeature extends Feature {
         categoriesEnabled = configuredCategories && categoriesCompatible;
         categoriesConfigured = configuredCategories;
         SymbolProfile selected = SymbolSchema.activeForHooks(HookConfig.resolveModuleContextForHooks());
-        preferConversationUid = selected.source.startsWith("DexKit") || selected.source.startsWith("Fallback");
+        preferConversationUid = selected.source().startsWith("DexKit") || selected.source().startsWith("Fallback");
         if (configuredCategories) {
             prepareStrangerRoute();
             defaultStrangersPending = strangerRoute != null
@@ -158,25 +150,16 @@ public final class InboxFeature extends Feature {
         if (!anyListFilter) {
             SelfCheckRegistry.markDisabled(FEATURE_FILTER, messageAdapterClass());
         }
-        if (!configuredHideMedia) {
-            SelfCheckRegistry.markDisabled(FEATURE_MEDIA_BOX,
-                    "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")");
-        } else if (!mediaCompatible) {
-            SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, "structural preflight",
-                    mediaCompatibilityError);
-        }
+        markInboxTogglePreflight(FEATURE_MEDIA_BOX, configuredHideMedia, mediaCompatible,
+                mediaCompatibilityError, MEDIA_BOX_TARGET);
         markInboxTogglePreflight(FEATURE_BUSINESS_BOX, configuredHideBiz, mediaCompatible,
                 mediaCompatibilityError, "Business Box row filter");
         markInboxTogglePreflight(FEATURE_ZSTYLE_OA, configuredHideZStyleOa, categoriesCompatible,
                 categoryCompatibilityError, "zStyle OA row filter");
         markInboxTogglePreflight(FEATURE_OA_CHATS, configuredHideOaChats, categoriesCompatible,
                 categoryCompatibilityError, "OA row filter");
-        if (!configuredCategories) {
-            SelfCheckRegistry.markDisabled(FEATURE_FILTER_BAR, "RecyclerView.setAdapter");
-        } else if (!categoriesCompatible) {
-            SelfCheckRegistry.markStale(FEATURE_FILTER_BAR, "structural preflight",
-                    categoryCompatibilityError);
-        }
+        markInboxTogglePreflight(FEATURE_FILTER_BAR, configuredCategories, categoriesCompatible,
+                categoryCompatibilityError, "RecyclerView.setAdapter");
         // Row-behavior symbols (friend follow, topOut marker, box rows, adapter field)
         // are validated up front; a drifted letter fails closed here with its reason
         // instead of misclassifying rows. The core filter keeps its own gate above.
@@ -220,7 +203,7 @@ public final class InboxFeature extends Feature {
         }
         if (configuredHideMedia) {
             runGuarded("Media box layout", FEATURE_MEDIA_BOX,
-                    "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")",
+                    MEDIA_BOX_TARGET,
                     this::hookMediaBoxLayout);
         }
         if (anyListFilter && HookConfig.isDebugEnabled()) {
@@ -230,7 +213,7 @@ public final class InboxFeature extends Feature {
             runGuarded("Inbox E2E observation", "inbox.e2e", InboxE2eProbe.ACTION,
                     () -> InboxE2eProbe.register(() -> lastInboxListUpdate, () -> e2eRecycler.get(), () -> e2eStrangers.get(),
                             () -> sessionSelectedCategory,
-                            () -> trackedSchemaString("symbols.inbox.adapter_item_method", ""),
+                            () -> SCHEMA.string("symbols.inbox.adapter_item_method"),
                             () -> rowAnchors().rowUidMethod));
         }
     }
@@ -247,38 +230,19 @@ public final class InboxFeature extends Feature {
      * exported flag (required for shell-sent test broadcasts) cannot reach normal use.
      */
     private void hookBehaveStimulus() throws Throwable {
-        android.content.Context context = HookConfig.resolveFallbackContextForHooks();
-        if (context == null) {
-            throw new IllegalStateException("application context unavailable");
-        }
-        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
-            @Override
-            public void onReceive(android.content.Context ignored, android.content.Intent intent) {
-                if (!HookConfig.isDebugCurrentlyEnabled() || intent == null
-                        || !BEHAVE_ACTION.equals(intent.getAction())) {
-                    return;
-                }
-                String category = intent.getStringExtra(BEHAVE_EXTRA_CATEGORY);
-                if (!CATEGORY_NORMAL.equals(category) && !CATEGORY_GROUPS.equals(category)
-                        && !CATEGORY_OA.equals(category) && !CATEGORY_FOCUSED.equals(category)) {
-                    return;
-                }
-                sessionSelectedCategory = category;
-                refreshInbox();
-                SelfCheckRegistry.markSuppressed(FEATURE_FILTER_BAR, "behave:" + category,
-                        "stimulus applied");
+        onDebugBroadcast(BEHAVE_ACTION, intent -> {
+            String category = intent.getStringExtra(BEHAVE_EXTRA_CATEGORY);
+            if (!CATEGORY_NORMAL.equals(category) && !CATEGORY_GROUPS.equals(category)
+                    && !CATEGORY_OA.equals(category) && !CATEGORY_FOCUSED.equals(category)) {
+                return;
             }
-        };
-        android.content.IntentFilter filter = new android.content.IntentFilter(BEHAVE_ACTION);
-        // Exported: shell-sent test broadcasts cross UIDs, and NOT_EXPORTED would deny
-        // them (verified on device). Harmless by construction: debug-started processes
-        // only, debug re-checked per broadcast, fixed category allow-list, session-only.
-        androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter,
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
+            sessionSelectedCategory = category;
+            refreshInbox();
+            SelfCheckRegistry.markSuppressed(FEATURE_FILTER_BAR, "behave:" + category, "stimulus applied");
+        });
     }
 
     // ---------------------------------------------------------------- list filtering
-
 
     /**
      * Hides the media-box row through its stable layout name instead of a mapped
@@ -288,48 +252,40 @@ public final class InboxFeature extends Feature {
     private void hookMediaBoxLayout() throws Throwable {
         final com.ez.zalopatch.xposed.core.UiOutcomeObserver outcome = new com.ez.zalopatch.xposed.core.UiOutcomeObserver();
         final int[] layoutId = {0};
-        XpHooks.After collapse = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!(param.getResult() instanceof android.view.View)
-                        || param.args == null || param.args.length == 0
-                        || !(param.args[0] instanceof Integer)) {
-                    return;
-                }
-                android.view.View root = (android.view.View) param.getResult();
-                if (layoutId[0] == 0) {
-                    try {
-                        layoutId[0] = root.getResources().getIdentifier(
-                                MEDIA_BOX_LAYOUT, "layout", "com.zing.zalo");
-                    } catch (Throwable ignored) {
-                        return;
-                    }
-                }
-                if (layoutId[0] == 0
-                        || ((Integer) param.args[0]).intValue() != layoutId[0]) {
-                    return;
-                }
-                outcome.afterBind(FEATURE_MEDIA_BOX, "inbox_media_box", root, () -> true);
-                root.setVisibility(android.view.View.GONE);
-                android.view.ViewGroup.LayoutParams params = root.getLayoutParams();
-                if (params != null) {
-                    params.height = 0;
-                    root.setLayoutParams(params);
-                }
-                SelfCheckRegistry.incrementHit(FEATURE_MEDIA_BOX,
-                        "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")", "row collapsed");
+        XpHooks.After collapse = param -> {
+            if (!(param.getResult() instanceof android.view.View)
+                    || param.args == null || param.args.length == 0
+                    || !(param.args[0] instanceof Integer)) {
+                return;
             }
+            android.view.View root = (android.view.View) param.getResult();
+            if (layoutId[0] == 0) {
+                try {
+                    layoutId[0] = root.getResources().getIdentifier(
+                            MEDIA_BOX_LAYOUT, "layout", "com.zing.zalo");
+                } catch (Throwable ignored) {
+                    return;
+                }
+            }
+            if (layoutId[0] == 0
+                    || ((Integer) param.args[0]).intValue() != layoutId[0]) {
+                return;
+            }
+            outcome.afterBind(FEATURE_MEDIA_BOX, "inbox_media_box", root, () -> true);
+            HostViews.collapse(root);
+            SelfCheckRegistry.incrementHit(FEATURE_MEDIA_BOX,
+                    MEDIA_BOX_TARGET, "row collapsed");
         };
         int hooked = XpHooks.hookAllMethods(FEATURE_MEDIA_BOX,
                 android.view.LayoutInflater.class, "inflate", collapse).size();
         if (hooked == 0) {
             SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX,
-                    "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")",
+                    MEDIA_BOX_TARGET,
                     "no inflate overloads found");
             return;
         }
         SelfCheckRegistry.markInstalled(FEATURE_MEDIA_BOX,
-                "LayoutInflater#inflate(" + MEDIA_BOX_LAYOUT + ")", hooked);
+                MEDIA_BOX_TARGET, hooked);
     }
 
     /**
@@ -340,31 +296,32 @@ public final class InboxFeature extends Feature {
      */
     private void hookAdapterDiscovery() throws Throwable {
         Class<?> messagesView = XpReflect.findClass(MESSAGE_VIEW_CLASS, classLoader);
-        XpHooks.After discover = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                tryDiscoverAdapter(param.thisObject);
-            }
-        };
+        XpHooks.After discover = param -> tryDiscoverAdapter(param.thisObject);
         XpHooks.hookAllConstructors(FEATURE_FILTER, messagesView, null, discover);
         Class<?> recyclerViewClass = XpReflect.findClass(
                 "androidx.recyclerview.widget.RecyclerView", classLoader);
         XpHooks.hookAllMethods(FEATURE_FILTER, recyclerViewClass, "setAdapter",
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
+                (XpHooks.After) param -> {
                 Object adapter = param.args.length > 0 ? param.args[0] : null;
                 if (adapter == null || param.thisObject == null) {
                     return;
                 }
                 String adapterName = adapter.getClass().getName();
-                if (loggedAdapterNames.add(adapterName)) {
-                    log("setAdapter observed: " + adapterName
-                            + " underMessages=" + underMessagesView(param.thisObject)
-                            + " inboxCandidate=" + isInboxAdapterCandidate(adapter.getClass()));
+                boolean loggedNew = loggedAdapterNames.add(adapterName);
+                boolean pinnedToOther = !discoveredAdapterClass.isEmpty()
+                        && !discoveredAdapterClass.equals(adapterName);
+                if (pinnedToOther && !loggedNew) {
+                    return;
                 }
-                if (underMessagesView(param.thisObject)
-                        || isInboxAdapterCandidate(adapter.getClass())) {
+                boolean underMessages = underMessagesView(param.thisObject);
+                boolean inboxCandidate = isInboxAdapterCandidate(adapter.getClass());
+                if (loggedNew) {
+                    log("setAdapter observed: " + adapterName
+                            + " underMessages=" + underMessages
+                            + " inboxCandidate=" + inboxCandidate);
+                }
+                if (shouldAttemptAdapterHook(
+                        discoveredAdapterClass, adapterName, underMessages, inboxCandidate)) {
                     Object ancestorView = findMessagesView(param.thisObject);
                     if (ancestorView != null) {
                         liveMessagesView = ancestorView;
@@ -378,16 +335,10 @@ public final class InboxFeature extends Feature {
                             && param.thisObject instanceof android.view.View) {
                         final android.view.View recyclerView =
                                 (android.view.View) param.thisObject;
-                        recyclerView.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                injectFilterBar(recyclerView);
-                            }
-                        });
+                        recyclerView.post(() -> injectFilterBar(recyclerView));
                     }
                 }
-            }
-        });
+                });
     }
 
     private void tryDiscoverAdapter(Object messagesView) {
@@ -398,17 +349,8 @@ public final class InboxFeature extends Feature {
             installListHooksForName(discoveredAdapterClass);
             return;
         }
-        for (Class<?> current = messagesView.getClass(); current != null
-                && current != Object.class; current = current.getSuperclass()) {
-            for (Field field : current.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                if (isRecyclerAdapterType(field.getType()) && installListHooks(field.getType())) {
-                    return;
-                }
-            }
-        }
+        XpReflect.anyInstanceField(messagesView.getClass(),
+                field -> isRecyclerAdapterType(field.getType()) && installListHooks(field.getType()));
     }
 
     private boolean isRecyclerAdapterType(Class<?> type) {
@@ -434,31 +376,21 @@ public final class InboxFeature extends Feature {
         }
         try {
             Class<?> messagesView = XpReflect.findClass(MESSAGE_VIEW_CLASS, classLoader);
-            int fields = 0;
-            for (Class<?> current = adapterClass; current != null && current != Object.class;
-                    current = current.getSuperclass()) {
-                for (java.lang.reflect.Field field : current.getDeclaredFields()) {
-                    if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                        continue;
-                    }
-                    if (messagesView.isAssignableFrom(field.getType())
-                            && ++fields >= 2) {
-                        return true;
-                    }
-                }
-            }
+            int[] fields = {0};
+            return XpReflect.anyInstanceField(adapterClass,
+                    field -> messagesView.isAssignableFrom(field.getType()) && ++fields[0] >= 2);
         } catch (Throwable ignored) {
         }
         return false;
     }
 
     /** True when the adapter mentions Conversation in fields or method signatures. */
-    private boolean holdsConversation(Class<?> adapterClass) {        if (adapterClass == null) {
+    private boolean holdsConversation(Class<?> adapterClass) {
+        if (adapterClass == null) {
             return false;
         }
         try {
-            Class<?> conversation = XpReflect.findClass(
-                    "com.zing.zalo.data.chat.model.tabmessage.Conversation", classLoader);
+            Class<?> conversation = XpReflect.findClass(CONVERSATION_CLASS, classLoader);
             for (Class<?> current = adapterClass; current != null && current != Object.class;
                     current = current.getSuperclass()) {
                 for (java.lang.reflect.Field field : current.getDeclaredFields()) {
@@ -496,16 +428,10 @@ public final class InboxFeature extends Feature {
      * by construction.
      */
     private Object findMessagesView(Object view) {
-        Object node = view;
-        int depth = 0;
-        while (node instanceof android.view.View && depth++ < 24) {
-            if (node.getClass().getName().equals(MESSAGE_VIEW_CLASS)) {
-                return node;
-            }
-            android.view.ViewParent parent = ((android.view.View) node).getParent();
-            node = parent;
-        }
-        return null;
+        if (!(view instanceof android.view.View start)) return null;
+        java.util.function.Predicate<android.view.View> isMessagesView =
+                node -> node.getClass().getName().equals(MESSAGE_VIEW_CLASS);
+        return isMessagesView.test(start) ? start : HostViews.ancestor(start, 23, isMessagesView);
     }
 
     private void installListHooksForName(String className) {
@@ -545,37 +471,53 @@ public final class InboxFeature extends Feature {
             if (!InboxListUpdate.accepts(method)) {
                 continue;
             }
-            XpHooks.hookMethod(FEATURE_FILTER, method, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (param.args.length < 1 || !(param.args[0] instanceof List)) {
-                        return;
-                    }
-                    // Snapshot before filtering; replay must use this exact invocation.
-                    lastInboxListUpdate = new InboxListUpdate(method, param.thisObject, param.args);
-                    param.args[0] = filterInboxItems((List<?>) param.args[0]);
+            XpHooks.hookMethod(FEATURE_FILTER, method, (XpHooks.Before) param -> {
+                if (param.args.length < 1 || !(param.args[0] instanceof List)) {
+                    return;
                 }
+                // Snapshot before filtering; replay must use this exact invocation.
+                lastInboxListUpdate = new InboxListUpdate(method, param.thisObject, param.args);
+                param.args[0] = filterInboxItems((List<?>) param.args[0]);
             });
             hooked++;
         }
         String adapterName = adapterClass.getName();
         log("Adapter list hooks installed -> " + hooked + " methods on " + adapterName);
-        if (hooked > 0) {
-            SelfCheckRegistry.markInstalled(FEATURE_FILTER, adapterName, hooked);
-            if (hideBusinessBoxEnabled) SelfCheckRegistry.markInstalled(FEATURE_BUSINESS_BOX, adapterName, hooked);
-            if (hideZStyleOaEnabled) SelfCheckRegistry.markInstalled(FEATURE_ZSTYLE_OA, adapterName, hooked);
-            if (hideOaChatsEnabled) SelfCheckRegistry.markInstalled(FEATURE_OA_CHATS, adapterName, hooked);
-        } else {
-            SelfCheckRegistry.markStale(FEATURE_FILTER, adapterName, "no List setter methods");
-            if (hideMediaEnabled) {
-                SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, adapterName,
-                        "no List setter methods");
+        if (hooked == 0) {
+            if (shouldReportMissingListSetters(discoveredAdapterClass)) {
+                List<String> rows = new ArrayList<>(List.of(FEATURE_FILTER));
+                if (hideMediaEnabled) rows.add(FEATURE_MEDIA_BOX);
+                if (hideBusinessBoxEnabled) rows.add(FEATURE_BUSINESS_BOX);
+                if (hideZStyleOaEnabled) rows.add(FEATURE_ZSTYLE_OA);
+                if (hideOaChatsEnabled) rows.add(FEATURE_OA_CHATS);
+                for (String row : rows) {
+                    SelfCheckRegistry.markStale(row, adapterName, "no List setter methods");
+                }
             }
-            if (hideBusinessBoxEnabled) SelfCheckRegistry.markStale(FEATURE_BUSINESS_BOX, adapterName, "no List setter methods");
-            if (hideZStyleOaEnabled) SelfCheckRegistry.markStale(FEATURE_ZSTYLE_OA, adapterName, "no List setter methods");
-            if (hideOaChatsEnabled) SelfCheckRegistry.markStale(FEATURE_OA_CHATS, adapterName, "no List setter methods");
             throw new NoSuchMethodException(adapterName + " has no List setter methods");
         }
+        List<String> rows = new ArrayList<>(List.of(FEATURE_FILTER));
+        if (hideBusinessBoxEnabled) rows.add(FEATURE_BUSINESS_BOX);
+        if (hideZStyleOaEnabled) rows.add(FEATURE_ZSTYLE_OA);
+        if (hideOaChatsEnabled) rows.add(FEATURE_OA_CHATS);
+        for (String row : rows) {
+            SelfCheckRegistry.markInstalled(row, adapterName, hooked);
+        }
+    }
+
+    static boolean shouldAttemptAdapterHook(String discoveredAdapter, String candidateAdapter,
+                                            boolean underMessages, boolean inboxCandidate) {
+        if (candidateAdapter == null || candidateAdapter.isEmpty()) {
+            return false;
+        }
+        if (discoveredAdapter != null && !discoveredAdapter.isEmpty()) {
+            return discoveredAdapter.equals(candidateAdapter);
+        }
+        return underMessages || inboxCandidate;
+    }
+
+    static boolean shouldReportMissingListSetters(String discoveredAdapter) {
+        return discoveredAdapter == null || discoveredAdapter.isEmpty();
     }
 
     private static void markInboxTogglePreflight(String feature, boolean configured,
@@ -597,7 +539,7 @@ public final class InboxFeature extends Feature {
     }
 
     private List<Object> filterInboxItemsOrThrow(List<?> original) {
-        boolean hideMedia = effectiveHideMediaBox();
+        boolean hideMedia = hideMediaEnabled;
         boolean hideBiz = hideBusinessBoxEnabled;
         String category = sessionSelectedCategory;
         boolean hideOa = InboxRowFilter.shouldHideOaInCategory(
@@ -644,22 +586,10 @@ public final class InboxFeature extends Feature {
             }
             filtered.add(item);
         }
-        if (removedMedia > 0) {
-            SelfCheckRegistry.incrementHit(FEATURE_MEDIA_BOX, messageAdapterClass(),
-                    "verified Media Box rows removed=" + removedMedia);
-        }
-        if (removedBiz > 0) {
-            SelfCheckRegistry.incrementHit(FEATURE_BUSINESS_BOX, messageAdapterClass(),
-                    "verified Business Box rows removed=" + removedBiz);
-        }
-        if (removedOa > 0) {
-            SelfCheckRegistry.incrementHit(FEATURE_OA_CHATS, messageAdapterClass(),
-                    "OA rows hidden=" + removedOa);
-        }
-        if (removedZStyle > 0) {
-            SelfCheckRegistry.incrementHit(FEATURE_ZSTYLE_OA, messageAdapterClass(),
-                    "zStyle OA rows hidden=" + removedZStyle);
-        }
+        reportRemoved(FEATURE_MEDIA_BOX, "verified Media Box rows removed=", removedMedia);
+        reportRemoved(FEATURE_BUSINESS_BOX, "verified Business Box rows removed=", removedBiz);
+        reportRemoved(FEATURE_OA_CHATS, "OA rows hidden=", removedOa);
+        reportRemoved(FEATURE_ZSTYLE_OA, "zStyle OA rows hidden=", removedZStyle);
         if (applyCategory && classifiable == 0 && !original.isEmpty()) {
             logSymbolFailure("filter", messageAdapterClass(),
                     new IllegalStateException("no classifiable items; showing all"));
@@ -677,6 +607,10 @@ public final class InboxFeature extends Feature {
         return filtered;
     }
 
+    private static void reportRemoved(String row, String label, int removed) {
+        if (removed > 0) SelfCheckRegistry.incrementHit(row, messageAdapterClass(), label + removed);
+    }
+
     private boolean isVerifiedMediaBoxRow(Object item) {
         String mapped = SymbolSchema.string(HookConfig.resolveModuleContextForHooks(),
                 "symbols.inbox.media_box_item_class", "");
@@ -688,11 +622,7 @@ public final class InboxFeature extends Feature {
         if (item == null) return false;
         String mapped = SymbolSchema.string(HookConfig.resolveModuleContextForHooks(),
                 "symbols.inbox.biz_box_item_class", "");
-        if (!mapped.isEmpty()) {
-            return mapped.equals(item.getClass().getName())
-                    && matchesSentinelUid(item, BIZ_BOX_ACCESSORS, InboxRowFilter.BIZ_BOX_SENTINEL);
-        }
-        return hasBizBoxConstructor(item.getClass())
+        return (mapped.isEmpty() ? hasBizBoxConstructor(item.getClass()) : mapped.equals(item.getClass().getName()))
                 && matchesSentinelUid(item, BIZ_BOX_ACCESSORS, InboxRowFilter.BIZ_BOX_SENTINEL);
     }
 
@@ -790,9 +720,7 @@ public final class InboxFeature extends Feature {
         Class<?> recyclerViewClass = XpReflect.findClass(
                 "androidx.recyclerview.widget.RecyclerView", classLoader);
         XpHooks.hookAllMethods(FEATURE_FILTER_BAR, recyclerViewClass, "setAdapter",
-                new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
+                (XpHooks.After) param -> {
                 if (HookConfig.isDebugEnabled() && param.thisObject instanceof android.view.View) {
                     android.view.View observed = (android.view.View) param.thisObject;
                     int contactListId = observed.getResources().getIdentifier("contactlist", "id", "com.zing.zalo");
@@ -800,9 +728,9 @@ public final class InboxFeature extends Feature {
                         e2eStrangers = new java.lang.ref.WeakReference<>(observed);
                     }
                 }
-                if (!shouldShowInboxLab()) {
-                    return;
-                }
+                // Visibility follows the user's setting, not static compatibility: the matcher below
+                // already limits injection to the inbox adapter.
+                if (!categoriesConfigured) return;
                 Object adapter = param.args.length > 0 ? param.args[0] : null;
                 if (adapter == null || !messageAdapterClass().equals(adapter.getClass().getName())) {
                     return;
@@ -811,15 +739,9 @@ public final class InboxFeature extends Feature {
                 if (param.thisObject instanceof android.view.View) {
                     final android.view.View rv = (android.view.View) param.thisObject;
                     if (HookConfig.isDebugEnabled()) e2eRecycler = new java.lang.ref.WeakReference<>(rv);
-                    rv.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            injectFilterBar(rv);
-                        }
-                    });
+                    rv.post(() -> injectFilterBar(rv));
                 }
-            }
-        });
+                });
         log("Inbox filter bar hooked on RecyclerView.setAdapter");
     }
 
@@ -1010,19 +932,13 @@ public final class InboxFeature extends Feature {
 
     static String configuredDefaultCategory(
             int value, boolean groupsEnabled, boolean oaEnabled, boolean strangersEnabled) {
-        switch (value) {
-            case 1:
-                return CATEGORY_NORMAL;
-            case 2:
-                return groupsEnabled ? CATEGORY_GROUPS : CATEGORY_FOCUSED;
-            case 3:
-                return oaEnabled ? CATEGORY_OA : CATEGORY_FOCUSED;
-            case 4:
-                return strangersEnabled ? CATEGORY_STRANGERS : CATEGORY_FOCUSED;
-            case 0:
-            default:
-                return CATEGORY_FOCUSED;
-        }
+        return switch (value) {
+            case 1 -> CATEGORY_NORMAL;
+            case 2 -> groupsEnabled ? CATEGORY_GROUPS : CATEGORY_FOCUSED;
+            case 3 -> oaEnabled ? CATEGORY_OA : CATEGORY_FOCUSED;
+            case 4 -> strangersEnabled ? CATEGORY_STRANGERS : CATEGORY_FOCUSED;
+            default -> CATEGORY_FOCUSED;
+        };
     }
 
     private void addAllChip(android.content.Context ctx, android.widget.LinearLayout row, String label) {
@@ -1099,17 +1015,6 @@ public final class InboxFeature extends Feature {
         return tag.equals(sessionSelectedCategory);
     }
 
-    private boolean shouldShowInboxLab() {
-        // UI visibility follows the user's setting, not static compatibility; the
-        // setAdapter matcher already restricts injection to the discovered inbox
-        // adapter, and filtering degrades gracefully without the category field.
-        return categoriesConfigured;
-    }
-
-    private boolean effectiveHideMediaBox() {
-        return hideMediaEnabled;
-    }
-
     private int dp(android.content.Context ctx, float value) {
         return (int) (value * ctx.getResources().getDisplayMetrics().density);
     }
@@ -1117,23 +1022,14 @@ public final class InboxFeature extends Feature {
     // ---------------------------------------------------------------- classification
 
     private boolean belongsToCategory(Object item, String category) {
-        switch (category) {
-            case CATEGORY_NORMAL:
-                return isNormalChatItem(item);
-            case CATEGORY_GROUPS:
-                return isGroupItem(item);
-            case CATEGORY_OA:
-                return isOaItem(item);
-            case CATEGORY_MEDIA:
-                return false;
-            case CATEGORY_STRANGERS:
-                // Strangers opens Zalo's native screen from the chip and is never a
-                // list filter (the box-row letter is retired); nothing matches here.
-                return false;
-            case CATEGORY_FOCUSED:
-            default:
-                return true;
-        }
+        return switch (category) {
+            case CATEGORY_NORMAL -> isNormalChatItem(item);
+            case CATEGORY_GROUPS -> isGroupItem(item);
+            case CATEGORY_OA -> isOaItem(item);
+            // Strangers opens Zalo's native screen from the chip and is never a list filter.
+            case CATEGORY_MEDIA, CATEGORY_STRANGERS -> false;
+            default -> true;
+        };
     }
 
     private boolean isNormalChatItem(Object item) {
@@ -1160,44 +1056,32 @@ public final class InboxFeature extends Feature {
         if (clazz == null) {
             return false;
         }
-        Boolean cached = conversationFieldPresence.get(clazz.getName());
-        if (cached != null) {
-            return cached;
-        }
-        boolean found = conversationFieldName(clazz) != null;
-        conversationFieldPresence.put(clazz.getName(), found);
-        return found;
-    }
-
-    private static String conversationFieldName(Class<?> clazz) {
-        Field found = TypedFieldAccess.uniqueField(clazz, CONVERSATION_CLASS);
-        return found == null ? null : found.getName();
+        Boolean cached = conversationFieldPresence.get(clazz.getName()); // Runs several times per inbox row.
+        return cached != null ? cached : conversationFieldPresence.computeIfAbsent(clazz.getName(),
+                name -> TypedFieldAccess.uniqueField(clazz, CONVERSATION_CLASS) != null);
     }
 
     /** Schema names read once; per-row reflection below reuses them without provider reads. */
-    private static final class RowAnchors {
-        final String conversationField;
-        final String categoryIntField;
-        final String conversationUidField;
-        final String conversationDpnField;
-        final String topOutField;
-        final String topOutValueField;
-        final String rowUidMethod;
-        final String deletedGroupRepositoryClass;
-        final String deletedGroupRepositoryField;
-        final String deletedGroupCheckMethod;
+    private record RowAnchors(String conversationField, String categoryIntField, String conversationUidField,
+            String conversationDpnField, String topOutField, String topOutValueField, String rowUidMethod,
+            String deletedGroupRepositoryClass, String deletedGroupRepositoryField,
+            String deletedGroupCheckMethod) {
+        static RowAnchors read() {
+            return new RowAnchors(
+                    SCHEMA.string("symbols.inbox.conversation_field"),
+                    SCHEMA.string("symbols.inbox.category_int_field"),
+                    SCHEMA.string("symbols.inbox.conversation_uid_field"),
+                    schemaString("symbols.inbox.conversation_dpn_field"),
+                    SCHEMA.string("symbols.inbox.top_out_field"),
+                    SCHEMA.string("symbols.inbox.top_out_value_field"),
+                    SCHEMA.string("symbols.inbox.row_uid_method"),
+                    SCHEMA.string("symbols.inbox.deleted_group_repository_class"),
+                    SCHEMA.string("symbols.inbox.deleted_group_repository_field"),
+                    SCHEMA.string("symbols.inbox.deleted_group_check_method"));
+        }
 
-        private RowAnchors() {
-            conversationField = conversationField();
-            categoryIntField = categoryIntField();
-            conversationUidField = conversationUidField();
-            conversationDpnField = conversationDpnField();
-            topOutField = topOutField();
-            topOutValueField = topOutValueField();
-            rowUidMethod = rowUidMethod();
-            deletedGroupRepositoryClass = deletedGroupRepositoryClass();
-            deletedGroupRepositoryField = deletedGroupRepositoryField();
-            deletedGroupCheckMethod = deletedGroupCheckMethod();
+        String deletedGroupTarget() {
+            return deletedGroupRepositoryClass + "#" + deletedGroupCheckMethod;
         }
     }
 
@@ -1207,7 +1091,7 @@ public final class InboxFeature extends Feature {
             synchronized (ROW_ANCHORS_LOCK) {
                 cached = ROW_ANCHORS;
                 if (cached == null) {
-                    cached = new RowAnchors();
+                    cached = RowAnchors.read();
                     ROW_ANCHORS = cached;
                 }
             }
@@ -1215,46 +1099,8 @@ public final class InboxFeature extends Feature {
         return cached;
     }
 
-    /**
-     * Same match rule as {@code XpReflect.getObjectField}: first declared field with this
-     * name walking up the hierarchy. Resolved once per class; misses cached so unmapped
-     * rows skip the scan.
-     */
-    private static Field rowField(Class<?> owner, String name) {
-        if (owner == null || name == null || name.isEmpty()) {
-            return null;
-        }
-        String key = owner.getName() + "#" + name;
-        Field hit = ROW_FIELDS.get(key);
-        if (hit != null) {
-            return hit;
-        }
-        if (ROW_FIELD_MISSES.contains(key)) {
-            return null;
-        }
-        Field found = null;
-        for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
-            for (Field candidate : current.getDeclaredFields()) {
-                if (name.equals(candidate.getName())) {
-                    found = candidate;
-                    break;
-                }
-            }
-            if (found != null) {
-                break;
-            }
-        }
-        if (found == null) {
-            ROW_FIELD_MISSES.add(key);
-            return null;
-        }
-        found.setAccessible(true);
-        ROW_FIELDS.put(key, found);
-        return found;
-    }
-
     private static Object readField(Object target, String name) throws Throwable {
-        Field field = rowField(target == null ? null : target.getClass(), name);
+        Field field = XpReflect.cachedField(target == null ? null : target.getClass(), name);
         if (field == null) {
             throw new NoSuchFieldException(
                     (target == null ? "<null>" : target.getClass().getName())
@@ -1273,48 +1119,20 @@ public final class InboxFeature extends Feature {
         if (owner == null || name == null || name.isEmpty()) {
             return null;
         }
-        String key = owner.getName() + "#" + name + "/" + arity;
-        Method hit = ROW_METHODS.get(key);
-        if (hit != null) {
-            return hit;
-        }
-        if (ROW_METHOD_MISSES.contains(key)) {
-            return null;
-        }
-        Method found = null;
-        for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
-            for (Method candidate : current.getDeclaredMethods()) {
-                if (!name.equals(candidate.getName())
-                        || java.lang.reflect.Modifier.isStatic(candidate.getModifiers()) != staticOnly
-                        || candidate.getParameterTypes().length != arity) {
-                    continue;
-                }
-                if (arity > 0) {
-                    boolean placeable = true;
-                    for (Class<?> parameter : candidate.getParameterTypes()) {
-                        if (parameter.isPrimitive()) {
-                            placeable = false;
-                            break;
-                        }
-                    }
-                    if (!placeable) {
-                        continue;
+        return ROW_METHODS.get(owner.getName() + "#" + name + "/" + arity, () -> {
+            for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
+                for (Method candidate : current.getDeclaredMethods()) {
+                    Class<?>[] parameters = candidate.getParameterTypes();
+                    if (name.equals(candidate.getName())
+                            && java.lang.reflect.Modifier.isStatic(candidate.getModifiers()) == staticOnly
+                            && parameters.length == arity
+                            && java.util.Arrays.stream(parameters).noneMatch(Class::isPrimitive)) {
+                        return candidate;
                     }
                 }
-                found = candidate;
-                break;
             }
-            if (found != null) {
-                break;
-            }
-        }
-        if (found == null) {
-            ROW_METHOD_MISSES.add(key);
             return null;
-        }
-        found.setAccessible(true);
-        ROW_METHODS.put(key, found);
-        return found;
+        });
     }
 
     private static Object callRowMethod(Object target, String name, Object... args) throws Throwable {
@@ -1337,22 +1155,8 @@ public final class InboxFeature extends Feature {
         if (rowClass == null) {
             return null;
         }
-        String key = rowClass.getName();
-        Field hit = ROW_CONVERSATION_FIELDS.get(key);
-        if (hit != null) {
-            return hit;
-        }
-        if (ROW_CONVERSATION_FIELD_MISSES.contains(key)) {
-            return null;
-        }
-        Field found = TypedFieldAccess.resolve(rowClass, rowAnchors().conversationField,
-                CONVERSATION_CLASS);
-        if (found == null) {
-            ROW_CONVERSATION_FIELD_MISSES.add(key);
-            return null;
-        }
-        ROW_CONVERSATION_FIELDS.put(key, found);
-        return found;
+        return ROW_CONVERSATION_FIELDS.get(rowClass.getName(), () -> TypedFieldAccess.resolve(
+                rowClass, rowAnchors().conversationField, CONVERSATION_CLASS));
     }
 
     private static Class<?> deletedGroupClass(RowAnchors anchors, ClassLoader loader) {
@@ -1405,8 +1209,8 @@ public final class InboxFeature extends Feature {
             Object value = readField(conversation, categoryField);
             return value instanceof Integer ? (Integer) value : -1;
         } catch (Throwable throwable) {
-            logSymbolFailure("field-chain", classNameOf(item) + "#" + conversationField()
-                    + " -> " + categoryIntField(), throwable);
+            logSymbolFailure("field-chain", classNameOf(item) + "#" + rowAnchors().conversationField
+                    + " -> " + rowAnchors().categoryIntField, throwable);
             return -1;
         }
     }
@@ -1451,16 +1255,10 @@ public final class InboxFeature extends Feature {
             return false;
         }
         if (isDeletedGroupUid(uid)) {
-            RowAnchors groupAnchors = rowAnchors();
-            SelfCheckRegistry.markSuppressed(FEATURE_DELETED_GROUP,
-                    groupAnchors.deletedGroupRepositoryClass + "#" + groupAnchors.deletedGroupCheckMethod,
+            SelfCheckRegistry.markSuppressed(FEATURE_DELETED_GROUP, rowAnchors().deletedGroupTarget(),
                     "deleted group classified as group");
         }
-        try {
-            return uid.startsWith("group_");
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return uid.startsWith("group_");
     }
 
     private boolean isDeletedGroupUid(String uid) {
@@ -1475,7 +1273,7 @@ public final class InboxFeature extends Feature {
                 if (repositoryClass == null) {
                     throw new ClassNotFoundException(anchors.deletedGroupRepositoryClass);
                 }
-                Field repositoryField = rowField(
+                Field repositoryField = XpReflect.cachedField(
                         repositoryClass, anchors.deletedGroupRepositoryField);
                 if (repositoryField == null) {
                     throw new NoSuchFieldException(repositoryClass.getName()
@@ -1494,19 +1292,19 @@ public final class InboxFeature extends Feature {
             if (!deletedGroupCheckInstalled) {
                 deletedGroupCheckInstalled = true;
                 SelfCheckRegistry.markInstalled(FEATURE_DELETED_GROUP,
-                        anchors.deletedGroupRepositoryClass + "#" + anchors.deletedGroupCheckMethod, 1);
+                        anchors.deletedGroupTarget(), 1);
             }
             if (deleted) {
-                SelfCheckRegistry.markSuppressed(FEATURE_DELETED_GROUP, anchors.deletedGroupRepositoryClass + "#" + anchors.deletedGroupCheckMethod, uid);
+                SelfCheckRegistry.markSuppressed(FEATURE_DELETED_GROUP, anchors.deletedGroupTarget(), uid);
             }
             return deleted;
         } catch (Throwable throwable) {
             deletedGroupCheckUnavailable = true;
             if (throwable instanceof NoSuchFieldError || throwable instanceof ClassNotFoundException) {
-                SelfCheckRegistry.markStale(FEATURE_DELETED_GROUP, anchors.deletedGroupRepositoryClass + "#" + anchors.deletedGroupCheckMethod,
+                SelfCheckRegistry.markStale(FEATURE_DELETED_GROUP, anchors.deletedGroupTarget(),
                         throwable.getClass().getSimpleName() + " " + throwable.getMessage());
             } else {
-                    SelfCheckRegistry.markFailed(FEATURE_DELETED_GROUP, anchors.deletedGroupRepositoryClass + "#" + anchors.deletedGroupCheckMethod, throwable);
+                    SelfCheckRegistry.markFailed(FEATURE_DELETED_GROUP, anchors.deletedGroupTarget(), throwable);
             }
             if (HookConfig.isDebugEnabled()) {
                 log("Deleted group check failed-soft: "
@@ -1622,8 +1420,8 @@ public final class InboxFeature extends Feature {
             Object value = readField(topOutInfo, anchors.topOutValueField);
             return value instanceof Integer ? (Integer) value : -1;
         } catch (Throwable throwable) {
-            logSymbolFailure("field-chain", classNameOf(conversation) + "#" + topOutField()
-                    + " -> " + topOutValueField(), throwable);
+            logSymbolFailure("field-chain", classNameOf(conversation) + "#" + anchors.topOutField
+                    + " -> " + anchors.topOutValueField, throwable);
             return -1;
         }
     }
@@ -1636,18 +1434,6 @@ public final class InboxFeature extends Feature {
             logSymbolFailure("field", classNameOf(target) + "#" + fieldName, throwable);
             return null;
         }
-    }
-
-    private void logSymbolFailure(String kind, String symbol, Throwable throwable) {
-        String key = kind + ":" + symbol;
-        if (HookConfig.isDebugEnabled() && symbolFailuresLogged.add(key)) {
-            log("Symbol resolution miss " + kind + "=" + symbol
-                    + " exception=" + throwable.getClass().getSimpleName());
-        }
-    }
-
-    private static String classNameOf(Object object) {
-        return object == null ? "null" : object.getClass().getName();
     }
 
     /** Re-run the adapter list-setter from the cached unfiltered list so the new category applies. */
@@ -1675,80 +1461,7 @@ public final class InboxFeature extends Feature {
         if (!discovered.isEmpty()) {
             return discovered;
         }
-        String schema = trackedSchemaString("symbols.inbox.message_adapter_class", "");
+        String schema = SCHEMA.string("symbols.inbox.message_adapter_class");
         return schema != null ? schema : "";
-    }
-
-    private static String conversationField() {
-        return trackedSchemaString("symbols.inbox.conversation_field", "");
-    }
-
-    private static String categoryIntField() {
-        return trackedSchemaString("symbols.inbox.category_int_field", "");
-    }
-
-    private static String rowUidMethod() {
-        return trackedSchemaString("symbols.inbox.row_uid_method", "");
-    }
-
-    private static String deletedGroupRepositoryClass() {
-        return trackedSchemaString("symbols.inbox.deleted_group_repository_class", "");
-    }
-
-    private static String deletedGroupRepositoryField() {
-        return trackedSchemaString("symbols.inbox.deleted_group_repository_field", "");
-    }
-
-    private static String deletedGroupCheckMethod() {
-        return trackedSchemaString("symbols.inbox.deleted_group_check_method", "");
-    }
-
-    private static String conversationUidField() {
-        return trackedSchemaString("symbols.inbox.conversation_uid_field", "");
-    }
-
-    private static String conversationDpnField() {
-        return SymbolSchema.string(HookConfig.resolveModuleContextForHooks(),
-                "symbols.inbox.conversation_dpn_field", "");
-    }
-
-    private static String topOutField() {
-        return trackedSchemaString("symbols.inbox.top_out_field", "");
-    }
-
-    private static String topOutValueField() {
-        return trackedSchemaString("symbols.inbox.top_out_value_field", "");
-    }
-
-    private static String trackedSchemaString(String path, String fallback) {
-        SymbolSchema.ResolvedString resolved = SymbolSchema.stringForHooks(
-                HookConfig.resolveModuleContextForHooks(), path, fallback);
-        recordSchemaSource(path, resolved);
-        return resolved.value;
-    }
-
-    private static void recordSchemaSource(String path, SymbolSchema.ResolvedString resolved) {
-        if (resolved.fallback) {
-            schemaFallbackPaths.add(path);
-        } else {
-            schemaFallbackPaths.remove(path);
-        }
-        String key = resolved.source + ":" + path;
-        if (!schemaSourceChecks.add(key) && !resolved.fallback) {
-            return;
-        }
-        boolean usesFallback = !schemaFallbackPaths.isEmpty();
-        String status = usesFallback ? "stale" : "ok";
-        String target = "source=" + (usesFallback ? "java_fallback" : resolved.source);
-        String detail = path + "=" + shortValue(resolved.value);
-        String error = usesFallback ? "Java fallback used for inbox symbols: " + schemaFallbackPaths : "";
-        SelfCheckRegistry.markStatus("inbox.schema", status, target, detail, error);
-    }
-
-    private static String shortValue(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.length() > 80 ? value.substring(0, 80) : value;
     }
 }

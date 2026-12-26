@@ -50,21 +50,18 @@ public final class NetworkDohFeature extends Feature {
             Method setDohUrl = nativeSocket.getDeclaredMethod(
                     NetworkDohDecision.NATIVE_SET_DOH_URL_METHOD, String.class);
             setDohUrl.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, setDohUrl, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(Tweaks.KEY_DISABLE_DOH)
-                            || param.args == null || param.args.length < 1) {
-                        return;
-                    }
-                    String current = param.args[0] instanceof String s ? s : null;
-                    String effective = NetworkDohDecision.effectiveDohUrl(true, current);
-                    if (!NetworkDohDecision.DISABLED_DOH_URL.equals(current)) {
-                        param.args[0] = effective;
-                        SelfCheckRegistry.incrementHit(FEATURE,
-                                "NativeSocket#nativeSetDohUrl",
-                                "DoH URL cleared");
-                    }
+            XpHooks.hookMethod(FEATURE, setDohUrl, (XpHooks.Before) param -> {
+                if (!HookConfig.isEnabled(Tweaks.KEY_DISABLE_DOH)
+                        || param.args == null || param.args.length < 1) {
+                    return;
+                }
+                String current = param.args[0] instanceof String s ? s : null;
+                String effective = NetworkDohDecision.effectiveDohUrl(true, current);
+                if (!NetworkDohDecision.DISABLED_DOH_URL.equals(current)) {
+                    param.args[0] = effective;
+                    SelfCheckRegistry.incrementHit(FEATURE,
+                            "NativeSocket#nativeSetDohUrl",
+                            "DoH URL cleared");
                 }
             });
             int installed = 1;
@@ -89,25 +86,22 @@ public final class NetworkDohFeature extends Feature {
                 return false;
             }
             stringReader.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, stringReader, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof String key)
-                            || !NetworkDohDecision.CONFIG_DOH_SERVER_KEY.equals(key)) {
-                        return;
-                    }
-                    if (!HookConfig.isEnabled(Tweaks.KEY_DISABLE_DOH) || param.hasThrowable()) {
-                        return;
-                    }
-                    String current = param.getResult() instanceof String s ? s : null;
-                    String effective = NetworkDohDecision.effectiveConfigString(true, key, current);
-                    if (!NetworkDohDecision.DISABLED_DOH_URL.equals(current)) {
-                        param.setResult(effective);
-                        SelfCheckRegistry.incrementHit(FEATURE,
-                                configClass + "#" + stringReader.getName(),
-                                "network@doh_server cleared");
-                    }
+            XpHooks.hookMethod(FEATURE, stringReader, (XpHooks.After) param -> {
+                if (param.args == null || param.args.length < 1
+                        || !(param.args[0] instanceof String key)
+                        || !NetworkDohDecision.CONFIG_DOH_SERVER_KEY.equals(key)) {
+                    return;
+                }
+                if (!HookConfig.isEnabled(Tweaks.KEY_DISABLE_DOH) || param.hasThrowable()) {
+                    return;
+                }
+                String current = param.getResult() instanceof String s ? s : null;
+                String effective = NetworkDohDecision.effectiveConfigString(true, key, current);
+                if (!NetworkDohDecision.DISABLED_DOH_URL.equals(current)) {
+                    param.setResult(effective);
+                    SelfCheckRegistry.incrementHit(FEATURE,
+                            configClass + "#" + stringReader.getName(),
+                            "network@doh_server cleared");
                 }
             });
             return true;

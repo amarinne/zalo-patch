@@ -32,12 +32,12 @@ public final class RemoteCatalogActivationTest extends AndroidTestCase {
 
         SymbolProfile bundled = SymbolSchema.select(
                 bundle.toString(), "Bundled test", identity.versionCode);
-        assertFalse(bundled.valid);
+        assertFalse(bundled.valid());
 
         SymbolProfile remote = SymbolSchema.selectRemoteEntry(entry, identity.versionCode);
         assertNotNull(remote);
-        assertTrue(remote.valid);
-        assertEquals("Remote catalog " + entry.sequence, remote.source);
+        assertTrue(remote.valid());
+        assertEquals("Remote catalog " + entry.sequence(), remote.source());
         // The entry names the container it was mapped from, which need not be the installed one:
         // lookup and verification bind versionCode alone (Decision 15). Assert the mapped identity
         // is carried, not that it equals this device's container.

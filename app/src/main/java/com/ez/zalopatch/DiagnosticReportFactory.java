@@ -29,8 +29,8 @@ final class DiagnosticReportFactory {
     static DiagnosticReportDraft createCaptured(
             Context context, DiagnosticCaptureManager.FinishedCapture capture) throws Exception {
         if (capture == null) throw new IllegalArgumentException("capture required");
-        return create(context, capture.session.reportId, capture.session.category,
-                capture.session.description, capture);
+        return create(context, capture.session().reportId(), capture.session().category(),
+                capture.session().description(), capture);
     }
 
     private static DiagnosticReportDraft create(Context context, String reportId, String category,
@@ -43,7 +43,7 @@ final class DiagnosticReportFactory {
             throw new IllegalArgumentException("invalid diagnostic report");
         }
         TweakStore.initialize(context);
-        long createdAt = capture == null ? System.currentTimeMillis() : capture.finishedAtWallMs;
+        long createdAt = capture == null ? System.currentTimeMillis() : capture.finishedAtWallMs();
         JSONObject root = new JSONObject();
         root.put("envelopeVersion", 1);
         root.put("reportId", reportId);
@@ -56,7 +56,7 @@ final class DiagnosticReportFactory {
         String rootStatus = capture == null
                 ? RootAccess.hasFreshCache(context)
                 ? RootAccess.cached(context).reportValue() : "not_checked"
-                : capture.data.rootAccessStatus;
+                : capture.data().rootAccessStatus();
         root.put("commonMetadata", commonMetadata(context, packages));
         root.put("productMetadata", productMetadata(
                 context, packages, rootStatus, capture));
@@ -128,59 +128,73 @@ final class DiagnosticReportFactory {
         product.put("traceLoggingEnabled", systemPropertyEnabled("debug.zalopatch.trace"));
         product.put("rootAccessStatus", rootStatus);
         RuntimeEnvironment.Snapshot environment = RuntimeEnvironment.current(context);
-        product.put("runtimeFramework", environment.framework.value());
-        product.put("runtimeMode", environment.loader.wireValue);
-        product.put("configOwner", environment.owner.wireValue);
-        product.put("runtimeEvidence", bounded(environment.evidence, 128));
-        product.put("runtimeEnvironmentReported", environment.reported);
+        product.put("runtimeFramework", environment.framework().value());
+        product.put("runtimeMode", environment.loader().wireValue);
+        product.put("configOwner", environment.owner().wireValue);
+        product.put("runtimeEvidence", bounded(environment.evidence(), 128));
+        product.put("runtimeEnvironmentReported", environment.reported());
         FrameworkConfig.ServiceMetadata serviceMeta = FrameworkConfig.serviceMetadata(context);
         JSONObject frameworkService = new JSONObject();
-        frameworkService.put("serviceBound", serviceMeta.serviceBound);
-        frameworkService.put("apiVersion", serviceMeta.apiVersion);
-        frameworkService.put("frameworkName", bounded(serviceMeta.frameworkName, 128));
-        frameworkService.put("frameworkVersion", bounded(serviceMeta.frameworkVersion, 128));
-        frameworkService.put("frameworkVersionCode", serviceMeta.frameworkVersionCode);
-        frameworkService.put("remoteCapability", serviceMeta.remoteCapability);
-        frameworkService.put("apiProtectionEnabled", serviceMeta.apiProtectionEnabled);
+        frameworkService.put("serviceBound", serviceMeta.serviceBound());
+        frameworkService.put("apiVersion", serviceMeta.apiVersion());
+        frameworkService.put("frameworkName", bounded(serviceMeta.frameworkName(), 128));
+        frameworkService.put("frameworkVersion", bounded(serviceMeta.frameworkVersion(), 128));
+        frameworkService.put("frameworkVersionCode", serviceMeta.frameworkVersionCode());
+        frameworkService.put("remoteCapability", serviceMeta.remoteCapability());
+        frameworkService.put("apiProtectionEnabled", serviceMeta.apiProtectionEnabled());
         product.put("frameworkService", frameworkService);
+        Context baseModule = HostPackages.base(context);
+        java.util.Set<String> registeredClones = HostPackages.additional(baseModule);
+        RunningTargetStatus.QueryResult runningQuery = FrameworkConfig.runningTargets(baseModule);
+        LsposedScopeHelper.Snapshot scopeSnapshot = LsposedScopeHelper.inspect(baseModule);
+        boolean multiUserProfiles = LsposedScopeHelper.hasMultipleUserProfiles(baseModule, runningQuery);
+        product.put("configState", buildConfigStateJson(
+                SettingsChanges.active(context),
+                FrameworkConfig.hasPublishedSnapshot(context),
+                FrameworkConfig.usesRemoteTransport()));
+        product.put("lsposedScope", buildLsposedScopeJson(
+                scopeSnapshot, selectedPackage, multiUserProfiles));
+        product.put("runningTargets", buildRunningTargetsJson(
+                runningQuery, selectedPackage, BuildConfig.VERSION_CODE, registeredClones));
+        product.put("registeredClones", buildRegisteredClonesJson(baseModule, registeredClones));
         product.put("pendingSettingsChanges", SettingsChanges.pendingCount(context));
         product.put("customNotificationRuleCount", NotificationRuleStore.load(context).total());
 
         JSONObject schemaJson = new JSONObject();
-        schemaJson.put("source", bounded(schema.source, 64));
-        schemaJson.put("schemaVersion", schema.schemaVersion);
-        schemaJson.put("schemaRevision", schema.schemaRevision);
-        schemaJson.put("valid", schema.valid);
-        schemaJson.put("validation", bounded(schema.validation, 1024));
-        schemaJson.put("installedZaloVersionCode", schema.installedVersionCode);
-        schemaJson.put("profileCount", schema.profileCount);
-        schemaJson.put("supportedVersionCodes", bounded(schema.supportedVersionCodes, 512));
+        schemaJson.put("source", bounded(schema.source(), 64));
+        schemaJson.put("schemaVersion", schema.schemaVersion());
+        schemaJson.put("schemaRevision", schema.schemaRevision());
+        schemaJson.put("valid", schema.valid());
+        schemaJson.put("validation", bounded(schema.validation(), 1024));
+        schemaJson.put("installedZaloVersionCode", schema.installedVersionCode());
+        schemaJson.put("profileCount", schema.profileCount());
+        schemaJson.put("supportedVersionCodes", bounded(schema.supportedVersionCodes(), 512));
         product.put("symbolSchema", schemaJson);
         product.put("remapEvidence", remapEvidence(context, capture));
 
         JSONObject countJson = new JSONObject();
-        countJson.put("failed", counts.failed);
-        countJson.put("stale", counts.stale);
-        countJson.put("installedNoHits", counts.installedNoHits);
-        countJson.put("active", counts.active);
-        countJson.put("disabled", counts.disabled);
-        countJson.put("other", counts.other);
+        countJson.put("failed", counts.of(SelfCheckStatus.FAILED));
+        countJson.put("stale", counts.of(SelfCheckStatus.STALE));
+        countJson.put("installedNoHits", counts.of(SelfCheckStatus.INSTALLED_NO_HITS));
+        countJson.put("active", counts.of(SelfCheckStatus.ACTIVE));
+        countJson.put("disabled", counts.of(SelfCheckStatus.DISABLED));
+        countJson.put("other", counts.of(SelfCheckStatus.OTHER));
         product.put("selfCheckCounts", countJson);
         JSONArray selfCheck = new JSONArray();
         for (int index = 0; index < rows.size() && index < 128; index++) {
             SelfCheckData.Row row = rows.get(index);
             JSONObject item = new JSONObject();
-            item.put("feature", bounded(row.feature, 128));
-            item.put("status", bounded(row.status, 32));
-            item.put("installCount", Math.max(0, row.installCount));
-            item.put("hitCount", Math.max(0, row.hitCount));
+            item.put("feature", bounded(row.feature(), 128));
+            item.put("status", bounded(row.status(), 32));
+            item.put("installCount", Math.max(0, row.installCount()));
+            item.put("hitCount", Math.max(0, row.hitCount()));
             // Detail and error-message fields stay out of the report by contract; detail carries
             // free text such as notification channel ids and conversation counts. Evidence a
             // reviewer needs belongs in target, which is a bounded feature descriptor.
-            item.put("target", bounded(row.target, 512));
-            JSONObject outcome = OutcomeEvidence.parse(row.detail);
+            item.put("target", bounded(row.target(), 512));
+            JSONObject outcome = OutcomeEvidence.parse(row.detail());
             if (outcome != null) item.put("outcomeEvidence", outcome);
-            item.put("updatedAt", Math.max(0L, row.updatedAt));
+            item.put("updatedAt", Math.max(0L, row.updatedAt()));
             selfCheck.put(item);
         }
         product.put("selfCheckRows", selfCheck);
@@ -193,19 +207,154 @@ final class DiagnosticReportFactory {
         product.put("runtimeStatusTrace", runtimeTrace);
 
         JSONObject setup = new JSONObject();
-        setup.put("setupState", setupState(packages.zalo.present, schema.valid,
+        setup.put("setupState", setupState(packages.zalo.present, schema.valid(),
                 runtimeSelfCheckPresent, counts));
         setup.put("zaloPackagePresent", packages.zalo.present);
-        setup.put("symbolSchemaValid", schema.valid);
+        setup.put("symbolSchemaValid", schema.valid());
         setup.put("runtimeSelfCheckPresent", runtimeSelfCheckPresent);
         boolean internetGranted = context.checkSelfPermission(
                 android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED;
         setup.put("internetPermissionGranted", internetGranted);
         setup.put("rootAccessStatus", rootStatus);
-        setup.put("failedCount", counts.failed);
-        setup.put("staleCount", counts.stale);
+        setup.put("failedCount", counts.of(SelfCheckStatus.FAILED));
+        setup.put("staleCount", counts.of(SelfCheckStatus.STALE));
         product.put("setupChecks", setup);
         return product;
+    }
+
+    static JSONObject buildConfigStateJson(ConfigSnapshot active, boolean publishedPresent,
+                                           boolean usesRemoteTransport) throws Exception {
+        JSONObject state = new JSONObject();
+        state.put("activeSnapshotModuleVersion", active == null ? 0 : active.moduleVersion());
+        state.put("publishedSnapshotPresent", publishedPresent);
+        state.put("usesRemoteTransport", usesRemoteTransport);
+        return state;
+    }
+
+    static JSONObject buildLsposedScopeJson(LsposedScopeHelper.Snapshot scope,
+                                            String selectedPackage,
+                                            boolean multiUserProfiles) throws Exception {
+        JSONObject json = new JSONObject();
+        if (scope == null) {
+            json.put("status", LsposedScopeHelper.Status.UNAVAILABLE.wireValue);
+            json.put("scopeReadable", false);
+            json.put("multiUserProfiles", multiUserProfiles);
+            json.put("selectedTargetInScope", false);
+            json.put("installedTargetCount", 0);
+            json.put("inScopeTargetCount", 0);
+            json.put("missingTargetCount", 0);
+            json.put("missingTargets", new JSONArray());
+            json.put("error", "");
+            return json;
+        }
+        int inScopeCount = 0;
+        if (scope.scopeReadable()) {
+            for (String target : scope.installedTargets()) {
+                if (scope.currentScope().contains(target)) inScopeCount++;
+            }
+        }
+        JSONArray missing = new JSONArray();
+        for (int index = 0; index < scope.missingTargets().size() && index < 16; index++) {
+            missing.put(bounded(scope.missingTargets().get(index), 256));
+        }
+        json.put("status", scope.status().wireValue);
+        json.put("scopeReadable", scope.scopeReadable());
+        json.put("multiUserProfiles", multiUserProfiles || scope.multiUserProfiles());
+        json.put("selectedTargetInScope", scope.scopeReadable()
+                && selectedPackage != null && scope.currentScope().contains(selectedPackage));
+        json.put("installedTargetCount", scope.installedTargets().size());
+        json.put("inScopeTargetCount", inScopeCount);
+        json.put("missingTargetCount", scope.missingTargets().size());
+        json.put("missingTargets", missing);
+        json.put("error", bounded(sanitizedThrowableType(scope.error()), 128));
+        return json;
+    }
+
+    static JSONObject buildRunningTargetsJson(RunningTargetStatus.QueryResult query,
+                                              String selectedPackage, int moduleVersionCode,
+                                              java.util.Set<String> registeredClones)
+            throws Exception {
+        RunningTargetStatus.Summary summary = RunningTargetStatus.evaluate(
+                query, selectedPackage, moduleVersionCode);
+        boolean available = query != null && query.available;
+        JSONObject json = new JSONObject();
+        json.put("available", available);
+        json.put("status", summary.state().wireValue);
+        json.put("versionMismatch", summary.versionMismatch());
+        json.put("matchingCount", summary.matchingTargets().size());
+        JSONArray matchingUsers = new JSONArray();
+        for (int userId : summary.androidUserIds()) matchingUsers.put(userId);
+        json.put("matchingUserIds", matchingUsers);
+        java.util.Set<Integer> allUsers = new java.util.TreeSet<>();
+        JSONArray targets = new JSONArray();
+        int allCount = 0;
+        if (available) {
+            for (RunningTargetStatus.Target item : query.targets) {
+                if (item == null) continue;
+                allCount++;
+                if (item.androidUserId >= 0) allUsers.add(item.androidUserId);
+                if (targets.length() >= 16) continue;
+                JSONObject row = new JSONObject();
+                row.put("processName", sanitizeTargetProcess(item.processName, registeredClones));
+                row.put("androidUserId", item.androidUserId);
+                row.put("state", item.state.wireValue);
+                row.put("loadedVersionCode", Math.max(0L, item.loadedVersionCode));
+                targets.put(row);
+            }
+        }
+        JSONArray allUsersJson = new JSONArray();
+        for (int userId : allUsers) allUsersJson.put(userId);
+        json.put("allHookedCount", allCount);
+        json.put("allHookedUserIds", allUsersJson);
+        json.put("targets", targets);
+        return json;
+    }
+
+    private static String sanitizeTargetProcess(String processName,
+                                                java.util.Set<String> registeredClones) {
+        if (processName == null || processName.isEmpty()) return "";
+        int colon = processName.indexOf(':');
+        String pkg = colon < 0 ? processName : processName.substring(0, colon);
+        java.util.Set<String> allowed = registeredClones == null
+                ? java.util.Collections.emptySet() : registeredClones;
+        return HostPackages.allows(allowed, pkg) ? bounded(processName, 256) : "<other>";
+    }
+
+    private static JSONArray buildRegisteredClonesJson(Context baseModule,
+                                                       java.util.Set<String> registeredClones)
+            throws Exception {
+        JSONArray clones = new JSONArray();
+        if (baseModule == null || registeredClones == null || registeredClones.isEmpty()) {
+            return clones;
+        }
+        for (String clonePkg : registeredClones) {
+            if (clones.length() >= 16) break;
+            Context cloneCtx = HostPackages.scoped(baseModule, clonePkg);
+            PackageVersion ver = installedPackage(baseModule, clonePkg);
+            SymbolProfile cloneSchema = SymbolSchema.active(cloneCtx);
+            RuntimeEnvironment.Snapshot cloneEnv = RuntimeEnvironment.current(
+                    cloneCtx, ver.present ? ver.versionCode : -1L);
+            SelfCheckData.Counts cloneCounts;
+            try {
+                cloneCounts = SelfCheckData.counts(SelfCheckData.load(cloneCtx));
+            } catch (Throwable unavailable) {
+                cloneCounts = new SelfCheckData.Counts();
+            }
+            JSONObject item = new JSONObject();
+            item.put("packageName", bounded(clonePkg, 256));
+            item.put("installed", ver.present);
+            item.put("versionName", bounded(ver.versionName, 256));
+            item.put("versionCode", ver.versionCode);
+            item.put("symbolSchemaValid", cloneSchema.valid());
+            item.put("runtimeReported", cloneEnv.reported());
+            item.put("runtimeMode", cloneEnv.loader().wireValue);
+            item.put("pendingSettingsChanges", SettingsChanges.pendingCount(cloneCtx));
+            item.put("selfCheckActive", cloneCounts.of(SelfCheckStatus.ACTIVE));
+            item.put("selfCheckStale", cloneCounts.of(SelfCheckStatus.STALE));
+            item.put("selfCheckFailed", cloneCounts.of(SelfCheckStatus.FAILED));
+            clones.put(item);
+        }
+        return clones;
     }
 
     /**
@@ -224,16 +373,25 @@ final class DiagnosticReportFactory {
         return type.matches("[A-Za-z0-9_.$]+") ? type : "";
     }
 
+    private static String sanitizedThrowableType(String error) {
+        if (error == null || error.isEmpty()) {
+            return "";
+        }
+        int separator = error.indexOf(": ");
+        String candidate = separator > 0 ? error.substring(0, separator) : error.trim();
+        return candidate.matches("[A-Za-z0-9_.$]*(?:Exception|Error|Throwable)") ? candidate : "";
+    }
+
     private static JSONObject remapEvidence(
             Context context, DiagnosticCaptureManager.FinishedCapture capture) throws Exception {
         JSONObject evidence = new JSONObject();
         boolean compatibility = capture != null
-                && "compatibility".equals(capture.session.category);
+                && "compatibility".equals(capture.session().category());
         evidence.put("requestedForReport", compatibility);
         SymbolProfile activeProfile = SymbolSchema.active(context);
-        evidence.put("exactBundledProfileMapped", SymbolSchema.bundled(context).valid);
-        evidence.put("exactProfileMapped", activeProfile.valid);
-        evidence.put("profileSource", bounded(activeProfile.source, 64));
+        evidence.put("exactBundledProfileMapped", SymbolSchema.bundled(context).valid());
+        evidence.put("exactProfileMapped", activeProfile.valid());
+        evidence.put("profileSource", bounded(activeProfile.source(), 64));
         long installedVersion = SymbolSchema.installedZaloVersionCode(context);
         long completedVersion = DiagnosticsState.runtimeDiscoveryLastVersionCode(context);
         evidence.put("installedZaloVersionCode", installedVersion);
@@ -249,8 +407,8 @@ final class DiagnosticReportFactory {
             JSONArray splits = new JSONArray();
             for (ZaloArtifactIdentity.Split split : identity.splits) {
                 JSONObject item = new JSONObject();
-                item.put("name", bounded(split.name, 256));
-                item.put("sha256", split.sha256);
+                item.put("name", bounded(split.name(), 256));
+                item.put("sha256", split.sha256());
                 splits.put(item);
             }
             artifact.put("splits", splits);
@@ -275,17 +433,17 @@ final class DiagnosticReportFactory {
 
         RemapEvidenceStore.Snapshot stored = RemapEvidenceStore.load(context);
         java.util.LinkedHashSet<String> candidateLines =
-                new java.util.LinkedHashSet<>(stored.candidates);
+                new java.util.LinkedHashSet<>(stored.candidates());
         java.util.LinkedHashSet<String> surfaceLines =
-                new java.util.LinkedHashSet<>(stored.surfaces);
+                new java.util.LinkedHashSet<>(stored.surfaces());
         boolean logTruncated = false;
         if (capture != null) {
-            collectRemapLines(capture.data.logs, candidateLines, surfaceLines);
-            collectRemapLines(capture.data.lsposedLines, candidateLines, surfaceLines);
+            collectRemapLines(capture.data().logs(), candidateLines, surfaceLines);
+            collectRemapLines(capture.data().lsposedLines(), candidateLines, surfaceLines);
             logTruncated = Boolean.TRUE.equals(
-                    capture.data.truncationFlags.get("diagnosticEventsAndLogs"))
+                    capture.data().truncationFlags().get("diagnosticEventsAndLogs"))
                     || Boolean.TRUE.equals(
-                    capture.data.truncationFlags.get("lsposedModuleLines"));
+                    capture.data().truncationFlags().get("lsposedModuleLines"));
         }
         JSONArray candidates = new JSONArray();
         JSONArray surfaces = new JSONArray();
@@ -311,9 +469,9 @@ final class DiagnosticReportFactory {
             surfaces.put(bounded);
             evidenceBytes += bytes;
         }
-        evidence.put("storedEvidenceVersionCode", stored.versionCode);
-        evidence.put("structuredEvidencePresent", !stored.candidates.isEmpty()
-                || !stored.surfaces.isEmpty());
+        evidence.put("storedEvidenceVersionCode", stored.versionCode());
+        evidence.put("structuredEvidencePresent", !stored.candidates().isEmpty()
+                || !stored.surfaces().isEmpty());
         evidence.put("candidates", candidates);
         evidence.put("stableSurfaceMetadata", surfaces);
         evidence.put("candidateCount", candidates.length());
@@ -323,7 +481,7 @@ final class DiagnosticReportFactory {
         evidence.put("complete", compatibility
                 && installedVersion > 0L
                 && installedVersion == completedVersion
-                && stored.versionCode == installedVersion
+                && stored.versionCode() == installedVersion
                 && candidates.length() > 0
                 && surfaces.length() > 0
                 && !structuredTruncated);
@@ -367,18 +525,18 @@ final class DiagnosticReportFactory {
             metadata.put("truncationFlags", new JSONObject());
             return metadata;
         }
-        metadata.put("outcome", capture.data.outcome);
-        metadata.put("startedAtUtc", utc(capture.session.startedAtWallMs));
-        metadata.put("finishedAtUtc", utc(capture.finishedAtWallMs));
+        metadata.put("outcome", capture.data().outcome());
+        metadata.put("startedAtUtc", utc(capture.session().startedAtWallMs()));
+        metadata.put("finishedAtUtc", utc(capture.finishedAtWallMs()));
         metadata.put("previousDiagnosticLoggingEnabled",
-                capture.session.debugLoggingManaged
-                        ? capture.session.previousDebugLogging : JSONObject.NULL);
-        metadata.put("rootAccessStatus", capture.data.rootAccessStatus);
+                capture.session().debugLoggingManaged()
+                        ? capture.session().previousDebugLogging() : JSONObject.NULL);
+        metadata.put("rootAccessStatus", capture.data().rootAccessStatus());
         JSONArray failures = new JSONArray();
-        for (String failure : capture.data.commandFailures) failures.put(failure);
+        for (String failure : capture.data().commandFailures()) failures.put(failure);
         metadata.put("commandFailures", failures);
         JSONObject truncation = new JSONObject();
-        for (Map.Entry<String, Boolean> entry : capture.data.truncationFlags.entrySet()) {
+        for (Map.Entry<String, Boolean> entry : capture.data().truncationFlags().entrySet()) {
             truncation.put(entry.getKey(), entry.getValue());
         }
         metadata.put("truncationFlags", truncation);
@@ -388,9 +546,9 @@ final class DiagnosticReportFactory {
     private static JSONObject rawDiagnostics(
             Context context, DiagnosticCaptureManager.FinishedCapture capture) throws Exception {
         JSONObject raw = new JSONObject();
-        raw.put("diagnosticEventsAndLogs", capture == null ? "" : capture.data.logs);
-        raw.put("crashExcerpt", capture == null ? "" : capture.data.crashExcerpt);
-        raw.put("lsposedModuleLines", capture == null ? "" : capture.data.lsposedLines);
+        raw.put("diagnosticEventsAndLogs", capture == null ? "" : capture.data().logs());
+        raw.put("crashExcerpt", capture == null ? "" : capture.data().crashExcerpt());
+        raw.put("lsposedModuleLines", capture == null ? "" : capture.data().lsposedLines());
         JSONObject settings = new JSONObject();
         for (Tweaks.SettingDef setting : Tweaks.ALL) {
             if (!setting.visible()) continue;
@@ -439,8 +597,8 @@ final class DiagnosticReportFactory {
     static String setupState(
             boolean zaloPresent, boolean schemaValid, boolean runtimeSelfCheckPresent,
             SelfCheckData.Counts counts) {
-        if (!zaloPresent || !schemaValid || counts.failed > 0) return "failed";
-        if (!runtimeSelfCheckPresent || counts.stale > 0) return "warning";
+        if (!zaloPresent || !schemaValid || counts.of(SelfCheckStatus.FAILED) > 0) return "failed";
+        if (!runtimeSelfCheckPresent || counts.of(SelfCheckStatus.STALE) > 0) return "warning";
         return "ready";
     }
 
@@ -459,27 +617,9 @@ final class DiagnosticReportFactory {
         return format.format(new Date(timeMs));
     }
 
-    private static final class PackageSnapshot {
-        final PackageVersion module;
-        final PackageVersion zalo;
+    private record PackageSnapshot(PackageVersion module, PackageVersion zalo) {}
 
-        PackageSnapshot(PackageVersion module, PackageVersion zalo) {
-            this.module = module;
-            this.zalo = zalo;
-        }
-    }
-
-    private static final class PackageVersion {
-        final boolean present;
-        final String versionName;
-        final long versionCode;
-
-        PackageVersion(boolean present, String versionName, long versionCode) {
-            this.present = present;
-            this.versionName = versionName;
-            this.versionCode = versionCode;
-        }
-
+    private record PackageVersion(boolean present, String versionName, long versionCode) {
         JSONObject toJson() throws Exception {
             JSONObject json = new JSONObject();
             json.put("present", present);

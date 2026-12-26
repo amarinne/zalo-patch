@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 import io.github.libxposed.service.HookedTarget;
@@ -17,28 +18,21 @@ import io.github.libxposed.service.XposedServiceHelper;
 
 /** Module-process publication. This class never requests root or hot reloads hooks. */
 final class FrameworkConfig {
-    static final class ServiceMetadata {
-        final boolean serviceBound;
-        final int apiVersion;
-        final String frameworkName;
-        final String frameworkVersion;
-        final long frameworkVersionCode;
-        final long frameworkProperties;
-        final boolean remoteCapability;
-        final boolean apiProtectionEnabled;
+    record ServiceMetadata(boolean serviceBound, int apiVersion, String frameworkName,
+                           String frameworkVersion, long frameworkVersionCode, long frameworkProperties) {
+        ServiceMetadata {
+            apiVersion = Math.max(0, apiVersion);
+            frameworkName = trimmed(frameworkName);
+            frameworkVersion = trimmed(frameworkVersion);
+            frameworkVersionCode = Math.max(0L, frameworkVersionCode);
+        }
 
-        ServiceMetadata(boolean serviceBound, int apiVersion, String frameworkName,
-                        String frameworkVersion, long frameworkVersionCode,
-                        long frameworkProperties) {
-            this.serviceBound = serviceBound;
-            this.apiVersion = Math.max(0, apiVersion);
-            this.frameworkName = frameworkName == null ? "" : frameworkName.trim();
-            this.frameworkVersion = frameworkVersion == null ? "" : frameworkVersion.trim();
-            this.frameworkVersionCode = Math.max(0L, frameworkVersionCode);
-            this.frameworkProperties = frameworkProperties;
-            this.remoteCapability = ConfigSnapshot.remoteSupported(
-                    frameworkProperties, XposedService.PROP_CAP_REMOTE);
-            this.apiProtectionEnabled = (frameworkProperties & XposedService.PROP_RT_API_PROTECTION) != 0L;
+        boolean remoteCapability() {
+            return ConfigSnapshot.remoteSupported(frameworkProperties, XposedService.PROP_CAP_REMOTE);
+        }
+
+        boolean apiProtectionEnabled() {
+            return (frameworkProperties & XposedService.PROP_RT_API_PROTECTION) != 0L;
         }
 
         static ServiceMetadata empty() {
@@ -86,8 +80,7 @@ final class FrameworkConfig {
                     long props = bound.getFrameworkProperties();
                     boolean supported = ConfigSnapshot.remoteSupported(props,
                             XposedService.PROP_CAP_REMOTE);
-                    String boundName = bound.getFrameworkName();
-                    String trimmedName = boundName == null ? "" : boundName.trim();
+                    String trimmedName = trimmed(bound.getFrameworkName());
                     String boundVersion = safeFrameworkVersion(bound);
                     long boundVersionCode = safeFrameworkVersionCode(bound);
                     int boundApiVersion = safeApiVersion(bound);
@@ -187,7 +180,7 @@ final class FrameworkConfig {
             String name = safeFrameworkName(active);
             String version = safeFrameworkVersion(active);
             long versionCode = safeFrameworkVersionCode(active);
-            long props = safeFrameworkProperties(active);
+            long props = valueOr(0L, active::getFrameworkProperties);
             return new ServiceMetadata(
                     true,
                     api > 0 ? api : serviceApiVersion,
@@ -241,44 +234,30 @@ final class FrameworkConfig {
     }
 
     private static int safeApiVersion(XposedService active) {
-        try {
-            return Math.max(0, active.getApiVersion());
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return Math.max(0, valueOr(0, active::getApiVersion));
     }
 
     private static String safeFrameworkName(XposedService active) {
-        try {
-            String value = active.getFrameworkName();
-            return value == null ? "" : value.trim();
-        } catch (Throwable ignored) {
-            return "";
-        }
+        return trimmed(valueOr("", active::getFrameworkName));
     }
 
     private static String safeFrameworkVersion(XposedService active) {
-        try {
-            String value = active.getFrameworkVersion();
-            return value == null ? "" : value.trim();
-        } catch (Throwable ignored) {
-            return "";
-        }
+        return trimmed(valueOr("", active::getFrameworkVersion));
     }
 
     private static long safeFrameworkVersionCode(XposedService active) {
-        try {
-            return Math.max(0L, active.getFrameworkVersionCode());
-        } catch (Throwable ignored) {
-            return 0L;
-        }
+        return Math.max(0L, valueOr(0L, active::getFrameworkVersionCode));
     }
 
-    private static long safeFrameworkProperties(XposedService active) {
+    private static String trimmed(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static <T> T valueOr(T fallback, Callable<T> read) {
         try {
-            return active.getFrameworkProperties();
-        } catch (Throwable ignored) {
-            return 0L;
+            return read.call();
+        } catch (Throwable unavailable) {
+            return fallback;
         }
     }
 
@@ -344,7 +323,7 @@ final class FrameworkConfig {
         String hostPackage = HostPackages.transportHost(context);
         boolean success = true;
         for (Tweaks.SettingDef setting : Tweaks.ALL) {
-            String value = published.values.get(setting.key());
+            String value = published.values().get(setting.key());
             boolean written = setting instanceof Tweaks.Toggle
                     ? SettingsPropertyMirror.writeBoolean(hostPackage, setting.key(), Boolean.parseBoolean(value))
                     : (setting instanceof Tweaks.StringSetting
@@ -356,7 +335,7 @@ final class FrameworkConfig {
         try {
             success &= SettingsPropertyMirror.writeBlob(hostPackage,
                     ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
-                    published.values.get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
+                    published.values().get(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR));
         } catch (Exception ignored) {
             success = false;
         }
@@ -367,10 +346,6 @@ final class FrameworkConfig {
                     published.propertySnapshot().encode());
         } catch (Exception invalid) { success = false; }
         return success;
-    }
-
-    static void mirrorArtifactStateLegacy(SharedPreferences preferences) {
-        mirrorArtifactStateLegacy(null, preferences);
     }
 
     static void mirrorArtifactStateLegacy(String hostPackage, SharedPreferences preferences) {
@@ -409,16 +384,11 @@ final class FrameworkConfig {
                     Object value = persisted.get(setting.key());
                     values.put(setting.key(), String.valueOf(value == null ? setting.defaultValue() : value));
                 }
-                values.put(ModulePreferences.KEY_NOTIFICATION_RULES_MIRROR,
-                        NotificationRuleStore.encode(NotificationRuleStore.resolve(null,
-                                (String) persisted.get(ModulePreferences.KEY_NOTIFICATION_RULES_PREF))));
-                values.put(ModulePreferences.KEY_TRANSLATION_API_MIRROR,
-                        TranslationApiConfig.encode(TranslationApiConfig.decode(
-                                persisted.get(ModulePreferences.KEY_TRANSLATION_API_PREF) instanceof String
-                                        ? (String) persisted.get(ModulePreferences.KEY_TRANSLATION_API_PREF)
-                                        : null)));
+                SettingsChanges.putPayloads(values,
+                        (String) persisted.get(ModulePreferences.KEY_NOTIFICATION_RULES_PREF),
+                        persisted.get(ModulePreferences.KEY_TRANSLATION_API_PREF) instanceof String api ? api : null);
             } else {
-                values.putAll(previous.values);
+                values.putAll(previous.values());
             }
             values.put(ModulePreferences.KEY_RUNTIME_DISCOVERY_REQUESTED,
                     String.valueOf(Boolean.TRUE.equals(persisted.get(ModulePreferences.KEY_RUNTIME_DISCOVERY_REQUESTED))));
@@ -435,9 +405,9 @@ final class FrameworkConfig {
             values.put(SymbolCatalogMirror.MIRROR_KEY, SymbolCatalogMirror.snapshot(
                     HostPackages.base(context), HostPackages.installedTargetVersionCode(context)));
             ConfigSnapshot snapshot = new ConfigSnapshot(values,
-                    applySettings || previous.moduleVersion != BuildConfig.VERSION_CODE
-                            ? UUID.randomUUID().toString() : previous.id,
-                    applySettings ? generation : previous.generation,
+                    applySettings || previous.moduleVersion() != BuildConfig.VERSION_CODE
+                            ? UUID.randomUUID().toString() : previous.id(),
+                    applySettings ? generation : previous.generation(),
                     BuildConfig.VERSION_CODE);
             return publishSnapshot(ConfigSnapshot.remoteGroup(HostPackages.transportHost(context)),
                     local, snapshot.encode(), allowsLocalPublishFallback(context));
@@ -456,10 +426,6 @@ final class FrameworkConfig {
 
     static boolean publishSnapshot(SharedPreferences local, String encoded) {
         return publishSnapshot(ConfigSnapshot.GROUP, local, encoded, false);
-    }
-
-    static boolean publishSnapshot(String group, SharedPreferences local, String encoded) {
-        return publishSnapshot(group, local, encoded, false);
     }
 
     static boolean publishSnapshot(String group, SharedPreferences local, String encoded, boolean allowLocalFallback) {
@@ -488,7 +454,7 @@ final class FrameworkConfig {
     static synchronized void acknowledge(Context context, String snapshotId) {
         ConfigSnapshot published = ConfigSnapshot.decode(ModulePreferences.open(context)
                 .getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
-        if (published != null && published.id.equals(snapshotId)) {
+        if (published != null && published.id().equals(snapshotId)) {
             // Newer edits do not invalidate evidence of what this process loaded.
             SettingsChanges.acknowledge(context, published);
         }

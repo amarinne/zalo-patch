@@ -1,6 +1,5 @@
 package com.ez.zalopatch.xposed.features;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Rect;
@@ -210,7 +209,7 @@ final class TranslationChatBar {
     }
 
     static void showLanguagePickerDialog(Context ctx, String current, Consumer<String> onPick) {
-        List<String> codes = TranslationModes.LANGUAGES.stream().map(l -> l.code).collect(Collectors.toList());
+        List<String> codes = TranslationModes.LANGUAGES.stream().map(l -> l.code()).collect(Collectors.toList());
         pick(ctx, R.string.zp_translate_target_lang_title, codes, codes.stream().map(TranslationModes::labelForCode).collect(Collectors.toList()), current, onPick);
     }
 

@@ -43,34 +43,31 @@ public final class ZcloudBannerFeature extends Feature {
             SelfCheckRegistry.markDisabled(FEATURE, "ZCloud banner hide");
             return;
         }
-        XpHooks.After onInflated = new XpHooks.After() {
-            @Override
-            public void after(XpHooks.HookParam param) {
-                if (!HookConfig.isEnabled(FEATURE)) {
-                    return;
-                }
-                if (!(param.getResult() instanceof View)
-                        || param.args == null || param.args.length == 0
-                        || !(param.args[0] instanceof Integer)) {
-                    return;
-                }
-                View root = (View) param.getResult();
-                ensureIds(root);
-                if (messagesListId == 0
-                        || ((Integer) param.args[0]).intValue() != messagesListId
-                        || bannerContainerId == 0) {
-                    return;
-                }
-                View banner = root.findViewById(bannerContainerId);
-                if (banner != null) outcome.afterBind(FEATURE, "inbox_banner", banner,
-                        () -> root.findViewById(bannerContainerId) == banner
-                                && banner instanceof ViewGroup && ((ViewGroup) banner).getChildCount() > 0);
-                if (banner != null && banner.getVisibility() != View.GONE) {
-                    hideView(banner);
-                    SelfCheckRegistry.incrementHit(FEATURE,
-                            "LayoutInflater#inflate(messageslist/fixed_banner_container)",
-                            "banner hidden");
-                }
+        XpHooks.After onInflated = param -> {
+            if (!HookConfig.isEnabled(FEATURE)) {
+                return;
+            }
+            if (!(param.getResult() instanceof View)
+                    || param.args == null || param.args.length == 0
+                    || !(param.args[0] instanceof Integer)) {
+                return;
+            }
+            View root = (View) param.getResult();
+            ensureIds(root);
+            if (messagesListId == 0
+                    || ((Integer) param.args[0]).intValue() != messagesListId
+                    || bannerContainerId == 0) {
+                return;
+            }
+            View banner = root.findViewById(bannerContainerId);
+            if (banner != null) outcome.afterBind(FEATURE, "inbox_banner", banner,
+                    () -> root.findViewById(bannerContainerId) == banner
+                            && banner instanceof ViewGroup && ((ViewGroup) banner).getChildCount() > 0);
+            if (banner != null && banner.getVisibility() != View.GONE) {
+                HostViews.collapse(banner);
+                SelfCheckRegistry.incrementHit(FEATURE,
+                        "LayoutInflater#inflate(messageslist/fixed_banner_container)",
+                        "banner hidden");
             }
         };
         List<XpHooks.Handle> installed =
@@ -104,15 +101,6 @@ public final class ZcloudBannerFeature extends Feature {
             // Early framework layouts can use a Resources instance without Zalo's
             // asset path. Retry on later inflations instead of caching zero forever.
             idsResolved = messagesListId != 0 && bannerContainerId != 0;
-        }
-    }
-
-    private static void hideView(View view) {
-        view.setVisibility(View.GONE);
-        ViewGroup.LayoutParams layoutParams = view.getLayoutParams();
-        if (layoutParams != null) {
-            layoutParams.height = 0;
-            view.setLayoutParams(layoutParams);
         }
     }
 }

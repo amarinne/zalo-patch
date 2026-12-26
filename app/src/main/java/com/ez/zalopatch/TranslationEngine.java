@@ -72,15 +72,11 @@ public final class TranslationEngine {
         Outcome withDetected(String d) { return new Outcome(translatedText, d, actualRoute, error, failureKind, retryAfterMs, fallbackKind, fallbackError); }
     }
 
-    public static final class ModelListOutcome {
-        public final List<String> models;
-        public final String error;
-        public final FailureKind failureKind;
-
-        public ModelListOutcome(List<String> models, String error, FailureKind failureKind) {
-            this.models = Collections.unmodifiableList(Objects.requireNonNullElse(models, Collections.emptyList()));
-            this.error = Objects.requireNonNullElse(error, "");
-            this.failureKind = Objects.requireNonNullElse(failureKind, FailureKind.NONE);
+    public record ModelListOutcome(List<String> models, String error, FailureKind failureKind) {
+        public ModelListOutcome {
+            models = Collections.unmodifiableList(Objects.requireNonNullElse(models, Collections.emptyList()));
+            error = Objects.requireNonNullElse(error, "");
+            failureKind = Objects.requireNonNullElse(failureKind, FailureKind.NONE);
         }
         public boolean ok() { return error.isEmpty() && !models.isEmpty(); }
     }
@@ -149,7 +145,7 @@ public final class TranslationEngine {
 
     private static Outcome resolveGoogleDetected(Outcome out, TranslationLanguageDetector.Verdict local) {
         TranslationLanguageDetector.Verdict resolved = TranslationLanguageDetector.resolveProviderEvidence(local, out.detectedSourceLang);
-        return out.withDetected(resolved.isKnown() ? resolved.code : "");
+        return out.withDetected(resolved.isKnown() ? resolved.code() : "");
     }
 
     private static Outcome callGoogleEndpoint(Route route, String text, String source, String target, Transport transport) {
@@ -210,7 +206,7 @@ public final class TranslationEngine {
         Outcome out = resp.streamed ? acc.toOutcome(source) : parseOpenAiResponse(resp.body, source);
         if (out.ok() && out.detectedSourceLang.isEmpty()) {
             TranslationLanguageDetector.Verdict local = TranslationLanguageDetector.detect(text);
-            return out.withDetected(local.code);
+            return out.withDetected(local.code());
         }
         return out;
     }

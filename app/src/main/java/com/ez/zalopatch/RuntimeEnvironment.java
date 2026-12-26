@@ -38,17 +38,9 @@ public final class RuntimeEnvironment {
         }
     }
 
-    public static final class Snapshot {
-        public final boolean reported;
-        public final Framework framework;
-        public final String frameworkName;
-        public final RuntimeMode.Loader loader;
-        public final RuntimeMode.ConfigOwner owner;
-        public final String evidence;
-        public final int moduleVersionCode;
-        public final long zaloVersionCode;
-        public final long updatedAtMs;
-
+    public record Snapshot(boolean reported, Framework framework, String frameworkName,
+            RuntimeMode.Loader loader, RuntimeMode.ConfigOwner owner, String evidence, int moduleVersionCode,
+            long zaloVersionCode, long updatedAtMs) {
         Snapshot(boolean reported, Framework framework, RuntimeMode.Loader loader,
                  RuntimeMode.ConfigOwner owner, String evidence,
                  int moduleVersionCode, long zaloVersionCode, long updatedAtMs) {
@@ -56,18 +48,12 @@ public final class RuntimeEnvironment {
                     moduleVersionCode, zaloVersionCode, updatedAtMs);
         }
 
-        Snapshot(boolean reported, Framework framework, String frameworkName,
-                 RuntimeMode.Loader loader, RuntimeMode.ConfigOwner owner, String evidence,
-                 int moduleVersionCode, long zaloVersionCode, long updatedAtMs) {
-            this.reported = reported;
-            this.framework = framework == null ? Framework.UNKNOWN : framework;
-            this.frameworkName = frameworkName == null ? "" : frameworkName.trim();
-            this.loader = loader == null ? RuntimeMode.Loader.UNKNOWN : loader;
-            this.owner = owner == null ? RuntimeMode.ConfigOwner.COMPANION : owner;
-            this.evidence = evidence == null ? "" : evidence;
-            this.moduleVersionCode = moduleVersionCode;
-            this.zaloVersionCode = zaloVersionCode;
-            this.updatedAtMs = updatedAtMs;
+        public Snapshot {
+            framework = framework == null ? Framework.UNKNOWN : framework;
+            frameworkName = frameworkName == null ? "" : frameworkName.trim();
+            loader = loader == null ? RuntimeMode.Loader.UNKNOWN : loader;
+            owner = owner == null ? RuntimeMode.ConfigOwner.COMPANION : owner;
+            evidence = evidence == null ? "" : evidence;
         }
 
         static Snapshot pending(long zaloVersionCode) {

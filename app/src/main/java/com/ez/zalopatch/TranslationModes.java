@@ -11,11 +11,7 @@ public final class TranslationModes {
     public static final int LANG_AUTO = 0, LANG_EN = 1, LANG_VI = 2, LANG_ZH = 3, LANG_JA = 4, LANG_KO = 5;
     public static final int LANG_TH = 6, LANG_ID = 7, LANG_FR = 8, LANG_DE = 9, LANG_ES = 10, LANG_RU = 11;
 
-    public static final class Language {
-        public final int id;
-        public final String code, label;
-        Language(int id, String code, String label) { this.id = id; this.code = code; this.label = label; }
-    }
+    public record Language(int id, String code, String label) {}
 
     private static final String[] LANG_SPECS = {
             "en|English", "vi|Tiếng Việt", "zh-CN|中文 (简体)", "ja|日本語", "ko|한국어", "th|ไทย",
@@ -160,21 +156,21 @@ public final class TranslationModes {
 
     public static String guessScriptLanguage(String text) {
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(text);
-        return v.isKnown() ? v.code : "";
+        return v.isKnown() ? v.code() : "";
     }
 
     public static boolean clearlyMatchesTarget(String text, String targetCode) {
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(text);
-        return v.isKnown() && sameLanguage(v.code, targetCode);
+        return v.isKnown() && sameLanguage(v.code(), targetCode);
     }
 
     public static boolean likelyForeign(String text, String targetCode) { return likelyForeign(text, targetCode, Collections.emptySet()); }
 
     public static boolean likelyForeign(String text, String targetCode, Set<String> readLangs) {
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(text);
-        return !v.isNoProse() && (v.isKnown() ? !isReadableLanguage(v.code, targetCode, readLangs)
-                : (v.isMixed() ? v.codes.stream().anyMatch(c -> !isReadableLanguage(c, targetCode, readLangs))
-                : isNonLatinTarget(targetCode) && v.asciiWordCount >= 3));
+        return !v.isNoProse() && (v.isKnown() ? !isReadableLanguage(v.code(), targetCode, readLangs)
+                : (v.isMixed() ? v.codes().stream().anyMatch(c -> !isReadableLanguage(c, targetCode, readLangs))
+                : isNonLatinTarget(targetCode) && v.asciiWordCount() >= 3));
     }
 
     public static String attributionLabel(String route, int engineMode, String model, Locale locale) {

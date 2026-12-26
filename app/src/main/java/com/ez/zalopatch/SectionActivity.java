@@ -222,6 +222,9 @@ public final class SectionActivity {
 
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
             setPreferenceScreen(screen);
+            if (Tweaks.Section.CALLS.id.equals(section)) {
+                addCallReliabilityCard(screen, context);
+            }
             for (Tweaks.Group group : Tweaks.Group.in(section)) {
                 PreferenceCategory category = PreferenceUi.category(screen, getString(group.titleRes));
                 ZpSection zpSection = ZpSection.in(category);
@@ -343,7 +346,7 @@ public final class SectionActivity {
                     getString(R.string.zp_runtime_status_title), runtimeSummary(counts));
             developerRuntimeStatus.setIcon(R.drawable.ic_zp_heart_pulse);
             developerRuntimeStatus.setKey("internal.developer_runtime_status");
-            developerRuntimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
+            developerRuntimeStatus.rowStyle().setIconTint(counts.worst().colorRes);
             developerRuntimeStatus.setOnPreferenceClickListener(preference -> {
                 settingsHost().openPage(
                         new SelfCheckActivity.SelfCheckFragment(),
@@ -367,7 +370,7 @@ public final class SectionActivity {
 
             ZpRowPreference report = PreferenceUi.nav(context,
                     getString(R.string.zp_diagnostic_title),
-                    SymbolSchema.active(target).valid
+                    SymbolSchema.active(target).valid()
                             ? null
                             : getString(R.string.zp_diagnostic_remap_summary));
             report.setKey(DEVELOPER_REPORT);
@@ -385,7 +388,7 @@ public final class SectionActivity {
             if (developerRuntimeStatus == null || !isAdded()) return;
             SelfCheckData.Counts counts = SelfCheckData.counts(SelfCheckData.load(targetContext()));
             developerRuntimeStatus.setSummary(runtimeSummary(counts));
-            developerRuntimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
+            developerRuntimeStatus.rowStyle().setIconTint(counts.worst().colorRes);
             developerRuntimeStatus.refreshStyle();
         }
 
@@ -413,25 +416,16 @@ public final class SectionActivity {
         private String runtimeSummary(SelfCheckData.Counts counts) {
             if (counts.total() == 0) return getString(R.string.zp_runtime_status_empty);
             return getString(R.string.zp_runtime_status_counts,
-                    counts.active, counts.failed, counts.stale);
-        }
-
-        private int runtimeDotColor(SelfCheckData.Counts counts) {
-            String status = SelfCheckData.representativeStatus(
-                    counts.failed, counts.stale, counts.active,
-                    counts.installedNoHits, counts.disabled);
-            if ("failed".equals(status)) return R.color.zp_status_error;
-            if ("stale".equals(status)) return R.color.zp_status_warn;
-            if ("active".equals(status)) return R.color.zp_status_active;
-            return R.color.zp_status_neutral;
+                    counts.of(SelfCheckStatus.ACTIVE), counts.of(SelfCheckStatus.FAILED),
+                    counts.of(SelfCheckStatus.STALE));
         }
 
         private String compatibilityCatalogSummary(Context context) {
             SymbolProfile active = SymbolSchema.active(context);
-            return active.valid
+            return active.valid()
                     ? null
                     : getString(R.string.zp_compatibility_catalog_summary_unmapped,
-                    active.installedVersionCode, active.profileCount);
+                    active.installedVersionCode(), active.profileCount());
         }
 
         private void addRow(ZpSection section, SymbolProfile schema, Tweaks.SettingDef def) {
@@ -482,6 +476,21 @@ public final class SectionActivity {
             });
             nextCard(category).add(recordingsRow);
             refreshRecordingCount();
+        }
+
+        private void addCallReliabilityCard(PreferenceScreen screen, Context context) {
+            ZpSection section = ZpSection.in(screen);
+            ZpRowPreference row = PreferenceUi.nav(context,
+                    getString(R.string.zp_call_reliability_title),
+                    getString(R.string.zp_call_reliability_nav_summary));
+            row.setIcon(R.drawable.ic_zp_bell_ring);
+            row.setKey("internal.call_reliability");
+            row.setOnPreferenceClickListener(preference -> {
+                settingsHost().openPage(new CallReliabilityActivity.ReliabilityFragment(),
+                        getString(R.string.zp_call_reliability_title));
+                return true;
+            });
+            section.add(row);
         }
 
         private Preference stringSettingPreference(Context context, Context target, Tweaks.StringSetting str) {
@@ -593,7 +602,7 @@ public final class SectionActivity {
                                                  SymbolProfile schema, Tweaks.Toggle item) {
             Tweaks.HookPath hookInfo = item.hookPath(schema);
             String behaviorSummary = item.summaryRes() == 0 ? "" : getString(item.summaryRes());
-            String hookSummary = hookInfo.driftProne() && !schema.valid
+            String hookSummary = hookInfo.driftProne() && !schema.valid()
                     ? getString(R.string.zp_hook_path_unavailable)
                     : getString(R.string.zp_hook_path, hookInfo.path());
             CharSequence summary = behaviorSummary;
@@ -601,7 +610,7 @@ public final class SectionActivity {
                 String detailed = behaviorSummary.isEmpty()
                         ? hookSummary
                         : behaviorSummary + "\n" + hookSummary;
-                summary = highlightDriftSymbols(context, detailed, hookInfo, schema.valid);
+                summary = highlightDriftSymbols(context, detailed, hookInfo, schema.valid());
             }
             ZpSwitchPreference preference = PreferenceUi.toggle(context, item.key(),
                     getString(item.titleRes()),
@@ -709,43 +718,11 @@ public final class SectionActivity {
 
         private ZpRowStyle.Chip[] trackingChipsForFeatures(String[] features) {
             if (features.length == 0) return new ZpRowStyle.Chip[0];
-            TrackingCounts counts = trackingCounts(features);
-            return counts.total() == 0 ? new ZpRowStyle.Chip[0]
-                    : new ZpRowStyle.Chip[]{new ZpRowStyle.Chip(counts.status(requireContext()), counts.statusColorRes())};
-        }
-
-        private TrackingCounts trackingCounts(String[] features) {
-            TrackingCounts counts = new TrackingCounts();
-            for (String feature : features) {
-                SelfCheckData.Row row = selfCheckRows.get(feature);
-                if (row == null) continue;
-                if ("failed".equals(row.status)) counts.failed++;
-                else if ("stale".equals(row.status)) counts.stale++;
-                else if ("active".equals(row.status)) counts.active++;
-                else if ("installed_no_hits".equals(row.status)) counts.installed++;
-                else if ("disabled".equals(row.status)) counts.disabled++;
-            }
-            return counts;
-        }
-
-        private static final class TrackingCounts {
-            int failed, stale, active, installed, disabled;
-            int total() { return failed + stale + active + installed + disabled; }
-
-            String status(Context context) {
-                String status = SelfCheckData.representativeStatus(failed, stale, active, installed, disabled);
-                return "installed_no_hits".equals(status)
-                        ? context.getString(R.string.zp_state_installed)
-                        : SelfCheckData.statusTitle(context, status);
-            }
-
-            int statusColorRes() {
-                String status = SelfCheckData.representativeStatus(failed, stale, active, installed, disabled);
-                if ("failed".equals(status)) return R.color.zp_status_error;
-                if ("stale".equals(status)) return R.color.zp_status_warn;
-                if ("active".equals(status)) return R.color.zp_status_active;
-                return R.color.zp_status_neutral;
-            }
+            SelfCheckStatus status = SelfCheckData.countsFor(selfCheckRows, features).worst();
+            if (status == SelfCheckStatus.OTHER) return new ZpRowStyle.Chip[0];
+            int titleRes = status == SelfCheckStatus.INSTALLED_NO_HITS
+                    ? R.string.zp_state_installed : status.titleRes;
+            return new ZpRowStyle.Chip[]{new ZpRowStyle.Chip(getString(titleRes), status.colorRes)};
         }
     }
 }

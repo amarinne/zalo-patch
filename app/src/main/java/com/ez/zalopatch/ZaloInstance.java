@@ -20,8 +20,12 @@ import java.util.regex.Pattern;
  *
  * <p>Everything here is dependency-free string parsing so JVM tests can cover it; the actual
  * {@code su} execution lives in {@link ZaloRestart}.
+ *
+ * @param label Profile label from {@code pm list users}; null when the user was not listed.
+ * @param pids Pids of this instance's Zalo processes, ascending. Never empty.
+ * @param foreground True when this instance holds the lowest observed oom score (likely visible).
  */
-final class ZaloInstance {
+record ZaloInstance(int userId, String label, List<Integer> pids, boolean foreground) {
     static final String PACKAGE = "com.zing.zalo";
 
     /** Separates the {@code ps} block from the {@code pm list users} block in one probe call. */
@@ -34,19 +38,8 @@ final class ZaloInstance {
     private static final Pattern USER_INFO =
             Pattern.compile("UserInfo\\{(\\d+):([^:]*):[^}]*\\}");
 
-    final int userId;
-    /** Profile label from {@code pm list users}; null when the user was not listed. */
-    final String label;
-    /** Pids of this instance's Zalo processes, ascending. Never empty. */
-    final List<Integer> pids;
-    /** True when this instance holds the lowest observed oom score (likely visible). */
-    final boolean foreground;
-
-    ZaloInstance(int userId, String label, List<Integer> pids, boolean foreground) {
-        this.userId = userId;
-        this.label = label;
-        this.pids = Collections.unmodifiableList(new ArrayList<>(pids));
-        this.foreground = foreground;
+    ZaloInstance {
+        pids = Collections.unmodifiableList(new ArrayList<>(pids));
     }
 
     /** Lowest pid, the instance's main process. */

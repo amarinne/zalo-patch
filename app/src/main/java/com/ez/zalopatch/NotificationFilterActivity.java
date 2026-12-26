@@ -214,34 +214,13 @@ public final class NotificationFilterActivity {
             if (features == null || features.length == 0) {
                 return new ZpRowStyle.Chip[0];
             }
-            SelfCheckData.Counts counts = new SelfCheckData.Counts();
-            for (String feature : features) {
-                SelfCheckData.Row row = rows.get(feature);
-                if (row == null) {
-                    continue;
-                }
-                if ("failed".equals(row.status)) counts.failed++;
-                else if ("stale".equals(row.status)) counts.stale++;
-                else if ("active".equals(row.status)) counts.active++;
-                else if ("installed_no_hits".equals(row.status)) counts.installedNoHits++;
-                else if ("disabled".equals(row.status)) counts.disabled++;
-                else counts.other++;
-            }
+            SelfCheckData.Counts counts = SelfCheckData.countsFor(rows, features);
             if (counts.total() == 0) {
                 return new ZpRowStyle.Chip[0];
             }
-            String status = SelfCheckData.representativeStatus(
-                    counts.failed, counts.stale, counts.active,
-                    counts.installedNoHits, counts.disabled);
+            SelfCheckStatus status = counts.worst();
             return new ZpRowStyle.Chip[]{new ZpRowStyle.Chip(
-                    SelfCheckData.statusTitle(context, status), statusColor(status))};
-        }
-
-        private int statusColor(String status) {
-            if ("failed".equals(status)) return R.color.zp_status_error;
-            if ("stale".equals(status)) return R.color.zp_status_warn;
-            if ("active".equals(status)) return R.color.zp_status_active;
-            return R.color.zp_status_neutral;
+                    getString(status.titleRes), status.colorRes)};
         }
 
         private ListPreference cooldownPreference(Context context, Context target) {

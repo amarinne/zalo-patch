@@ -48,35 +48,32 @@ public final class BackupPushFeature extends Feature {
                 HookConfig.resolveModuleContextForHooks());
         String ownerName = schema.string("symbols.backup.interval_reader_class", "");
         String methodName = schema.string("symbols.backup.interval_reader_method", "");
-        String target = "source=" + schema.source + " " + ownerName + "#" + methodName;
+        String target = "source=" + schema.source() + " " + ownerName + "#" + methodName;
         try {
             Class<?> owner = XpReflect.findClass(ownerName, classLoader);
             Method method = owner.getDeclaredMethod(methodName,
                     long.class, boolean.class, String.class);
             method.setAccessible(true);
-            XpHooks.hookMethod(FEATURE, method, new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
-                    if (!HookConfig.isEnabled(Tweaks.KEY_BACKUP_FREQUENT_PUSH)
-                            || param.hasThrowable()
-                            || param.args.length < 3
-                            || !(param.args[2] instanceof String)
-                            || !(param.getResult() instanceof Number)) {
-                        return;
-                    }
-                    String key = (String) param.args[2];
-                    if (!key.startsWith(INTERVAL_KEY_PREFIX)
-                            || key.length() == INTERVAL_KEY_PREFIX.length()) {
-                        return;
-                    }
-                    long nativeInterval = ((Number) param.getResult()).longValue();
-                    int hours = HookConfig.getLevel(Tweaks.KEY_BACKUP_PUSH_INTERVAL);
-                    param.setResult(BackupPushDecision.scheduledIntervalMillis(
-                            true, hours, nativeInterval));
-                    SelfCheckRegistry.incrementHit(FEATURE,
-                            ownerName + "#" + methodName,
-                            "effective interval " + hours + "h");
+            XpHooks.hookMethod(FEATURE, method, (XpHooks.After) param -> {
+                if (!HookConfig.isEnabled(Tweaks.KEY_BACKUP_FREQUENT_PUSH)
+                        || param.hasThrowable()
+                        || param.args.length < 3
+                        || !(param.args[2] instanceof String)
+                        || !(param.getResult() instanceof Number)) {
+                    return;
                 }
+                String key = (String) param.args[2];
+                if (!key.startsWith(INTERVAL_KEY_PREFIX)
+                        || key.length() == INTERVAL_KEY_PREFIX.length()) {
+                    return;
+                }
+                long nativeInterval = ((Number) param.getResult()).longValue();
+                int hours = HookConfig.getLevel(Tweaks.KEY_BACKUP_PUSH_INTERVAL);
+                param.setResult(BackupPushDecision.scheduledIntervalMillis(
+                        true, hours, nativeInterval));
+                SelfCheckRegistry.incrementHit(FEATURE,
+                        ownerName + "#" + methodName,
+                        "effective interval " + hours + "h");
             });
             markInstalled(enabled, target);
         } catch (Throwable throwable) {

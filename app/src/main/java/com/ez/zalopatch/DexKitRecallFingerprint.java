@@ -5,6 +5,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.Map;
 
 /**
@@ -143,153 +145,66 @@ public final class DexKitRecallFingerprint {
         return Collections.unmodifiableList(paths);
     }
 
-    /** One method identity, including whether it is static. */
-    public static final class MethodShape {
-        public final String owner;
-        public final String name;
-        public final String result;
-        public final List<String> params;
-        public final boolean isStatic;
-
-        public MethodShape(String owner, String name, String result, List<String> params,
-                           boolean isStatic) {
-            this.owner = owner;
-            this.name = name;
-            this.result = result;
-            this.params = params == null ? Collections.emptyList() : params;
-            this.isStatic = isStatic;
-        }
-
-        public boolean matches(String returnType, String... types) {
-            return !isStatic && returnType.equals(result) && params.equals(Arrays.asList(types));
-        }
-    }
-
     /**
      * The writer is a non-static void method over a host model, a boolean selector, and an
      * undo payload. The selector picks the tombstone type, so it cannot be dropped.
      */
-    public static boolean writerShape(MethodShape writer) {
-        return writer != null && !writer.isStatic && "void".equals(writer.result)
-                && writer.params.size() == 3 && "boolean".equals(writer.params.get(1))
-                && !writer.params.get(0).startsWith("java.")
-                && !writer.params.get(2).startsWith("java.");
+    public static boolean writerShape(DexMethod writer) {
+        return !writer.isStatic() && "void".equals(writer.returnType())
+                && writer.paramCount() == 3 && "boolean".equals(writer.paramTypes().get(1))
+                && !writer.paramTypes().get(0).startsWith("java.")
+                && !writer.paramTypes().get(2).startsWith("java.");
     }
 
     /** Each relationship is established by a narrowed production DexKit predicate query. */
-    public static final class Route {
-        public final MethodShape writer;
-        public final MethodShape update;
-        public final MethodShape coordinator;
-        public final MethodShape preview;
-        public final MethodShape undoHandler;
-        public final String identityField;
-        public final boolean writerCallsUpdate;
-        public final boolean updateCallsNative;
-        public final boolean coordinatorCallsWriter;
-        public final boolean coordinatorCallsPreview;
-
-        public Route(MethodShape writer, MethodShape update, MethodShape coordinator,
-                     MethodShape preview, MethodShape undoHandler, String identityField,
-                     boolean writerCallsUpdate, boolean updateCallsNative,
-                     boolean coordinatorCallsWriter, boolean coordinatorCallsPreview) {
-            this.writer = writer;
-            this.update = update;
-            this.coordinator = coordinator;
-            this.preview = preview;
-            this.undoHandler = undoHandler;
-            this.identityField = identityField;
-            this.writerCallsUpdate = writerCallsUpdate;
-            this.updateCallsNative = updateCallsNative;
-            this.coordinatorCallsWriter = coordinatorCallsWriter;
-            this.coordinatorCallsPreview = coordinatorCallsPreview;
-        }
-
+    public record Route(DexMethod writer, DexMethod update, DexMethod coordinator, DexMethod preview,
+                        DexMethod undoHandler, String identityField, boolean writerCallsUpdate,
+                        boolean coordinatorCallsPreview) {
         boolean qualified() {
-            if (!writerShape(writer) || update == null || coordinator == null || preview == null
-                    || undoHandler == null || identityField == null || identityField.isEmpty()) {
-                return false;
-            }
-            return update.owner.equals(writer.owner) && update.params.size() == 3
-                    && update.matches(API_CODE, update.params.get(0), MESSAGE_ID, "boolean")
-                    && coordinator.matches("void", "java.lang.Object")
-                    && preview.owner.equals(coordinator.owner)
-                    && preview.matches("void", MESSAGE_ID, "boolean", writer.params.get(2),
-                    "boolean")
-                    && undoHandler.matches("void", writer.params.get(0))
-                    && writerCallsUpdate && updateCallsNative && coordinatorCallsWriter
-                    && coordinatorCallsPreview;
+            return writerShape(writer) && !identityField.isEmpty()
+                    && update.owner().equals(writer.owner()) && update.paramCount() == 3
+                    && update.hasShape(false, API_CODE, update.paramTypes().get(0), MESSAGE_ID, "boolean")
+                    && coordinator.hasShape(false, "void", "java.lang.Object")
+                    && preview.owner().equals(coordinator.owner())
+                    && preview.hasShape(false, "void", MESSAGE_ID, "boolean",
+                            writer.paramTypes().get(2), "boolean")
+                    && undoHandler.hasShape(false, "void", writer.paramTypes().get(0))
+                    && writerCallsUpdate && coordinatorCallsPreview;
         }
-    }
 
-    public static final class Resolution {
-        public final String status;
-        public final Map<String, String> descriptors;
-
-        Resolution(String status, Map<String, String> descriptors) {
-            this.status = status;
-            this.descriptors = Collections.unmodifiableMap(descriptors);
+        /** The descriptor map one route publishes, used to tell a repeat from a rival. */
+        private Map<String, String> descriptors() {
+            Map<String, String> output = new LinkedHashMap<>();
+            output.put(PREFIX + "writer_class", writer.owner());
+            output.put(PREFIX + "writer_method", writer.name());
+            output.put(PREFIX + "model_class", writer.paramTypes().get(0));
+            output.put(PREFIX + "undo_class", writer.paramTypes().get(2));
+            output.put(PREFIX + "record_class", update.paramTypes().get(0));
+            output.put(PREFIX + "update_method", update.name());
+            output.put(PREFIX + "coordinator_class", coordinator.owner());
+            output.put(PREFIX + "coordinator_method", coordinator.name());
+            output.put(PREFIX + "preview_method", preview.name());
+            output.put(PREFIX + "undo_handler_class", undoHandler.owner());
+            output.put(PREFIX + "undo_handler_method", undoHandler.name());
+            output.put(ID_FIELD, identityField);
+            return output;
         }
     }
 
     /** Selects exactly one coherent route; distinct routes fail closed and resolve nothing. */
-    public static Resolution evaluate(List<Route> candidates) {
-        Route selected = null;
-        Map<String, String> selectedOutput = null;
-        for (Route route : candidates == null ? Collections.<Route>emptyList() : candidates) {
-            if (route == null || !route.qualified()) {
-                continue;
-            }
-            Map<String, String> routeOutput = descriptors(route);
-            if (selected != null) {
-                if (routeOutput.equals(selectedOutput)) {
-                    continue;
-                }
-                return new Resolution("ambiguous_route", new LinkedHashMap<>());
-            }
-            selected = route;
-            selectedOutput = routeOutput;
-        }
-        Map<String, String> output = new LinkedHashMap<>();
-        if (selected == null) {
-            return new Resolution("no_coherent_route", output);
-        }
-        output.putAll(selectedOutput);
-        for (Map.Entry<String, String> item : output.entrySet()) {
-            String key = item.getKey();
-            String value = item.getValue();
-            boolean valid;
-            if (key.startsWith(PREFIX) && CLASSES.contains(key.substring(PREFIX.length()))) {
-                valid = DexKitDescriptorValidator.isValidClass(value);
-            } else if (key.startsWith(PREFIX)
-                    && (METHODS.contains(key.substring(PREFIX.length()))
-                    || FIELDS.contains(key.substring(PREFIX.length())))) {
-                valid = DexKitDescriptorValidator.isValidMember(value);
-            } else {
-                valid = false;
-            }
-            if (!valid) {
-                return new Resolution("invalid_descriptor", new LinkedHashMap<>());
+    public static DexMatch<Map<String, String>> evaluate(List<Route> candidates) {
+        Set<Map<String, String>> outputs = new LinkedHashSet<>();
+        for (Route route : candidates) if (route.qualified()) outputs.add(route.descriptors());
+        DexMatch<Map<String, String>> route =
+                DexMatch.unique(outputs, "no_coherent_route", "ambiguous_route");
+        if (route.resolved()) {
+            for (Map.Entry<String, String> item : route.get().entrySet()) {
+                boolean valid = CLASSES.contains(item.getKey().substring(PREFIX.length()))
+                        ? DexKitDescriptorValidator.isValidClass(item.getValue())
+                        : DexKitDescriptorValidator.isValidMember(item.getValue());
+                if (!valid) return DexMatch.none("invalid_descriptor");
             }
         }
-        return new Resolution("resolved", output);
-    }
-
-    /** The descriptor map one route publishes, used to tell a repeat from a rival. */
-    private static Map<String, String> descriptors(Route route) {
-        Map<String, String> output = new LinkedHashMap<>();
-        output.put(PREFIX + "writer_class", route.writer.owner);
-        output.put(PREFIX + "writer_method", route.writer.name);
-        output.put(PREFIX + "model_class", route.writer.params.get(0));
-        output.put(PREFIX + "undo_class", route.writer.params.get(2));
-        output.put(PREFIX + "record_class", route.update.params.get(0));
-        output.put(PREFIX + "update_method", route.update.name);
-        output.put(PREFIX + "coordinator_class", route.coordinator.owner);
-        output.put(PREFIX + "coordinator_method", route.coordinator.name);
-        output.put(PREFIX + "preview_method", route.preview.name);
-        output.put(PREFIX + "undo_handler_class", route.undoHandler.owner);
-        output.put(PREFIX + "undo_handler_method", route.undoHandler.name);
-        output.put(ID_FIELD, route.identityField);
-        return output;
+        return route;
     }
 }

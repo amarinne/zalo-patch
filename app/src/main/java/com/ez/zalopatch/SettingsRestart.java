@@ -13,16 +13,7 @@ import java.util.List;
 /** Retains one user action across activity recreation; workers never retain an activity. */
 public final class SettingsRestart extends ViewModel {
     enum Phase { IDLE, ROOT, PROBE, SELECT, RESTART, DONE }
-    static final class State {
-        final Phase phase;
-        final List<ZaloInstance> instances;
-        final ZaloRestart.Result result;
-        State(Phase phase, List<ZaloInstance> instances, ZaloRestart.Result result) {
-            this.phase = phase;
-            this.instances = instances;
-            this.result = result;
-        }
-    }
+    record State(Phase phase, List<ZaloInstance> instances, ZaloRestart.Result result) {}
 
     final MutableLiveData<State> state = new MutableLiveData<>(new State(Phase.IDLE, null, null));
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -30,11 +21,6 @@ public final class SettingsRestart extends ViewModel {
     private Context application;
     /** Captured at start; selection changes never rewrite an in-flight package target. */
     private ZaloRestart.InstanceTarget scopedTarget;
-
-    void start(Context context) {
-        if (state.getValue().phase != Phase.IDLE) return;
-        begin(context, null);
-    }
 
     /** Package-aware same-user action for a selected registered target. */
     void start(Context context, String packageName) {
@@ -58,6 +44,10 @@ public final class SettingsRestart extends ViewModel {
         else RootAccess.recheck(application, root -> rootReady(token, root));
     }
 
+    static boolean shouldProbeMultiUser(String packageName) {
+        return packageName == null || HostPackages.ZALO.equals(packageName);
+    }
+
     private void rootReady(long token, RootAccess.State root) {
         if (token != operation || state.getValue().phase != Phase.ROOT) return;
         if (root != RootAccess.State.GRANTED) {
@@ -65,7 +55,7 @@ public final class SettingsRestart extends ViewModel {
             Context manualContext = application;
             ZaloRestart.InstanceTarget captured = scopedTarget;
             String targetPackage = captured == null
-                    ? HostPackages.ZALO : captured.selection.packageName;
+                    ? HostPackages.ZALO : captured.selection.packageName();
             new Thread(() -> {
                 boolean published = captured == null
                         ? FrameworkConfig.apply(manualContext)
@@ -85,9 +75,9 @@ public final class SettingsRestart extends ViewModel {
             }, "settings-manual-restart").start();
             return;
         }
-        if (scopedTarget != null) {
-            // A selected target is restarted directly: a stopped clone has no pid to probe, and
-            // probe failure must never fall back to the canonical package.
+        if (scopedTarget != null && !shouldProbeMultiUser(scopedTarget.selection.packageName())) {
+            // A selected renamed clone is restarted directly: a stopped clone has no pid to probe,
+            // and probe failure must never fall back to the canonical package.
             run(token, null);
             return;
         }
@@ -99,14 +89,28 @@ public final class SettingsRestart extends ViewModel {
             List<ZaloInstance> instances = detected;
             main.post(() -> {
                 if (token != operation || state.getValue().phase != Phase.PROBE) return;
-                if (ZaloInstance.needsSelection(instances)) state.setValue(new State(Phase.SELECT, instances, null));
-                else run(token, null);
+                if (ZaloInstance.needsSelection(instances)) {
+                    state.setValue(new State(Phase.SELECT, instances, null));
+                } else {
+                    int ownUser = scopedTarget == null ? -1 : scopedTarget.selection.androidUserId();
+                    run(token, singleInstanceTarget(instances, ownUser));
+                }
             });
         }, "zalo-instance-probe").start();
     }
 
+    static ZaloRestart.Target singleInstanceTarget(List<ZaloInstance> instances, int ownUserId) {
+        if (instances == null || instances.size() != 1) return null;
+        int detectedUser = instances.get(0).userId();
+        if (detectedUser < 0) return null;
+        if (ownUserId < 0 || detectedUser != ownUserId) {
+            return ZaloRestart.Target.single(detectedUser);
+        }
+        return null;
+    }
+
     void select(ZaloRestart.Target target) {
-        if (scopedTarget != null) return;
+        if (scopedTarget != null && !shouldProbeMultiUser(scopedTarget.selection.packageName())) return;
         if (state.getValue().phase == Phase.SELECT) run(operation, target);
     }
 
@@ -127,10 +131,12 @@ public final class SettingsRestart extends ViewModel {
     private void run(long token, ZaloRestart.Target target) {
         state.setValue(new State(Phase.RESTART, null, null));
         ZaloRestart.InstanceTarget captured = scopedTarget;
-        if (captured != null) {
+        if (target != null) {
+            ZaloRestart.run(application, target, result -> done(token, result));
+        } else if (captured != null) {
             ZaloRestart.runScoped(captured, result -> done(token, result));
         } else {
-            ZaloRestart.run(application, target, result -> done(token, result));
+            ZaloRestart.run(application, null, result -> done(token, result));
         }
     }
 

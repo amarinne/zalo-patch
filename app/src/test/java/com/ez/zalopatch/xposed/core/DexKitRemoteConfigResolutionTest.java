@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.ez.zalopatch.DexMethod;
 import com.ez.zalopatch.DexKitRemoteConfigFingerprint;
 import org.junit.Test;
 
@@ -13,10 +14,10 @@ import static org.junit.Assert.*;
 public final class DexKitRemoteConfigResolutionTest {
     private static DexKitBridgeRunner.QueryResult query(int count) {
         DexKitBridgeRunner.QueryResult query = new DexKitBridgeRunner.QueryResult(count, "");
-        DexKitBridgeRunner.RawHit reader = new DexKitBridgeRunner.RawHit("cfg.Reader", "read",
-                "int", 2, Arrays.asList("java.lang.String", "int"), true);
-        query.hits.add(new DexKitBridgeRunner.RawHit("cfg.KeySite", "load", "int", 0,
-                Collections.emptyList(), true, Collections.singletonList(reader)));
+        DexMethod reader = new DexMethod("cfg.Reader", "read",
+                "int", Arrays.asList("java.lang.String", "int"), true);
+        query.hits.add(new DexMethod("cfg.KeySite", "load", "int",
+                Collections.emptyList(), true).withInvoked(Collections.singletonList(reader)));
         return query;
     }
 

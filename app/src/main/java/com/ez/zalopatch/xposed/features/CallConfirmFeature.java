@@ -89,9 +89,9 @@ public final class CallConfirmFeature extends Feature {
             }
             DexKitCallConfirmFingerprint.Binding binding =
                     DexKitCallConfirmFingerprint.bind(symbols, classLoader);
-            target = "source=" + schema.source + " " + binding.presenter.getName() + "#"
-                    + binding.makeCall.getName() + "/" + binding.groupCall.getName()
-                    + "/" + binding.joinGroupCall.getName();
+            target = "source=" + schema.source() + " " + binding.presenter().getName() + "#"
+                    + binding.makeCall().getName() + "/" + binding.groupCall().getName()
+                    + "/" + binding.joinGroupCall().getName();
 
             installed.add(XpHooks.hookMethod(FEATURE + ".activity",
                     Activity.class.getDeclaredMethod("onResume"),
@@ -102,27 +102,18 @@ public final class CallConfirmFeature extends Feature {
                         }
                     }));
 
-            installed.add(XpHooks.hookMethod(FEATURE, binding.makeCall, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    handleCallInvocation(param, binding.makeCall,
-                            classifyMakeCall(arg(param.args, 0)),
-                            extractContactDisplayName(arg(param.args, 2)));
-                }
+            installed.add(XpHooks.hookMethod(FEATURE, binding.makeCall(), (XpHooks.Before) param -> {
+                handleCallInvocation(param, binding.makeCall(),
+                        classifyMakeCall(arg(param.args, 0)),
+                        extractContactDisplayName(arg(param.args, 2)));
             }));
 
-            installed.add(XpHooks.hookMethod(FEATURE, binding.groupCall, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    handleCallInvocation(param, binding.groupCall, CallKind.GROUP_START, "");
-                }
+            installed.add(XpHooks.hookMethod(FEATURE, binding.groupCall(), (XpHooks.Before) param -> {
+                handleCallInvocation(param, binding.groupCall(), CallKind.GROUP_START, "");
             }));
 
-            installed.add(XpHooks.hookMethod(FEATURE, binding.joinGroupCall, new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
-                    handleCallInvocation(param, binding.joinGroupCall, CallKind.GROUP_JOIN, "");
-                }
+            installed.add(XpHooks.hookMethod(FEATURE, binding.joinGroupCall(), (XpHooks.Before) param -> {
+                handleCallInvocation(param, binding.joinGroupCall(), CallKind.GROUP_JOIN, "");
             }));
 
             SelfCheckRegistry.markInstalled(FEATURE, target, installed.size());

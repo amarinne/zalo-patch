@@ -111,7 +111,7 @@ final class TranslationComposeStrip {
     /** {@code Off}, the suggested reply language, then every language. */
     static List<String> replyChoices(String incomingTarget) {
         return Stream.concat(Stream.of("off", TranslationModes.suggestedEmptyChatOutgoingCode(incomingTarget)),
-                TranslationModes.LANGUAGES.stream().map(l -> l.code)).distinct().collect(Collectors.toList());
+                TranslationModes.LANGUAGES.stream().map(l -> l.code())).distinct().collect(Collectors.toList());
     }
 
     private void bindEditText() {

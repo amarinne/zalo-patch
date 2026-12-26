@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.net.Uri;
-import android.text.format.DateUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -22,6 +21,7 @@ import com.ez.zalopatch.ModuleUpdatePolicy;
 import com.ez.zalopatch.ModuleUpdateStore;
 import com.ez.zalopatch.ModuleUpdateUiCopy;
 import com.ez.zalopatch.R;
+import com.ez.zalopatch.RelativeTime;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
@@ -33,11 +33,11 @@ final class InAppUpdateSheet {
 
     static String dashboardSummary(Context themedContext, Context hostContext) {
         ModuleUpdateStore.Snapshot snapshot = ModuleUpdateStore.load(hostContext);
-        if (snapshot.isUpdateAvailable() && snapshot.release != null) {
+        if (snapshot.isUpdateAvailable() && snapshot.release() != null) {
             return themedContext.getString(
-                    R.string.zp_update_available_chip, snapshot.release.versionName);
+                    R.string.zp_update_available_chip, snapshot.release().versionName());
         }
-        if ("up_to_date".equals(snapshot.status)) {
+        if ("up_to_date".equals(snapshot.status())) {
             return themedContext.getString(R.string.zp_update_up_to_date);
         }
         return null;
@@ -65,7 +65,7 @@ final class InAppUpdateSheet {
         Resources res = themedContext.getResources();
         ModuleUpdateStore.Snapshot initial = ModuleUpdateStore.load(hostActivity);
         ModuleUpdatePolicy.ModeInfo mode = ModuleUpdateStore.resolveHostMode();
-        ModuleUpdatePolicy.ReleaseInfo initialRelease = initial.release;
+        ModuleUpdatePolicy.ReleaseInfo initialRelease = initial.release();
         boolean initialAvailable = initial.isUpdateAvailable();
 
         LinearLayout body = new LinearLayout(themedContext);
@@ -131,7 +131,7 @@ final class InAppUpdateSheet {
         if (initialAvailable && initialRelease != null
                 && ModuleUpdatePolicy.canDownloadForRepatch(mode, initialRelease)) {
             builder.setNeutralButton(R.string.zp_update_check_now, null);
-        } else if (initialRelease != null && ModuleUpdatePolicy.isAllowedReleaseUrl(initialRelease.releaseUrl)) {
+        } else if (initialRelease != null && ModuleUpdatePolicy.isAllowedReleaseUrl(initialRelease.releaseUrl())) {
             builder.setNeutralButton(R.string.zp_update_open_release, null);
         }
         androidx.appcompat.app.AlertDialog dialog = builder.create();
@@ -145,7 +145,7 @@ final class InAppUpdateSheet {
             Resources res, ModuleUpdatePolicy.ModeInfo mode, LinearLayout busyRow, TextView text,
             BooleanSupplier isHostOpen, Runnable onChanged) {
         ModuleUpdateStore.Snapshot snap = ModuleUpdateStore.load(hostActivity);
-        ModuleUpdatePolicy.ReleaseInfo release = snap.release;
+        ModuleUpdatePolicy.ReleaseInfo release = snap.release();
         boolean available = snap.isUpdateAvailable();
         boolean inFlight = ModuleUpdateStore.isCheckInFlight();
         boolean canDownload = available && release != null
@@ -179,7 +179,7 @@ final class InAppUpdateSheet {
             if (canDownload) {
                 pos.setText(R.string.zp_update_download_apk);
                 pos.setEnabled(true);
-                pos.setOnClickListener(v -> openUrl(hostActivity, themedContext, release.downloadUrl));
+                pos.setOnClickListener(v -> openUrl(hostActivity, themedContext, release.downloadUrl()));
             } else {
                 pos.setText(R.string.zp_update_check_now);
                 pos.setEnabled(!inFlight);
@@ -192,11 +192,11 @@ final class InAppUpdateSheet {
                 neu.setText(R.string.zp_update_check_now);
                 neu.setEnabled(!inFlight);
                 neu.setOnClickListener(v -> triggerCheck.run());
-            } else if (release != null && ModuleUpdatePolicy.isAllowedReleaseUrl(release.releaseUrl)) {
+            } else if (release != null && ModuleUpdatePolicy.isAllowedReleaseUrl(release.releaseUrl())) {
                 neu.setVisibility(android.view.View.VISIBLE);
                 neu.setText(R.string.zp_update_open_release);
                 neu.setEnabled(true);
-                neu.setOnClickListener(v -> openUrl(hostActivity, themedContext, release.releaseUrl));
+                neu.setOnClickListener(v -> openUrl(hostActivity, themedContext, release.releaseUrl()));
             } else {
                 neu.setVisibility(android.view.View.GONE);
             }
@@ -206,7 +206,7 @@ final class InAppUpdateSheet {
     private static String buildMessage(
             Resources res, ModuleUpdateStore.Snapshot snapshot,
             ModuleUpdatePolicy.ModeInfo mode, boolean inFlight) {
-        ModuleUpdatePolicy.ReleaseInfo release = snapshot.release;
+        ModuleUpdatePolicy.ReleaseInfo release = snapshot.release();
         boolean available = snapshot.isUpdateAvailable();
         StringBuilder message = new StringBuilder();
         message.append(res.getString(R.string.zp_about_version, BuildConfig.VERSION_NAME));
@@ -216,13 +216,12 @@ final class InAppUpdateSheet {
         } else if (available && release != null) {
             message.append(res.getString(R.string.zp_update_latest_summary,
                     ModuleUpdateUiCopy.versionLabel(release)));
-        } else if ("error".equals(snapshot.status) || "rate_limited".equals(snapshot.status)) {
-            message.append(ModuleUpdateUiCopy.errorMessage(res, snapshot.error));
-        } else if ("up_to_date".equals(snapshot.status) && snapshot.checkedAtMs > 0L) {
-            CharSequence ago = DateUtils.getRelativeTimeSpanString(
-                    snapshot.checkedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
+        } else if ("error".equals(snapshot.status()) || "rate_limited".equals(snapshot.status())) {
+            message.append(ModuleUpdateUiCopy.errorMessage(res, snapshot.error()));
+        } else if ("up_to_date".equals(snapshot.status()) && snapshot.checkedAtMs() > 0L) {
+            String ago = RelativeTime.ago(res, snapshot.checkedAtMs());
             message.append(res.getString(R.string.zp_update_checked_at, ago));
-        } else if ("up_to_date".equals(snapshot.status)) {
+        } else if ("up_to_date".equals(snapshot.status())) {
             message.append(res.getString(R.string.zp_update_up_to_date));
         } else {
             message.append(res.getString(R.string.zp_update_not_checked));
@@ -231,14 +230,14 @@ final class InAppUpdateSheet {
                 .append(res.getString(R.string.zp_update_running_mode_title))
                 .append(": ")
                 .append(ModuleUpdateUiCopy.modeLabel(res, mode));
-        if (release != null && !release.notes.isEmpty()) {
+        if (release != null && !release.notes().isEmpty()) {
             message.append("\n\n")
                     .append(available
                             ? res.getString(R.string.zp_update_release_notes_title)
                             : res.getString(R.string.zp_update_what_changed,
                                     ModuleUpdateUiCopy.versionLabel(release)))
                     .append('\n')
-                    .append(release.notes);
+                    .append(release.notes());
         }
         return message.toString();
     }

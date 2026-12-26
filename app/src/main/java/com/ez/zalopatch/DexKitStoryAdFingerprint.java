@@ -2,6 +2,7 @@ package com.ez.zalopatch;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -16,34 +17,13 @@ public final class DexKitStoryAdFingerprint {
 
     private DexKitStoryAdFingerprint() { }
 
-    public static final class Hit {
-        public final String owner;
-        public final String name;
-        public final String returnType;
-        public final List<String> parameters;
-        public final boolean isStatic;
-        public final boolean liveSignature;
-
-        public Hit(String owner, String name, String returnType, List<String> parameters,
-                   boolean isStatic, boolean liveSignature) {
-            this.owner = owner;
-            this.name = name;
-            this.returnType = returnType;
-            this.parameters = parameters;
-            this.isStatic = isStatic;
-            this.liveSignature = liveSignature;
-        }
-    }
-
-    /** Reject incomplete query output and ambiguous results before selecting any owner. */
-    public static Hit select(int matchCount, List<Hit> hits, String error) {
-        if (error == null || !error.isEmpty() || hits == null || matchCount != hits.size()
-                || matchCount != 1) return null;
-        Hit hit = hits.get(0);
-        return hit != null && hit.owner != null && !hit.owner.isEmpty()
-                && hit.name != null && !hit.name.startsWith("<") && !hit.name.isEmpty()
-                && "void".equals(hit.returnType) && !hit.isStatic && hit.liveSignature
-                && hit.parameters != null && !hit.parameters.isEmpty() ? hit : null;
+    /** The scanned instance binder must also be the owner's live declared binder. */
+    public static boolean isLiveBinder(DexMethod hit, Class<?> owner) {
+        Method method = binding(owner, hit.name());
+        if (method == null || hit.isStatic() || !"void".equals(hit.returnType())) return false;
+        List<String> parameters = new ArrayList<>();
+        for (Class<?> type : method.getParameterTypes()) parameters.add(type.getName());
+        return parameters.equals(hit.paramTypes());
     }
 
     /** Unique declared binder. Overloads are unavailable rather than selected by arity. */

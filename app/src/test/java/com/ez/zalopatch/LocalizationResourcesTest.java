@@ -233,7 +233,7 @@ public final class LocalizationResourcesTest {
                         entries.get(0).trim().isEmpty());
                 for (int i = 0; i < TranslationModes.LANGUAGES.size(); i++) {
                     assertEquals(qualifier + " " + key + "[" + (i + 1) + "] order/label mismatch",
-                            TranslationModes.LANGUAGES.get(i).label, entries.get(i + 1));
+                            TranslationModes.LANGUAGES.get(i).label(), entries.get(i + 1));
                 }
             }
         }
